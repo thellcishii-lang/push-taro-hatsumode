@@ -776,6 +776,22 @@ export default function EventVisitorPage() {
             </p>
           </div>
         </div>
+        <a
+          href="/portal"
+          style={{
+            flexShrink: 0,
+            marginTop: 4,
+            padding: '7px 14px',
+            borderRadius: 999,
+            background: '#d93a2b',
+            color: '#fff',
+            fontSize: 12.5,
+            fontWeight: 800,
+            textDecoration: 'none',
+          }}
+        >
+          {uiText(locale, 'portalLink')}
+        </a>
         <button
           type="button"
           onClick={() => window.location.reload()}
