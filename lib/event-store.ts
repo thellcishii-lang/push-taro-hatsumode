@@ -17,13 +17,28 @@ import {
   MAX_COUPONS_PER_EVENT,
   isValidResetTime,
   EVENT_SUBCOLLECTIONS,
+  DEFAULT_AD_SLOTS,
+  isValidAdsSlots,
+  normalizeAdsEnabled,
+  normalizeAdsPrice,
+  normalizeAdsSlots,
   normalizeEventLinks,
   normalizeGachaPrizes,
+  parseAdsEnabled,
+  parseAdsPrice,
+  parseAdsSlots,
   parseEventLinks,
   parseGachaPrizes,
   receivesCapsPropagation,
   seasonEndDateFor,
 } from './event';
+import {
+  emptySiteSettings,
+  normalizeSiteEnabled,
+  normalizeSiteSettings,
+  parseSiteEnabled,
+  parseSiteSettings,
+} from './event-site';
 
 const EVENTS_COLLECTION = 'events';
 
@@ -61,6 +76,13 @@ function toEventConfig(id: string, data: FirebaseFirestore.DocumentData): EventC
     gachaPrizes: parseGachaPrizes(data.gachaPrizes),
     // 主催者リンクは導入前のイベントには項目自体が無い
     links: parseEventLinks(data.links),
+    // 広告は既定オフ。導入前に作られたイベントには項目自体が無い
+    adsEnabled: parseAdsEnabled(data.adsEnabled),
+    adsSlots: parseAdsSlots(data.adsSlots),
+    adsPrice: parseAdsPrice(data.adsPrice),
+    // 特設サイトは既定オフ。導入前に作られたイベントには項目自体が無い
+    siteEnabled: parseSiteEnabled(data.siteEnabled),
+    siteSettings: parseSiteSettings(data.siteSettings),
     couponCap: data.couponCap ?? MAX_COUPONS_PER_EVENT,
     backupRetentionDays: data.backupRetentionDays ?? DEFAULT_BACKUP_RETENTION_DAYS,
     status: data.status,
@@ -114,6 +136,16 @@ export async function createEvent(input: CreateEventInput): Promise<EventConfig>
   }
   // ガチャ等位設定は検証してから正規化した形で保存する
   const gachaPrizes = normalizeGachaPrizes(input.gachaPrizes);
+  // 広告設定は検証してから正規化した形で保存する
+  const adsEnabled = normalizeAdsEnabled(input.adsEnabled);
+  const adsSlots = normalizeAdsSlots(input.adsSlots);
+  const adsPrice = normalizeAdsPrice(input.adsPrice);
+  // 特設サイト設定は検証してから正規化した形で保存する
+  const siteEnabled = normalizeSiteEnabled(input.siteEnabled);
+  const siteSettings =
+    input.siteSettings !== undefined
+      ? normalizeSiteSettings(input.siteSettings)
+      : emptySiteSettings();
 
   const ref = db.collection(EVENTS_COLLECTION).doc();
   const data: EventDocData = {
@@ -132,6 +164,11 @@ export async function createEvent(input: CreateEventInput): Promise<EventConfig>
     gachaEnabled: input.gachaEnabled ?? false,
     gachaPrizes,
     links: normalizeEventLinks(input.links),
+    adsEnabled,
+    adsSlots,
+    adsPrice,
+    siteEnabled,
+    siteSettings,
     couponCap: input.couponCap ?? MAX_COUPONS_PER_EVENT,
     backupRetentionDays:
       input.backupRetentionDays ?? DEFAULT_BACKUP_RETENTION_DAYS,
@@ -303,6 +340,11 @@ export type UpdateEventInput = Partial<
     | 'gachaEnabled'
     | 'gachaPrizes'
     | 'links'
+    | 'adsEnabled'
+    | 'adsSlots'
+    | 'adsPrice'
+    | 'siteEnabled'
+    | 'siteSettings'
     | 'couponCap'
     | 'backupRetentionDays'
     | 'status'
@@ -367,6 +409,29 @@ export async function updateEvent(
   // 主催者リンクは検証してから正規化した形で保存する
   const links =
     patch.links !== undefined ? normalizeEventLinks(patch.links) : undefined;
+  // 広告設定は検証してから正規化した形で保存する
+  if (patch.adsSlots !== undefined && !isValidAdsSlots(patch.adsSlots)) {
+    throw new Error('広告の枠数が不正です');
+  }
+  const adsEnabled =
+    patch.adsEnabled !== undefined
+      ? normalizeAdsEnabled(patch.adsEnabled)
+      : undefined;
+  const adsSlots =
+    patch.adsSlots !== undefined
+      ? normalizeAdsSlots(patch.adsSlots)
+      : undefined;
+  const adsPrice =
+    patch.adsPrice !== undefined ? normalizeAdsPrice(patch.adsPrice) : undefined;
+  // 特設サイト設定は検証してから正規化した形で保存する
+  const siteEnabled =
+    patch.siteEnabled !== undefined
+      ? normalizeSiteEnabled(patch.siteEnabled)
+      : undefined;
+  const siteSettings =
+    patch.siteSettings !== undefined
+      ? normalizeSiteSettings(patch.siteSettings)
+      : undefined;
   if (
     patch.startDate !== undefined &&
     patch.endDate !== undefined &&
@@ -393,6 +458,11 @@ export async function updateEvent(
       ...patch,
       ...(links !== undefined ? { links } : {}),
       ...(gachaPrizes !== undefined ? { gachaPrizes } : {}),
+      ...(adsEnabled !== undefined ? { adsEnabled } : {}),
+      ...(adsSlots !== undefined ? { adsSlots } : {}),
+      ...(adsPrice !== undefined ? { adsPrice } : {}),
+      ...(siteEnabled !== undefined ? { siteEnabled } : {}),
+      ...(siteSettings !== undefined ? { siteSettings } : {}),
       updatedAt: FieldValue.serverTimestamp(),
     });
 }
