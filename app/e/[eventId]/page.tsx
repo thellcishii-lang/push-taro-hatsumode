@@ -61,6 +61,15 @@ interface PublicEvent {
   gachaEnabled?: boolean;
   /** 主催者リンク（最大3件）。未登録なら空で、画面に何も出さない */
   links?: PublicEventLink[];
+  /** 特設サイトのお題。特設サイト無効のイベントでは null（何も出さない） */
+  siteTheme?: { enabled: boolean; title: string } | null;
+}
+
+interface ThemePost {
+  id: string;
+  name: string;
+  text: string;
+  createdAt: string;
 }
 
 interface AdmissionQrState {
@@ -214,6 +223,12 @@ export default function EventVisitorPage() {
   const [coupons, setCoupons] = useState<PublicCoupon[]>([]);
   // 掲載中の広告があるかどうか（広告一覧への入口の表示判定）
   const [hasAds, setHasAds] = useState(false);
+  // 特設サイトのお題への投稿（お題が有効なイベントでのみ使う）
+  const [themePosts, setThemePosts] = useState<ThemePost[]>([]);
+  const [themeName, setThemeName] = useState('');
+  const [themeText, setThemeText] = useState('');
+  const [themeMessage, setThemeMessage] = useState('');
+  const [themeBusy, setThemeBusy] = useState(false);
   const [myClaims, setMyClaims] = useState<MemberClaim[]>([]);
   const [notices, setNotices] = useState<EventNotice[]>([]);
   const [scheduleEntries, setScheduleEntries] = useState<VisitorScheduleEntry[]>([]);
@@ -527,6 +542,55 @@ export default function EventVisitorPage() {
       }
     })();
   }, [eventId]);
+
+  // お題の投稿一覧は、お題が有効なイベントでだけ取得する（公開 API）。
+  const loadThemePosts = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/events/${eventId}/site/theme`);
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && Array.isArray(data.posts)) {
+        setThemePosts(data.posts as ThemePost[]);
+      }
+    } catch {
+      // お題が読めなくても参拝者画面は止めない
+    }
+  }, [eventId]);
+
+  useEffect(() => {
+    if (!event?.siteTheme?.enabled) return;
+    void loadThemePosts();
+  }, [event?.siteTheme?.enabled, loadThemePosts]);
+
+  const submitThemePost = async () => {
+    if (!user || !themeText.trim()) return;
+    setThemeBusy(true);
+    setThemeMessage('');
+    try {
+      const idToken = await user.getIdToken();
+      const res = await fetch(`/api/events/${eventId}/site/theme`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({ name: themeName, text: themeText }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setThemeMessage(
+          typeof data.error === 'string' ? data.error : uiText(locale, 'themePostFailed'),
+        );
+        return;
+      }
+      setThemeText('');
+      setThemeMessage(uiText(locale, 'themePosted'));
+      await loadThemePosts();
+    } catch {
+      setThemeMessage(uiText(locale, 'themePostFailed'));
+    } finally {
+      setThemeBusy(false);
+    }
+  };
 
   // 入場用QRの保存状態は、機能がオンのイベントでだけ取得する
   const loadAdmissionQr = async (currentUser: User) => {
@@ -951,6 +1015,104 @@ export default function EventVisitorPage() {
           >
             📣 {uiText(locale, 'adsSeeAds')}
           </a>
+        </section>
+      )}
+
+      {event.siteTheme?.enabled && (
+        <section style={{ marginTop: 20 }}>
+          <h2 style={{ fontSize: 16, fontWeight: 800 }}>
+            {uiText(locale, 'themeSectionTitle')}
+          </h2>
+          <div style={{ ...cardStyle, padding: 14, marginTop: 8 }}>
+            <p style={{ fontSize: 15, fontWeight: 700, margin: 0 }}>
+              {event.siteTheme.title}
+            </p>
+            {themePosts.length === 0 ? (
+              <p style={{ fontSize: 13, color: '#6b6156', marginTop: 10 }}>
+                {uiText(locale, 'themePostsEmpty')}
+              </p>
+            ) : (
+              themePosts.map((post) => (
+                <div
+                  key={post.id}
+                  style={{
+                    backgroundColor: '#ffffff',
+                    borderRadius: 10,
+                    padding: '10px 12px',
+                    marginTop: 10,
+                  }}
+                >
+                  <p style={{ fontSize: 14, margin: 0, whiteSpace: 'pre-wrap' }}>
+                    {post.text}
+                  </p>
+                  <p style={{ fontSize: 11, color: '#8a7f6d', margin: '4px 0 0' }}>
+                    {post.name || uiText(locale, 'themeAnonymous')}
+                  </p>
+                </div>
+              ))
+            )}
+            {user && (phase === 'register' || phase === 'done') && (
+              <div style={{ marginTop: 14 }}>
+                <input
+                  value={themeName}
+                  onChange={(e) => setThemeName(e.target.value)}
+                  placeholder={uiText(locale, 'themePostNamePlaceholder')}
+                  maxLength={20}
+                  style={{
+                    display: 'block',
+                    width: '100%',
+                    padding: '10px 12px',
+                    border: '1px solid #d8cfc0',
+                    borderRadius: 10,
+                    fontSize: 14,
+                    boxSizing: 'border-box',
+                    backgroundColor: '#ffffff',
+                  }}
+                />
+                <textarea
+                  value={themeText}
+                  onChange={(e) => setThemeText(e.target.value)}
+                  placeholder={uiText(locale, 'themePostPlaceholder')}
+                  maxLength={200}
+                  style={{
+                    display: 'block',
+                    width: '100%',
+                    padding: '10px 12px',
+                    marginTop: 8,
+                    border: '1px solid #d8cfc0',
+                    borderRadius: 10,
+                    fontSize: 14,
+                    minHeight: 70,
+                    boxSizing: 'border-box',
+                    backgroundColor: '#ffffff',
+                  }}
+                />
+                <button
+                  onClick={() => void submitThemePost()}
+                  disabled={themeBusy || !themeText.trim()}
+                  style={{
+                    display: 'block',
+                    width: '100%',
+                    marginTop: 10,
+                    padding: '12px',
+                    border: 'none',
+                    borderRadius: 12,
+                    backgroundColor: ACCENT,
+                    color: '#ffffff',
+                    fontWeight: 700,
+                    fontSize: 15,
+                    cursor: 'pointer',
+                    opacity: themeBusy || !themeText.trim() ? 0.6 : 1,
+                  }}
+                >
+                  {uiText(locale, 'themePostButton')}
+                </button>
+                {themeMessage && (
+                  <p style={{ fontSize: 13, marginTop: 8 }}>{themeMessage}</p>
+                )}
+              </div>
+            )}
+          </div>
         </section>
       )}
 

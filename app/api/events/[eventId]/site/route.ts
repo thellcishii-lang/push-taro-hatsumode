@@ -1,0 +1,49 @@
+// app/api/events/[eventId]/site/route.ts
+// 特設サイト（本家 push-taro.com）向けの公開データ。認証なしで返すが、
+// 返すのは表示に必要な項目だけ（所有者uidなどは出さない）。
+// 特設サイトが無効（siteEnabled がオフ）のイベントでは 404 に倒し、
+// 本家側は「準備中」表示になる。
+// フェーズ（開催前／開催中／終了後）はここで算出して渡す:
+// 終了後は本家が説明・告知・地図だけの構成に切り替える。
+import { NextResponse } from 'next/server';
+import { getEvent } from '@/lib/event-store';
+import { jstDateString } from '@/lib/event';
+import { sitePhaseFor } from '@/lib/event-site';
+import { listSitePages } from '@/lib/event-site-pages';
+
+export const dynamic = 'force-dynamic';
+
+export async function GET(
+  _request: Request,
+  { params }: { params: Promise<{ eventId: string }> },
+) {
+  const { eventId } = await params;
+  const event = await getEvent(eventId);
+  if (!event || !event.siteEnabled) {
+    return NextResponse.json(
+      { error: '特設サイトが見つかりません' },
+      { status: 404 },
+    );
+  }
+  const pages = await listSitePages(eventId, { publishedOnly: true });
+  const settings = event.siteSettings;
+  return NextResponse.json({
+    event: {
+      name: event.name,
+      startDate: event.startDate,
+      endDate: event.endDate,
+      status: event.status,
+      defaultLocale: event.defaultLocale,
+    },
+    phase: sitePhaseFor(event, jstDateString(new Date())),
+    site: {
+      topVisual: settings.topVisual,
+      topBlocks: settings.topBlocks,
+      mapAddress: settings.mapAddress,
+      mapNote: settings.mapNote,
+      notices: settings.notices,
+      theme: settings.theme,
+    },
+    pages: pages.map((page) => ({ id: page.id, title: page.title })),
+  });
+}
