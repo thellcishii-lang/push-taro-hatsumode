@@ -82,6 +82,9 @@ export default function EventSiteAdminPage() {
   const [siteEnabled, setSiteEnabled] = useState(false);
   const [settings, setSettings] = useState<SiteSettings | null>(null);
   const [posts, setPosts] = useState<ThemePostItem[]>([]);
+  const [sitePages, setSitePages] = useState<
+    { id: string; title: string }[]
+  >([]);
   const [loadMessage, setLoadMessage] = useState('');
   const [saveMessage, setSaveMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -100,15 +103,27 @@ export default function EventSiteAdminPage() {
   const loadAll = useCallback(async () => {
     if (!user) return;
     try {
-      const [settingsData, eventData, postsData] = await Promise.all([
-        callApi(`/api/events/${eventId}/site-settings`),
-        callApi(`/api/events/${eventId}`).catch(() => null),
-        callApi(`/api/events/${eventId}/site/theme-posts`).catch(() => ({
-          posts: [],
-        })),
-      ]);
+      const [settingsData, eventData, postsData, pagesData] =
+        await Promise.all([
+          callApi(`/api/events/${eventId}/site-settings`),
+          callApi(`/api/events/${eventId}`).catch(() => null),
+          callApi(`/api/events/${eventId}/site/theme-posts`).catch(() => ({
+            posts: [],
+          })),
+          callApi(`/api/events/${eventId}/site-pages`).catch(() => ({
+            pages: [],
+          })),
+        ]);
       setSiteEnabled(settingsData.siteEnabled === true);
       setSettings(settingsData.siteSettings as SiteSettings);
+      setSitePages(
+        ((pagesData.pages as { id?: unknown; title?: unknown }[]) ?? [])
+          .filter(
+            (p): p is { id: string; title: string } =>
+              typeof p?.id === 'string' && typeof p?.title === 'string',
+          )
+          .map((p) => ({ id: p.id, title: p.title })),
+      );
       if (typeof eventData?.event?.name === 'string') {
         setEventName(eventData.event.name);
       }
@@ -303,6 +318,7 @@ export default function EventSiteAdminPage() {
           <BlockEditor
             blocks={settings.topBlocks}
             locale={locale}
+            pages={sitePages}
             onChange={(topBlocks: SiteBlock[]) => patch({ topBlocks })}
           />
 

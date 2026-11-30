@@ -52,6 +52,12 @@ const removeButtonStyle: React.CSSProperties = {
   color: '#b91c1c',
 };
 
+/** リンクブロックのリンク先に選べる説明ページ（id とタイトルだけ）。 */
+export interface SitePageOption {
+  id: string;
+  title: string;
+}
+
 function emptyBlock(type: SiteBlock['type']): SiteBlock {
   switch (type) {
     case 'text':
@@ -71,16 +77,20 @@ function emptyBlock(type: SiteBlock['type']): SiteBlock {
       };
     case 'images-row':
       return { type: 'images-row', imageUrls: ['', '', ''] };
+    case 'link':
+      return { type: 'link', label: '', url: '' };
   }
 }
 
 function BlockFields({
   block,
   locale,
+  pages,
   onChange,
 }: {
   block: SiteBlock;
   locale: Locale;
+  pages: SitePageOption[];
   onChange: (next: SiteBlock) => void;
 }) {
   const levelSelect = (level: 2 | 3, set: (level: 2 | 3) => void) => (
@@ -178,6 +188,86 @@ function BlockFields({
           </label>
         </>
       );
+    case 'link': {
+      const targetKind = block.pageId !== undefined ? 'page' : 'url';
+      return (
+        <>
+          <label style={labelStyle}>
+            {adminText(locale, 'blockLinkLabelLabel')}
+            <input
+              style={inputStyle}
+              value={block.label}
+              onChange={(e) => onChange({ ...block, label: e.target.value })}
+            />
+          </label>
+          <label style={labelStyle}>
+            {adminText(locale, 'blockLinkTargetLabel')}
+            <select
+              style={inputStyle}
+              value={targetKind}
+              onChange={(e) => {
+                if (e.target.value === 'page') {
+                  onChange({
+                    type: 'link',
+                    label: block.label,
+                    pageId: pages[0]?.id ?? '',
+                  });
+                } else {
+                  onChange({ type: 'link', label: block.label, url: '' });
+                }
+              }}
+            >
+              <option value="page">
+                {adminText(locale, 'blockLinkTargetPage')}
+              </option>
+              <option value="url">
+                {adminText(locale, 'blockLinkTargetUrl')}
+              </option>
+            </select>
+          </label>
+          {targetKind === 'page' ? (
+            pages.length > 0 ? (
+              <label style={labelStyle}>
+                {adminText(locale, 'blockLinkPageLabel')}
+                <select
+                  style={inputStyle}
+                  value={block.pageId}
+                  onChange={(e) =>
+                    onChange({
+                      type: 'link',
+                      label: block.label,
+                      pageId: e.target.value,
+                    })
+                  }
+                >
+                  {pages.map((page) => (
+                    <option key={page.id} value={page.id}>
+                      {page.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <p style={{ fontSize: 12.5, color: '#64748b', marginTop: 8 }}>
+                {adminText(locale, 'blockLinkNoPages')}
+              </p>
+            )
+          ) : (
+            <label style={labelStyle}>
+              {adminText(locale, 'blockLinkUrlLabel')}
+              <input
+                style={inputStyle}
+                value={block.url ?? ''}
+                onChange={(e) =>
+                  onChange({ type: 'link', label: block.label, url: e.target.value })
+                }
+                placeholder="https://"
+              />
+            </label>
+          )}
+        </>
+      );
+    }
     case 'images-row':
       return (
         <>
@@ -207,15 +297,18 @@ const TYPE_LABEL_KEYS = {
   image: 'blockTypeImage',
   'text-image': 'blockTypeTextImage',
   'images-row': 'blockTypeImagesRow',
+  link: 'blockTypeLink',
 } as const;
 
 export function BlockEditor({
   blocks,
   locale,
+  pages = [],
   onChange,
 }: {
   blocks: SiteBlock[];
   locale: Locale;
+  pages?: SitePageOption[];
   onChange: (blocks: SiteBlock[]) => void;
 }) {
   const move = (index: number, delta: number) => {
@@ -271,6 +364,7 @@ export function BlockEditor({
           <BlockFields
             block={block}
             locale={locale}
+            pages={pages}
             onChange={(next) =>
               onChange(blocks.map((b, i) => (i === index ? next : b)))
             }
