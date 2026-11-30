@@ -77,6 +77,11 @@ export interface SiteThemeSettings {
 
 /** 特設サイトの表示設定一式（イベントドキュメントの siteSettings 項目）。 */
 export interface SiteSettings {
+  /**
+   * テーマカラー（#RRGGBB）。サイトのタグ・ボタン・アクセントの色。
+   * 未設定は null で、本家側が初詣の赤（#d93a2b）に倒す。
+   */
+  themeColor: string | null;
   topVisual: SiteTopVisual;
   /** トップの説明エリアのブロック（終了後のトップの主体） */
   topBlocks: SiteBlock[];
@@ -129,6 +134,7 @@ export const MAX_PUBLIC_THEME_POSTS = 50;
 
 export function emptySiteSettings(): SiteSettings {
   return {
+    themeColor: null,
     topVisual: { mode: 'single', images: [] },
     topBlocks: [],
     mapAddress: '',
@@ -429,6 +435,32 @@ function parseTopVisual(value: unknown): SiteTopVisual {
   return { mode: record.mode === 'scrub' ? 'scrub' : 'single', images };
 }
 
+const THEME_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
+
+/**
+ * 保存時検証: テーマカラー。未指定・空は null（サイト既定＝初詣の赤）。
+ * #RRGGBB 形式のみを受け付け、小文字に正規化する。
+ */
+export function normalizeThemeColor(input: unknown): string | null {
+  if (input === undefined || input === null) return null;
+  if (typeof input !== 'string') {
+    throw new Error('テーマカラーの形式が不正です');
+  }
+  const value = input.trim();
+  if (!value) return null;
+  if (!THEME_COLOR_PATTERN.test(value)) {
+    throw new Error('テーマカラーは #RRGGBB の形式で指定してください');
+  }
+  return value.toLowerCase();
+}
+
+/** 読み取り用: テーマカラー。#RRGGBB 形式でなければ null に倒す。 */
+export function parseThemeColor(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return THEME_COLOR_PATTERN.test(trimmed) ? trimmed.toLowerCase() : null;
+}
+
 function normalizeNotices(input: unknown): SiteNotice[] {
   if (input === undefined || input === null) return [];
   if (!Array.isArray(input)) throw new Error('告知の形式が不正です');
@@ -524,6 +556,7 @@ export function normalizeSiteSettings(input: unknown): SiteSettings {
   const record = asRecord(input);
   if (!record) throw new Error('特設サイト設定の形式が不正です');
   return {
+    themeColor: normalizeThemeColor(record.themeColor),
     topVisual: normalizeTopVisual(record.topVisual),
     topBlocks: normalizeSiteBlocks(record.topBlocks),
     mapAddress: normalizeShortText(record.mapAddress, '住所', MAX_MAP_ADDRESS_LENGTH),
@@ -538,6 +571,7 @@ export function parseSiteSettings(value: unknown): SiteSettings {
   const record = asRecord(value);
   if (!record) return emptySiteSettings();
   return {
+    themeColor: parseThemeColor(record.themeColor),
     topVisual: parseTopVisual(record.topVisual),
     topBlocks: parseSiteBlocks(record.topBlocks),
     mapAddress: parseShortText(record.mapAddress, MAX_MAP_ADDRESS_LENGTH),
