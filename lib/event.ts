@@ -8,6 +8,7 @@
 //   15分間隔のスケジューラがイベント単独で拾って実行する前提の判定関数を用意する。
 
 import type { Locale } from './i18n';
+import type { SiteSettings } from './event-site';
 
 /** 日次リセットの方式。イベントごとに選択する。 */
 export type EventResetMode =
@@ -140,6 +141,21 @@ export interface EventConfig {
    */
   adsPrice: number | null;
   /**
+   * 特設サイト（本家 push-taro.com 上の公開ページ）を有効にするか。
+   * 契約・プロビジョニング側が立てるフラグで、既定オフ。オンの間だけ
+   * 本家が公開 API 経由でサイトを描ける（実体は lib/event-site.ts）。
+   * 導入前に作られたイベントには項目自体が無いため、読み取り時は
+   * オフに倒す。
+   */
+  siteEnabled: boolean;
+  /**
+   * 特設サイトの表示設定一式（トップ画像・説明ブロック・告知・お題・
+   * 地図）。検証・正規化は lib/event-site.ts、読み書きは
+   * lib/event-store.ts。導入前に作られたイベントには項目自体が無い
+   * ため、読み取り時は既定値（空）に倒す。
+   */
+  siteSettings: SiteSettings;
+  /**
    * クーポン上限（イベント全体の件数）。購読者上限と同じく契約枠の軸なので、
    * 変更は運営側のみ。既定は MAX_COUPONS_PER_EVENT。
    */
@@ -219,6 +235,8 @@ export interface CreateEventInput {
   adsEnabled?: boolean;
   adsSlots?: number;
   adsPrice?: number | null;
+  siteEnabled?: boolean;
+  siteSettings?: SiteSettings;
   couponCap?: number;
   backupRetentionDays?: number;
 }
