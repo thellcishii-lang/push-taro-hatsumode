@@ -3,6 +3,10 @@
 // 端末から導く memberId に紐づけて記録する（1端末1回、再取得は冪等）。
 import { NextResponse } from 'next/server';
 import { enforceRateLimit } from '@/lib/rate-limit';
+import {
+  listAdLinkedCouponIds,
+  listPublishedAdCouponIds,
+} from '@/lib/event-ads';
 import { claimCoupon } from '@/lib/event-coupon';
 import { memberIdFromRequest } from '@/lib/event-member-auth';
 
@@ -25,6 +29,22 @@ export async function POST(
   const auth = await memberIdFromRequest(request);
   if ('error' in auth) return auth.error;
   const memberId = auth.memberId;
+
+  // 広告に紐づくクーポンは、広告が掲載中の間だけ取得できる
+  // （未承認・未入金の広告のクーポンを直接取得させない）。
+  const [adLinkedCouponIds, publishedAdCouponIds] = await Promise.all([
+    listAdLinkedCouponIds(eventId),
+    listPublishedAdCouponIds(eventId),
+  ]);
+  if (
+    adLinkedCouponIds.has(couponId) &&
+    !publishedAdCouponIds.has(couponId)
+  ) {
+    return NextResponse.json(
+      { error: 'クーポンが見つかりません' },
+      { status: 404 },
+    );
+  }
 
   const result = await claimCoupon(eventId, couponId, memberId);
   if (!result.ok) {

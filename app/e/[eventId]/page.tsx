@@ -212,6 +212,8 @@ export default function EventVisitorPage() {
   const [busy, setBusy] = useState(false);
   const [couponQuery, setCouponQuery] = useState('');
   const [coupons, setCoupons] = useState<PublicCoupon[]>([]);
+  // 掲載中の広告があるかどうか（広告一覧への入口の表示判定）
+  const [hasAds, setHasAds] = useState(false);
   const [myClaims, setMyClaims] = useState<MemberClaim[]>([]);
   const [notices, setNotices] = useState<EventNotice[]>([]);
   const [scheduleEntries, setScheduleEntries] = useState<VisitorScheduleEntry[]>([]);
@@ -512,6 +514,19 @@ export default function EventVisitorPage() {
     void loadNotices(user, locale);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, eventId, locale]);
+
+  // 掲載中の広告があるイベントでは、広告一覧への入口を出す。
+  useEffect(() => {
+    (async () => {
+      try {
+        const res = await fetch(`/api/events/${eventId}/ads/public`);
+        const data = await res.json().catch(() => ({}));
+        setHasAds(res.ok && Array.isArray(data.ads) && data.ads.length > 0);
+      } catch {
+        // 広告が読めなくても参拝者画面は止めない
+      }
+    })();
+  }, [eventId]);
 
   // 入場用QRの保存状態は、機能がオンのイベントでだけ取得する
   const loadAdmissionQr = async (currentUser: User) => {
@@ -915,6 +930,27 @@ export default function EventVisitorPage() {
               🔗 {link.title}
             </a>
           ))}
+        </section>
+      )}
+
+      {hasAds && (
+        <section style={{ marginTop: 20 }}>
+          <h2 style={{ fontSize: 16, fontWeight: 800 }}>{uiText(locale, 'adsTitle')}</h2>
+          <a
+            href={`/e/${eventId}/ads`}
+            style={{
+              ...cardStyle,
+              display: 'block',
+              padding: 14,
+              marginTop: 8,
+              fontWeight: 700,
+              fontSize: 15,
+              color: ACCENT,
+              textDecoration: 'none',
+            }}
+          >
+            📣 {uiText(locale, 'adsSeeAds')}
+          </a>
         </section>
       )}
 

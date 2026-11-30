@@ -6,6 +6,10 @@
 // 除外してから返す（クライアントに停止中クーポンを渡さない）。
 import { NextResponse } from 'next/server';
 import {
+  listAdLinkedCouponIds,
+  listPublishedAdCouponIds,
+} from '@/lib/event-ads';
+import {
   filterCoupons,
   listCoupons,
   listExhibitors,
@@ -29,8 +33,18 @@ export async function GET(
     listCoupons(eventId),
     listExhibitors(eventId),
   ]);
+  // 広告に紐づくクーポンは、広告が掲載中（承認＋入金確認済み）の
+  // 間だけ出す。広告の設定変更などで同期が追いつかない場合でも、
+  // ここで読み取り時に落とす（lib/event-ads.ts の掲載可否が正本）。
+  const [adLinkedCouponIds, publishedAdCouponIds] = await Promise.all([
+    listAdLinkedCouponIds(eventId),
+    listPublishedAdCouponIds(eventId),
+  ]);
   const active = visibleCatalogCoupons(allCoupons, exhibitors).filter(
-    (coupon) => coupon.active,
+    (coupon) =>
+      coupon.active &&
+      (!adLinkedCouponIds.has(coupon.id) ||
+        publishedAdCouponIds.has(coupon.id)),
   );
   const coupons = filterCoupons(active, query).map((coupon) => ({
     id: coupon.id,

@@ -22,6 +22,12 @@ vi.mock('@/lib/event-coupon', async (importOriginal) => {
   };
 });
 
+// 広告クーポンの掲載判定はこのテストの対象外（広告に紐づくクーポンは無い前提）。
+vi.mock('@/lib/event-ads', () => ({
+  listAdLinkedCouponIds: async () => new Set<string>(),
+  listPublishedAdCouponIds: async () => new Set<string>(),
+}));
+
 const { GET } = await import('./route');
 
 function request() {

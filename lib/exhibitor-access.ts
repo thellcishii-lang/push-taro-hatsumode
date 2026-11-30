@@ -28,6 +28,7 @@ import {
 EVENT_EXHIBITORS_COLLECTION,
 createExhibitor,
 type EventExhibitor,
+type ExhibitorKind,
 } from './event-coupon';
 import { resolveLocale, type Locale} from './i18n';
 import { sendEmail} from './mailer';
@@ -206,7 +207,7 @@ exhibitorId: string,
 ): Promise<StoredExhibitorAccess | null>;
 createExhibitor(
 eventId: string,
-input: { name: string; email: string; lang: Locale},
+input: { name: string; email: string; lang: Locale; kind?: ExhibitorKind },
 ): Promise<{ id: string}>;
 setAccessCodeHash(
 eventId: string,
@@ -393,6 +394,7 @@ eventId: string;
 name: string;
 email: string;
 lang?: Locale;
+kind?: ExhibitorKind;
 eventName?: string | null;
 },
 deps: ExhibitorAccessDeps = defaultDeps,
@@ -418,6 +420,7 @@ const created = await deps.store.createExhibitor(input.eventId, {
 name,
 email,
 lang: resolveLocale(input.lang),
+kind: input.kind,
 });
 const code = generateAccessCode();
 await deps.store.setAccessCodeHash(

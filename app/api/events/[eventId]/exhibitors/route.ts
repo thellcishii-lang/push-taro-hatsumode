@@ -5,7 +5,7 @@
 // 出店者は Firebase Auth のアカウントを持たない。
 import { NextResponse } from 'next/server';
 import { requireEventOwner } from '@/lib/event-auth';
-import { listExhibitors } from '@/lib/event-coupon';
+import { listExhibitors, parseExhibitorKind } from '@/lib/event-coupon';
 import {
   ExhibitorAccessError,
   registerExhibitor,
@@ -49,15 +49,18 @@ export async function POST(
       eventId,
       name,
       email,
+      kind: parseExhibitorKind(body.kind),
       eventName: guard.event.name,
     });
     const exhibitors = await listExhibitors(eventId);
     const exhibitor = exhibitors.find((e) => e.id === result.exhibitorId) ?? {
       id: result.exhibitorId,
+      kind: parseExhibitorKind(body.kind),
       name: name.trim(),
       email: result.email,
       hasAccessCode: true,
       lang: guard.event.defaultLocale,
+      billingSuspended: false,
     };
     // コード自体はレスポンスに含めない（メールでのみ出店者に渡る）。
     // メール送信の成否は mailSent で返す（失敗しても登録は成立しているので、

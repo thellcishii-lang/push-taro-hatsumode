@@ -137,6 +137,7 @@ describe('tallyClaimsByCoupon（取得・消込件数の集計）', () => {
 describe('visibleCatalogCoupons（課金停止中の出店者をカタログから除外）', () => {
   const exhibitor = (id: string, billingSuspended: boolean): EventExhibitor => ({
     id,
+    kind: 'shop',
     name: `出店者${id}`,
     email: `${id}@example.com`,
     hasAccessCode: true,
