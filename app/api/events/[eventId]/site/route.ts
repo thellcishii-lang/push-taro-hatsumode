@@ -37,6 +37,7 @@ export async function GET(
     },
     phase: sitePhaseFor(event, jstDateString(new Date())),
     site: {
+      themeColor: settings.themeColor,
       topVisual: settings.topVisual,
       topBlocks: settings.topBlocks,
       mapAddress: settings.mapAddress,

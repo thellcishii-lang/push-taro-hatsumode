@@ -29,6 +29,7 @@ function eventWith(status: EventConfig['status']): EventConfig {
     adsPrice: null,
     siteEnabled: false,
     siteSettings: {
+      themeColor: null,
       topVisual: { mode: 'single', images: [] },
       topBlocks: [],
       mapAddress: '',

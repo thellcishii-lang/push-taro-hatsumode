@@ -3447,6 +3447,30 @@ export const ADMIN_TEXT = {
     zh: '启用特设网站',
     ko: '특설 사이트 활성화',
   },
+  siteThemeColorLabel: {
+    ja: 'テーマカラー',
+    en: 'Theme color',
+    zh: '主题色',
+    ko: '테마 색상',
+  },
+  siteThemeColorNote: {
+    ja: '特設サイトのタグ・ボタンなどの色味です。色を選ぶか、#RRGGBB 形式で直接指定してください。未設定の場合は初詣の赤になります。',
+    en: 'Colors the special site’s tags, buttons and accents. Pick a color or enter one in #RRGGBB format. When unset, the Hatsumode red is used.',
+    zh: '特设网站的标签、按钮等元素的配色。请选择颜色或以 #RRGGBB 格式直接输入。未设置时使用初诣的红色。',
+    ko: '특설 사이트의 태그, 버튼 등의 색감입니다. 색을 고르거나 #RRGGBB 형식으로 직접 입력하세요. 미설정 시 하쓰모데의 빨간색이 됩니다.',
+  },
+  siteThemeColorResetButton: {
+    ja: '既定に戻す',
+    en: 'Reset to default',
+    zh: '恢复默认',
+    ko: '기본값으로 되돌리기',
+  },
+  siteThemeColorUnset: {
+    ja: '未設定（初詣の赤）',
+    en: 'Unset (Hatsumode red)',
+    zh: '未设置（初诣红）',
+    ko: '미설정(하쓰모데 빨강)',
+  },
   siteTopVisualLabel: {
     ja: 'トップ画像',
     en: 'Top visual',

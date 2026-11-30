@@ -7,11 +7,13 @@ import {
   normalizeSiteEnabled,
   normalizeSitePageInput,
   normalizeSiteSettings,
+  normalizeThemeColor,
   normalizeThemePostInput,
   parseSiteBlocks,
   parseSiteEnabled,
   parseSitePage,
   parseSiteSettings,
+  parseThemeColor,
   parseThemePost,
   sitePhaseFor,
 } from './event-site';
@@ -194,6 +196,23 @@ describe('settings', () => {
     expect(() =>
       normalizeSiteSettings({ topVisual: { mode: 'scrub', images } }),
     ).toThrow();
+  });
+
+  it('テーマカラーは #RRGGBB のみ受け付け、小文字化する', () => {
+    expect(normalizeThemeColor(undefined)).toBeNull();
+    expect(normalizeThemeColor(null)).toBeNull();
+    expect(normalizeThemeColor('   ')).toBeNull();
+    expect(normalizeThemeColor('#2F4A67')).toBe('#2f4a67');
+    expect(() => normalizeThemeColor('2f4a67')).toThrow();
+    expect(() => normalizeThemeColor('#12345')).toThrow();
+    expect(() => normalizeThemeColor(123)).toThrow();
+    expect(parseThemeColor('#ABC123')).toBe('#abc123');
+    expect(parseThemeColor('red')).toBeNull();
+    expect(parseThemeColor(undefined)).toBeNull();
+    const settings = normalizeSiteSettings({ themeColor: '#83406A' });
+    expect(settings.themeColor).toBe('#83406a');
+    expect(parseSiteSettings(settings)).toEqual(settings);
+    expect(parseSiteSettings({ themeColor: '変な色' }).themeColor).toBeNull();
   });
 
   it('告知の日付形式が違うと弾き、空行は捨てる', () => {

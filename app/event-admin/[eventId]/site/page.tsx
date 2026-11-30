@@ -72,6 +72,23 @@ const smallButtonStyle: React.CSSProperties = {
   cursor: 'pointer',
 };
 
+const THEME_COLOR_HEX_PATTERN = /^#[0-9a-fA-F]{6}$/;
+
+/**
+ * テーマカラーのプリセット（神社・お寺のページに合う色味）。
+ * 先頭の朱がサイト既定色（初詣の赤）。表示ラベルは16進コードを使う。
+ */
+const SITE_THEME_COLOR_PRESETS = [
+  '#d93a2b', // 朱（サイト既定）
+  '#2f4a67', // 藍
+  '#24365e', // 紺
+  '#2e5d43', // 深緑
+  '#6f7d3c', // 抹茶
+  '#d9a62e', // からし
+  '#83406a', // 梅紫
+  '#3a3a3a', // 炭
+] as const;
+
 export default function EventSiteAdminPage() {
   const params = useParams<{ eventId: string }>();
   const eventId = params.eventId;
@@ -81,6 +98,7 @@ export default function EventSiteAdminPage() {
   const [eventName, setEventName] = useState('');
   const [siteEnabled, setSiteEnabled] = useState(false);
   const [settings, setSettings] = useState<SiteSettings | null>(null);
+  const [themeColorHex, setThemeColorHex] = useState('');
   const [posts, setPosts] = useState<ThemePostItem[]>([]);
   const [sitePages, setSitePages] = useState<
     { id: string; title: string }[]
@@ -116,6 +134,11 @@ export default function EventSiteAdminPage() {
         ]);
       setSiteEnabled(settingsData.siteEnabled === true);
       setSettings(settingsData.siteSettings as SiteSettings);
+      setThemeColorHex(
+        typeof settingsData.siteSettings?.themeColor === 'string'
+          ? settingsData.siteSettings.themeColor
+          : '',
+      );
       setSitePages(
         ((pagesData.pages as { id?: unknown; title?: unknown }[]) ?? [])
           .filter(
@@ -151,6 +174,11 @@ export default function EventSiteAdminPage() {
       });
       setSiteEnabled(data.siteEnabled === true);
       setSettings(data.siteSettings as SiteSettings);
+      setThemeColorHex(
+        typeof data.siteSettings?.themeColor === 'string'
+          ? data.siteSettings.themeColor
+          : '',
+      );
       setSaveMessage(adminText(locale, 'siteSaved'));
     } catch (e) {
       setSaveMessage(
@@ -188,6 +216,22 @@ export default function EventSiteAdminPage() {
 
   const patch = (partial: Partial<SiteSettings>) =>
     setSettings((prev) => (prev ? { ...prev, ...partial } : prev));
+
+  const applyThemeColor = (value: string | null) => {
+    patch({ themeColor: value });
+    setThemeColorHex(value ?? '');
+  };
+
+  const handleThemeColorHexChange = (raw: string) => {
+    setThemeColorHex(raw);
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      patch({ themeColor: null });
+    } else if (THEME_COLOR_HEX_PATTERN.test(trimmed)) {
+      patch({ themeColor: trimmed.toLowerCase() });
+    }
+    // 形式が整うまでは themeColor を変えない（入力途中の文字列で壊さない）
+  };
 
   return (
     <AdminShell
@@ -231,6 +275,90 @@ export default function EventSiteAdminPage() {
               >
                 {adminText(locale, 'sitePagesLink')}
               </a>
+            </p>
+          </section>
+
+          <h2 style={sectionTitleStyle}>
+            {adminText(locale, 'siteThemeColorLabel')}
+          </h2>
+          <p style={{ fontSize: 13, color: '#475569', marginTop: 2 }}>
+            {adminText(locale, 'siteThemeColorNote')}
+          </p>
+          <section style={{ ...siteCardStyle, padding: '16px 20px', marginTop: 8 }}>
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+              {SITE_THEME_COLOR_PRESETS.map((preset) => {
+                const selected = settings.themeColor === preset;
+                return (
+                  <button
+                    key={preset}
+                    type="button"
+                    title={preset}
+                    aria-pressed={selected}
+                    onClick={() => applyThemeColor(preset)}
+                    style={{
+                      width: 44,
+                      height: 44,
+                      borderRadius: '50%',
+                      backgroundColor: preset,
+                      border: selected
+                        ? '3px solid #0f172a'
+                        : '1px solid rgba(15, 23, 42, 0.25)',
+                      boxShadow: selected
+                        ? '0 0 0 2px #ffffff inset'
+                        : undefined,
+                      cursor: 'pointer',
+                      padding: 0,
+                    }}
+                  />
+                );
+              })}
+            </div>
+            <div
+              style={{
+                display: 'flex',
+                gap: 10,
+                alignItems: 'flex-end',
+                flexWrap: 'wrap',
+                marginTop: 16,
+              }}
+            >
+              <label style={{ ...siteLabelStyle, marginBottom: 0 }}>
+                #RRGGBB
+                <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                  <input
+                    style={{ ...siteInputStyle, width: 150 }}
+                    value={themeColorHex}
+                    placeholder="#d93a2b"
+                    onChange={(e) => handleThemeColorHexChange(e.target.value)}
+                  />
+                  <input
+                    type="color"
+                    value={settings.themeColor ?? '#d93a2b'}
+                    onChange={(e) => applyThemeColor(e.target.value)}
+                    style={{
+                      width: 48,
+                      height: 44,
+                      padding: 2,
+                      border: '1px solid #cbd5e1',
+                      borderRadius: 10,
+                      backgroundColor: '#ffffff',
+                      cursor: 'pointer',
+                    }}
+                  />
+                </span>
+              </label>
+              {settings.themeColor && (
+                <button
+                  type="button"
+                  style={smallButtonStyle}
+                  onClick={() => applyThemeColor(null)}
+                >
+                  {adminText(locale, 'siteThemeColorResetButton')}
+                </button>
+              )}
+            </div>
+            <p style={{ fontSize: 13, color: '#475569', marginTop: 12 }}>
+              {settings.themeColor ?? adminText(locale, 'siteThemeColorUnset')}
             </p>
           </section>
 
