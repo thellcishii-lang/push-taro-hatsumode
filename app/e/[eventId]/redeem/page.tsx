@@ -34,6 +34,7 @@ import {
 import { redeemText, uiText } from '@/lib/ui-text';
 import PasswordInput from '@/components/PasswordInput';
 import ExhibitorAdSection from '@/components/ExhibitorAdSection';
+import ExhibitorProfileSection from '@/components/ExhibitorProfileSection';
 
 interface Exhibitor {
   id: string;
@@ -845,6 +846,7 @@ export default function ExhibitorRedeemPage() {
             );
           })}
 
+          <ExhibitorProfileSection eventId={eventId} locale={locale} callApi={callApi} />
           <ExhibitorAdSection eventId={eventId} locale={locale} callApi={callApi} />
         </>
       )}

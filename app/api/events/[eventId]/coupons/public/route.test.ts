@@ -26,6 +26,8 @@ vi.mock('@/lib/event-coupon', async (importOriginal) => {
 vi.mock('@/lib/event-ads', () => ({
   listAdLinkedCouponIds: async () => new Set<string>(),
   listPublishedAdCouponIds: async () => new Set<string>(),
+  // 広告オプションは有効な前提（ゲートはこのテストの対象外）
+  isAdsOptionEnabledForEvent: async () => true,
 }));
 
 const { GET } = await import('./route');

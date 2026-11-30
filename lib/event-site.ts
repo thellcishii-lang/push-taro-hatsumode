@@ -63,6 +63,19 @@ export interface SiteNotice {
   text: string;
 }
 
+/**
+ * タイムテーブル1件（当日の予定）。時刻＋予定名＋任意の補足。
+ * 並びは保存順で持ち、表示側（本家）が時刻順に並べ替える。
+ * 1件も設定が無ければ、サイトには何も出ない（機能オフと同じ）。
+ */
+export interface SiteTimetableEntry {
+  /** 'HH:MM'（24時間表記） */
+  time: string;
+  title: string;
+  /** 補足（任意。無ければ項目自体を持たない） */
+  note?: string;
+}
+
 /** トップ画像の出し方。スクラブは最大7枚のスクロール連動シーケンス。 */
 export interface SiteTopVisual {
   mode: 'single' | 'scrub';
@@ -74,6 +87,21 @@ export interface SiteThemeSettings {
   enabled: boolean;
   title: string;
 }
+
+/** SNS投稿キューの確認フィルターの上限数（町おこし・スタンプラリーと共通の決め）。 */
+export const MAX_SNS_FILTERS = 10;
+/** 確認フィルター1件の文字数上限。 */
+export const MAX_SNS_FILTER_LENGTH = 60;
+/**
+ * SNS投稿キューの確認フィルターの既定値（3件）。
+ * 主催者が設定を保存していない間はこの3件が効く。保存時に空の配列を
+ * 明示した場合は「フィルターなし」として扱い、既定値には戻さない。
+ */
+export const DEFAULT_SNS_FILTERS: readonly string[] = [
+  '悪口・批判的な内容が含まれているもの',
+  '個人情報（名前・電話番号・住所など）が含まれていそうなもの',
+  '人物が写った写真が付いているもの',
+];
 
 /** 特設サイトの表示設定一式（イベントドキュメントの siteSettings 項目）。 */
 export interface SiteSettings {
@@ -90,7 +118,21 @@ export interface SiteSettings {
   /** 地図ブロックの補足（駐車場など） */
   mapNote: string;
   notices: SiteNotice[];
+  /** タイムテーブル（当日の予定）。空ならサイトに出さない。 */
+  timetable: SiteTimetableEntry[];
   theme: SiteThemeSettings;
+  /**
+   * お題の投稿を SNS 投稿キュー（Threads / Instagram）へ流すかどうか。
+   * 既定は無効（false）。有効にすると、お題への投稿がそのまま
+   * 投稿キューに入り、主催者側の Muse が半自動で投稿する
+   * （lib/event-social.ts）。
+   */
+  snsPostEnabled: boolean;
+  /**
+   * SNS投稿キューの確認フィルター（主催者の確認に回す条件）。
+   * 未保存の間は DEFAULT_SNS_FILTERS。最大 MAX_SNS_FILTERS 件。
+   */
+  snsFilters: string[];
 }
 
 /** 説明ページ（sitePages サブコレクションのドキュメント）。 */
@@ -123,6 +165,9 @@ export const MAX_BLOCK_LINK_LABEL_LENGTH = 40;
 export const MAX_TOP_VISUAL_IMAGES = 7;
 export const MAX_SITE_NOTICES = 10;
 export const MAX_SITE_NOTICE_TEXT_LENGTH = 120;
+export const MAX_TIMETABLE_ENTRIES = 30;
+export const MAX_TIMETABLE_TITLE_LENGTH = 40;
+export const MAX_TIMETABLE_NOTE_LENGTH = 80;
 export const MAX_MAP_ADDRESS_LENGTH = 120;
 export const MAX_MAP_NOTE_LENGTH = 200;
 export const MAX_THEME_TITLE_LENGTH = 60;
@@ -140,7 +185,10 @@ export function emptySiteSettings(): SiteSettings {
     mapAddress: '',
     mapNote: '',
     notices: [],
+    timetable: [],
     theme: { enabled: false, title: '' },
+    snsPostEnabled: false,
+    snsFilters: [...DEFAULT_SNS_FILTERS],
   };
 }
 
@@ -505,6 +553,69 @@ function parseNotices(value: unknown): SiteNotice[] {
   return notices;
 }
 
+const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+function normalizeTimetable(input: unknown): SiteTimetableEntry[] {
+  if (input === undefined || input === null) return [];
+  if (!Array.isArray(input)) throw new Error('タイムテーブルの形式が不正です');
+  const entries: SiteTimetableEntry[] = [];
+  for (const item of input) {
+    const record = asRecord(item);
+    if (!record) throw new Error('タイムテーブルの形式が不正です');
+    const time = typeof record.time === 'string' ? record.time.trim() : '';
+    const title = typeof record.title === 'string' ? record.title.trim() : '';
+    const note = typeof record.note === 'string' ? record.note.trim() : '';
+    if (record.note !== undefined && record.note !== null && typeof record.note !== 'string') {
+      throw new Error('タイムテーブルの補足の形式が不正です');
+    }
+    // 全部空の行は編集画面の未入力行として捨てる（告知と同じ扱い）
+    if (!time && !title && !note) continue;
+    if (!TIME_PATTERN.test(time)) {
+      throw new Error('タイムテーブルの時刻は HH:MM 形式で入力してください');
+    }
+    if (!title) throw new Error('タイムテーブルの予定を入力してください');
+    if (title.length > MAX_TIMETABLE_TITLE_LENGTH) {
+      throw new Error(
+        `タイムテーブルの予定は${MAX_TIMETABLE_TITLE_LENGTH}文字までです`,
+      );
+    }
+    if (note.length > MAX_TIMETABLE_NOTE_LENGTH) {
+      throw new Error(
+        `タイムテーブルの補足は${MAX_TIMETABLE_NOTE_LENGTH}文字までです`,
+      );
+    }
+    entries.push(note ? { time, title, note } : { time, title });
+  }
+  if (entries.length > MAX_TIMETABLE_ENTRIES) {
+    throw new Error(
+      `タイムテーブルは最大${MAX_TIMETABLE_ENTRIES}件までです`,
+    );
+  }
+  return entries;
+}
+
+function parseTimetable(value: unknown): SiteTimetableEntry[] {
+  if (!Array.isArray(value)) return [];
+  const entries: SiteTimetableEntry[] = [];
+  for (const item of value) {
+    const record = asRecord(item);
+    if (!record) continue;
+    const time = typeof record.time === 'string' ? record.time.trim() : '';
+    const title =
+      typeof record.title === 'string'
+        ? record.title.trim().slice(0, MAX_TIMETABLE_TITLE_LENGTH)
+        : '';
+    if (!TIME_PATTERN.test(time) || !title) continue;
+    const note =
+      typeof record.note === 'string'
+        ? record.note.trim().slice(0, MAX_TIMETABLE_NOTE_LENGTH)
+        : '';
+    entries.push(note ? { time, title, note } : { time, title });
+    if (entries.length >= MAX_TIMETABLE_ENTRIES) break;
+  }
+  return entries;
+}
+
 function normalizeTheme(input: unknown): SiteThemeSettings {
   const record = asRecord(input);
   if (!record) return { enabled: false, title: '' };
@@ -551,6 +662,40 @@ function parseShortText(value: unknown, maxLength: number): string {
   return typeof value === 'string' ? value.trim().slice(0, maxLength) : '';
 }
 
+/** 保存時検証: SNS投稿キューの確認フィルター。未指定は既定値（3件）。 */
+export function normalizeSnsFilters(input: unknown): string[] {
+  if (input === undefined || input === null) return [...DEFAULT_SNS_FILTERS];
+  if (!Array.isArray(input)) {
+    throw new Error('確認フィルターの形式が不正です');
+  }
+  const filters: string[] = [];
+  for (const raw of input) {
+    if (typeof raw !== 'string') {
+      throw new Error('確認フィルターの形式が不正です');
+    }
+    const text = raw.trim();
+    if (!text) continue;
+    if (text.length > MAX_SNS_FILTER_LENGTH) {
+      throw new Error(`確認フィルターは${MAX_SNS_FILTER_LENGTH}文字までです`);
+    }
+    filters.push(text);
+  }
+  if (filters.length > MAX_SNS_FILTERS) {
+    throw new Error(`確認フィルターは${MAX_SNS_FILTERS}件までです`);
+  }
+  return filters;
+}
+
+/** 読み取り用: SNS投稿キューの確認フィルター。項目自体が無ければ既定値。 */
+export function parseSnsFilters(value: unknown): string[] {
+  if (!Array.isArray(value)) return [...DEFAULT_SNS_FILTERS];
+  return value
+    .filter((raw): raw is string => typeof raw === 'string')
+    .map((raw) => raw.trim().slice(0, MAX_SNS_FILTER_LENGTH))
+    .filter((text) => text.length > 0)
+    .slice(0, MAX_SNS_FILTERS);
+}
+
 /** 保存時検証: 特設サイト設定一式。 */
 export function normalizeSiteSettings(input: unknown): SiteSettings {
   const record = asRecord(input);
@@ -562,7 +707,10 @@ export function normalizeSiteSettings(input: unknown): SiteSettings {
     mapAddress: normalizeShortText(record.mapAddress, '住所', MAX_MAP_ADDRESS_LENGTH),
     mapNote: normalizeShortText(record.mapNote, '地図の補足', MAX_MAP_NOTE_LENGTH),
     notices: normalizeNotices(record.notices),
+    timetable: normalizeTimetable(record.timetable),
     theme: normalizeTheme(record.theme),
+    snsPostEnabled: record.snsPostEnabled === true,
+    snsFilters: normalizeSnsFilters(record.snsFilters),
   };
 }
 
@@ -577,7 +725,10 @@ export function parseSiteSettings(value: unknown): SiteSettings {
     mapAddress: parseShortText(record.mapAddress, MAX_MAP_ADDRESS_LENGTH),
     mapNote: parseShortText(record.mapNote, MAX_MAP_NOTE_LENGTH),
     notices: parseNotices(record.notices),
+    timetable: parseTimetable(record.timetable),
     theme: parseTheme(record.theme),
+    snsPostEnabled: record.snsPostEnabled === true,
+    snsFilters: parseSnsFilters(record.snsFilters),
   };
 }
 

@@ -54,6 +54,12 @@ export interface ProvisionOrganizerInput {
    * boolean 以外は無視する。
    */
   billingOptionEnabled?: boolean;
+  /**
+   * 広告オプションの ON/OFF。任意項目:
+   * boolean が送られた場合だけ反映し、送られなければ既存値を変えない。
+   * boolean 以外は無視する。
+   */
+  adsOptionEnabled?: boolean;
 }
 
 export type ProvisionOrganizerResult =
@@ -134,6 +140,7 @@ export function buildProvisioningUpdate(
     | 'tempSubscriberCapUntil'
     | 'restoredSubscriberCap'
     | 'billingOptionEnabled'
+    | 'adsOptionEnabled'
   >,
 ): ProvisioningProfilePatch {
   const patch: ProvisioningProfilePatch = {};
@@ -154,6 +161,10 @@ export function buildProvisioningUpdate(
   // 出店者課金オプションは boolean が送られた場合だけ反映する。
   if (typeof input.billingOptionEnabled === 'boolean') {
     patch.billingOptionEnabled = input.billingOptionEnabled;
+  }
+  // 広告オプションも boolean が送られた場合だけ反映する。
+  if (typeof input.adsOptionEnabled === 'boolean') {
+    patch.adsOptionEnabled = input.adsOptionEnabled;
   }
   return patch;
 }
@@ -285,6 +296,8 @@ export async function provisionOrganizer(
     agencyCode: input.agencyCode ?? null,
     // 出店者課金オプションは boolean のときだけ有効として保存（それ以外は無効）。
     billingOptionEnabled: input.billingOptionEnabled === true,
+    // 広告オプションも boolean のときだけ有効として保存（それ以外は無効）。
+    adsOptionEnabled: input.adsOptionEnabled === true,
     // 初期パスワードは初回ログインで必ず変更させる。
     mustChangePassword: true,
   };

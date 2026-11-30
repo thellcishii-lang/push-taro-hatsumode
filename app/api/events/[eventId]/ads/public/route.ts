@@ -3,9 +3,11 @@
 // 掲載版（承認済み）があり、掲載可否（有料の間は入金確認、無料の
 // 間は承認のみ）を通った広告だけを、承認が早い順に枠数まで返す。
 // 広告が無効なイベントでは空配列（lib/event-ads.ts が判定）。
+// 契約側の広告オプションが無効な間も空配列（オプションが広告枠の
+// 前提。イベント側の adsEnabled だけでは広告は出ない）。
 import { NextResponse } from 'next/server';
 import { getEvent } from '@/lib/event-store';
-import { listPublicAds } from '@/lib/event-ads';
+import { isAdsOptionEnabledForEvent, listPublicAds } from '@/lib/event-ads';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,6 +22,9 @@ export async function GET(
       { error: 'イベントが見つかりません' },
       { status: 404 },
     );
+  }
+  if (!(await isAdsOptionEnabledForEvent(event))) {
+    return NextResponse.json({ ads: [] });
   }
   const ads = await listPublicAds(eventId);
   return NextResponse.json({ ads });

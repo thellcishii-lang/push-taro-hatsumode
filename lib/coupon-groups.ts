@@ -11,11 +11,15 @@ export interface CatalogCoupon {
   title: string;
   description: string;
   exhibitorName: string;
+  /** 出店者ページへのリンク用。無いデータ（旧レスポンス）では undefined。 */
+  exhibitorId?: string;
   keywords: string[];
 }
 
 export interface CouponGroup<T extends CatalogCoupon = CatalogCoupon> {
   exhibitorName: string;
+  /** グループ先頭のクーポンから取る出店者ID（お店ページへのリンク用）。 */
+  exhibitorId: string | null;
   coupons: T[];
 }
 
@@ -46,7 +50,11 @@ export function groupCouponsByExhibitor<T extends CatalogCoupon>(
   for (const coupon of coupons) {
     let group = byName.get(coupon.exhibitorName);
     if (!group) {
-      group = { exhibitorName: coupon.exhibitorName, coupons: [] };
+      group = {
+        exhibitorName: coupon.exhibitorName,
+        exhibitorId: coupon.exhibitorId ?? null,
+        coupons: [],
+      };
       byName.set(coupon.exhibitorName, group);
       groups.push(group);
     }

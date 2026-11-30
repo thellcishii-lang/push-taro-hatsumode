@@ -16,6 +16,7 @@ import {
   getShopAd,
   isAdEligible,
   isAdPaidForStatus,
+  isAdsOptionEnabledForEvent,
   submitShopAd,
   validateAdContentInput,
 } from '@/lib/event-ads';
@@ -65,23 +66,29 @@ export async function GET(
       { status: 404 },
     );
   }
+  // 契約側の広告オプションが無効な間は、広告枠自体が無いものとして返す
+  // （enabled=false になり、出店者画面の広告セクションは出ない）。
+  const adsOptionEnabled = await isAdsOptionEnabledForEvent(event);
   const [ad, placement] = await Promise.all([
     getShopAd(eventId, exhibitor.id),
     getAdPlacement(eventId, exhibitor.id),
   ]);
-  const eligible = isAdEligible({
-    adsEnabled: event.adsEnabled,
-    adsPrice: event.adsPrice,
-    paymentStatus: placement?.status ?? null,
-  });
+  const eligible =
+    adsOptionEnabled &&
+    isAdEligible({
+      adsEnabled: event.adsEnabled,
+      adsPrice: event.adsPrice,
+      paymentStatus: placement?.status ?? null,
+    });
 
   return NextResponse.json({
-    // イベントの広告設定
-    enabled: event.adsEnabled,
+    // イベントの広告設定（オプション無効の間は無効として返す）
+    enabled: adsOptionEnabled && event.adsEnabled,
+    adsOptionEnabled,
     price: event.adsPrice,
     slots: event.adsSlots,
     // 料金 0: 課金なしで承認だけで掲載される
-    freeMode: event.adsEnabled && event.adsPrice === 0,
+    freeMode: adsOptionEnabled && event.adsEnabled && event.adsPrice === 0,
     // 自店の入金状態（未確認なら status は null）
     status: placement?.status ?? null,
     paid: placement ? isAdPaidForStatus(placement.status) : false,
@@ -113,6 +120,12 @@ export async function PUT(
   if (!event.adsEnabled) {
     return NextResponse.json(
       { error: 'このイベントでは広告を受け付けていません' },
+      { status: 403 },
+    );
+  }
+  if (!(await isAdsOptionEnabledForEvent(event))) {
+    return NextResponse.json(
+      { error: 'この契約では広告オプションが有効になっていません' },
       { status: 403 },
     );
   }

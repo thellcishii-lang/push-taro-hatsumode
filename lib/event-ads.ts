@@ -32,6 +32,7 @@ import {
   type ExhibitorKind,
 } from './event-coupon';
 import { isHttpsUrl, type EventConfig } from './event';
+import { findOrganizerByOwnerUid } from './organizers';
 import { translateText } from './translate';
 
 export const AD_PLACEMENTS_COLLECTION = 'adPlacements';
@@ -800,6 +801,31 @@ export async function listAdsForAdmin(
     if (aAt !== bAt) return aAt.localeCompare(bAt);
     return a.shopName.localeCompare(b.shopName, 'ja');
   });
+}
+
+/**
+ * 広告枠が実際に効くかどうかの判定（純粋関数・テスト対象）。
+ * イベント側の広告オン／オフ（adsEnabled）と、契約側の広告オプション
+ * （adsOptionEnabled）の両方がそろって初めて広告が効く。
+ * ゲートは API／画面の層で行い、このファイルの選定ロジック
+ * （selectPublicAds 等）自体は変えない。
+ */
+export function effectiveAdsEnabled(input: {
+  adsEnabled: boolean;
+  adsOptionEnabled: boolean;
+}): boolean {
+  return input.adsEnabled && input.adsOptionEnabled;
+}
+
+/**
+ * イベントの所有者（ownerUid）から、契約側の広告オプションが
+ * 有効かどうかを引く。契約者でない／オプション OFF なら false。
+ */
+export async function isAdsOptionEnabledForEvent(
+  event: Pick<EventConfig, 'ownerUid'>,
+): Promise<boolean> {
+  const organizer = await findOrganizerByOwnerUid(event.ownerUid);
+  return organizer?.adsOptionEnabled === true;
 }
 
 /**

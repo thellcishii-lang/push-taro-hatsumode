@@ -201,6 +201,7 @@ export function AdminNav({
         { key: '⑥', href: `/event-admin/${eventId}/timetable`, label: adminText(locale, 'navTimetable'), icon: timetableIcon },
         { key: '⑦', href: `/event-admin/${eventId}/ads`, label: adminText(locale, 'navAds'), icon: couponsIcon },
         { key: '⑧', href: `/event-admin/${eventId}/site`, label: adminText(locale, 'navSite'), icon: dashboardIcon },
+        { key: '⑨', href: `/event-admin/${eventId}/social`, label: adminText(locale, 'navSocial'), icon: pushIcon },
       ]
     : [
         { key: '設定', href: '/event-admin', label: adminText(locale, 'navSettings'), icon: settingsIcon },

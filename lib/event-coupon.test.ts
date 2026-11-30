@@ -9,6 +9,7 @@ import {
   filterCoupons,
   isCouponCapReached,
   memberIdForDevice,
+  normalizeExhibitorProfileInput,
   tallyClaimsByCoupon,
   visibleCatalogCoupons,
 } from './event-coupon';
@@ -139,6 +140,8 @@ describe('visibleCatalogCoupons（課金停止中の出店者をカタログか�
     id,
     kind: 'shop',
     name: `出店者${id}`,
+    description: '',
+    imageUrl: null,
     email: `${id}@example.com`,
     hasAccessCode: true,
     lang: 'ja',
@@ -175,5 +178,39 @@ describe('ID生成', () => {
   });
   it('claimId は memberId と couponId の組み合わせ', () => {
     expect(claimIdFor('m1', 'c1')).toBe('m1_c1');
+  });
+});
+
+describe('normalizeExhibitorProfileInput（お店ページのプロフィール検証）', () => {
+  it('紹介文を整え、空の写真URLは null にする', () => {
+    expect(
+      normalizeExhibitorProfileInput({ description: ' 老舗の甘酒 ', imageUrl: '' }),
+    ).toEqual({ description: '老舗の甘酒', imageUrl: null });
+    expect(normalizeExhibitorProfileInput({})).toEqual({
+      description: '',
+      imageUrl: null,
+    });
+  });
+
+  it('https の写真URLを通す', () => {
+    expect(
+      normalizeExhibitorProfileInput({
+        description: '',
+        imageUrl: ' https://example.com/shop.jpg ',
+      }),
+    ).toEqual({ description: '', imageUrl: 'https://example.com/shop.jpg' });
+  });
+
+  it('http のURLと長すぎる紹介文は弾く', () => {
+    expect(() =>
+      normalizeExhibitorProfileInput({ imageUrl: 'http://example.com/x.jpg' }),
+    ).toThrow();
+    expect(() =>
+      normalizeExhibitorProfileInput({ description: 'あ'.repeat(301) }),
+    ).toThrow();
+    expect(
+      normalizeExhibitorProfileInput({ description: 'あ'.repeat(300) })
+        .description,
+    ).toHaveLength(300);
   });
 });
