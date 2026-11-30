@@ -30,6 +30,17 @@ describe('groupCouponsByExhibitor', () => {
   it('空配列なら空のグループ一覧', () => {
     expect(groupCouponsByExhibitor([])).toEqual([]);
   });
+
+  it('グループに先頭クーポンの出店者IDを持たせる（お店ページへのリンク用）', () => {
+    const groups = groupCouponsByExhibitor([
+      coupon({ id: '1', exhibitorName: 'B社', exhibitorId: 'ex-b' }),
+      coupon({ id: '2', exhibitorName: 'B社', exhibitorId: 'ex-b' }),
+      coupon({ id: '3', exhibitorName: 'A社' }),
+    ]);
+    expect(groups[0].exhibitorId).toBe('ex-b');
+    // exhibitorId が無いデータでは null（リンクを出さない）
+    expect(groups[1].exhibitorId).toBeNull();
+  });
 });
 
 describe('filterCatalogCoupons', () => {

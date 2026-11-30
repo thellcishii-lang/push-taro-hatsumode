@@ -15,11 +15,15 @@ import {
   sitePhaseFor,
 } from '@/lib/event-site';
 import { createThemePost, listThemePosts } from '@/lib/event-site-pages';
+import { enqueueThemePostForSocial } from '@/lib/event-social';
 
 export const dynamic = 'force-dynamic';
 
+/** 一覧ページ用の取得上限（公開一覧の既定上限より多めに取る）。 */
+const MAX_THEME_LIST_LIMIT = 500;
+
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ eventId: string }> },
 ) {
   const { eventId } = await params;
@@ -31,7 +35,15 @@ export async function GET(
     );
   }
   const theme = event.siteSettings.theme;
-  const posts = theme.enabled ? await listThemePosts(eventId) : [];
+  // 一覧ページは ?limit= で多めに取る（上限 MAX_THEME_LIST_LIMIT）。
+  const rawLimit = Number(new URL(request.url).searchParams.get('limit'));
+  const limit =
+    Number.isFinite(rawLimit) && rawLimit > 0
+      ? Math.min(Math.floor(rawLimit), MAX_THEME_LIST_LIMIT)
+      : undefined;
+  const posts = theme.enabled
+    ? await listThemePosts(eventId, limit ? { limit } : undefined)
+    : [];
   return NextResponse.json({
     theme,
     posts: posts.map((post) => ({
@@ -110,6 +122,21 @@ export async function POST(
   }
 
   const post = await createThemePost(eventId, auth.memberId, input);
+
+  // SNS 投稿キューが有効なイベントでは、投稿をそのままキューに入れる。
+  // キュー投入の失敗で参拝者の投稿自体を失敗にはしない（ベストエフォート）。
+  if (event.siteSettings.snsPostEnabled) {
+    try {
+      await enqueueThemePostForSocial(db, eventId, {
+        themePostId: post.id,
+        authorName: post.name,
+        text: post.text,
+      });
+    } catch (error) {
+      console.error('[theme] SNS投稿キューへの投入に失敗:', error);
+    }
+  }
+
   return NextResponse.json(
     {
       post: {

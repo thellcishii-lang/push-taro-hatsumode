@@ -43,6 +43,7 @@ export async function GET(
       mapAddress: settings.mapAddress,
       mapNote: settings.mapNote,
       notices: settings.notices,
+      timetable: settings.timetable,
       theme: settings.theme,
     },
     pages: pages.map((page) => ({ id: page.id, title: page.title })),

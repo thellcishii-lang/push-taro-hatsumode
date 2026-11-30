@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import {
   adStatusOf,
   approveAdTransition,
+  effectiveAdsEnabled,
   emptyShopAd,
   isAdEligible,
   parseShopAd,
@@ -325,6 +326,45 @@ describe('selectPublicAds（公開一覧の選定）', () => {
     );
     expect(edited[0].coupon?.title).toBe('クーポンA');
     expect(edited[0].title).toBe('広告A');
+  });
+
+  it('クーポンなしの広告も正式に掲載される（広告はクーポンと独立）', () => {
+    // 広告主はお店とは限らず、クーポンを出せない広告主もいる。
+    // 掲載・広告主ページはクーポンの有無に依存しない。
+    const result = selectPublicAds(
+      [
+        candidate({
+          ad: {
+            ...emptyShopAd(),
+            live: CONTENT_B, // coupon: null
+            approvedAt: T1,
+            couponId: null,
+          },
+          couponActive: false,
+        }),
+      ],
+      event,
+    );
+    expect(result).toHaveLength(1);
+    expect(result[0].title).toBe('広告B');
+    expect(result[0].coupon).toBeNull();
+  });
+});
+
+describe('effectiveAdsEnabled（広告オプションのゲート判定）', () => {
+  it('イベント側オン × 契約側オプションオンのときだけ有効', () => {
+    expect(
+      effectiveAdsEnabled({ adsEnabled: true, adsOptionEnabled: true }),
+    ).toBe(true);
+    expect(
+      effectiveAdsEnabled({ adsEnabled: true, adsOptionEnabled: false }),
+    ).toBe(false);
+    expect(
+      effectiveAdsEnabled({ adsEnabled: false, adsOptionEnabled: true }),
+    ).toBe(false);
+    expect(
+      effectiveAdsEnabled({ adsEnabled: false, adsOptionEnabled: false }),
+    ).toBe(false);
   });
 });
 

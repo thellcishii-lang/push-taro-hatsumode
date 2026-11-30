@@ -268,6 +268,7 @@ export default function EventAdsAdminPage() {
   const [eventName, setEventName] = useState('');
   const [ads, setAds] = useState<AdminAdItem[]>([]);
   const [adsEnabled, setAdsEnabled] = useState(false);
+  const [adsOptionEnabled, setAdsOptionEnabled] = useState(true);
   const [adsPrice, setAdsPrice] = useState<number | null>(null);
   const [message, setMessage] = useState('');
   const [loadMessage, setLoadMessage] = useState('');
@@ -309,6 +310,7 @@ export default function EventAdsAdminPage() {
       const data = await callApi(`/api/events/${eventId}/ads`);
       setAds((data.ads as AdminAdItem[]) ?? []);
       setAdsEnabled(data.adsEnabled === true);
+      setAdsOptionEnabled(data.adsOptionEnabled === true);
       setAdsPrice(typeof data.adsPrice === 'number' ? data.adsPrice : null);
       setLoadMessage('');
     } catch (e) {
@@ -507,12 +509,32 @@ export default function EventAdsAdminPage() {
       <p style={{ fontSize: 13, color: '#475569', marginTop: 6 }}>
         {adminText(locale, 'adsPageNote')}
       </p>
-      {!adsEnabled && (
+      {!adsOptionEnabled && (
+        <section
+          style={{
+            backgroundColor: '#fef3c7',
+            border: '1px solid #fcd34d',
+            borderRadius: 14,
+            padding: '16px 20px',
+            marginTop: 14,
+          }}
+        >
+          <h2 style={{ fontSize: 16, fontWeight: 800, margin: 0 }}>
+            {adminText(locale, 'adsOptionOffTitle')}
+          </h2>
+          <p style={{ fontSize: 13.5, lineHeight: 1.7, margin: '8px 0 0' }}>
+            {adminText(locale, 'adsOptionOffNote')}
+          </p>
+        </section>
+      )}
+      {adsOptionEnabled && !adsEnabled && (
         <p style={adminFeedbackStyle}>{adminText(locale, 'adsSettingsOffNote')}</p>
       )}
       {loadMessage && <p style={adminErrorTextStyle}>{loadMessage}</p>}
       {actionMessage && <p style={adminFeedbackStyle}>{actionMessage}</p>}
 
+      {adsOptionEnabled && (
+        <>
       <h2 style={{ fontSize: 16, fontWeight: 800, marginTop: 28 }}>
         {adminText(locale, 'adsPendingSectionTitle')}
       </h2>
@@ -612,6 +634,8 @@ export default function EventAdsAdminPage() {
             {paymentBlock(item)}
           </article>
         ))
+      )}
+        </>
       )}
     </AdminShell>
   );

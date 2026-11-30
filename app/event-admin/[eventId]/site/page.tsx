@@ -3,7 +3,7 @@
 // app/event-admin/[eventId]/site/page.tsx
 // Push-taro 初詣 主催者向けの特設サイト設定画面。
 // 特設サイト（本家上の公開ページ）の有効化と表示内容（トップ画像・
-// トップの説明ブロック・告知・地図・お題）を編集し、あわせて
+// トップの説明ブロック・告知・タイムテーブル・地図・お題）を編集し、あわせて
 // お題投稿のモデレーション（表示／非表示）を行う。
 // 説明ページの編集は別画面（./pages）。保存先はイベントドキュメントの
 // siteEnabled / siteSettings（lib/event-site.ts）。
@@ -32,10 +32,16 @@ import {
   sitePrimaryButtonStyle,
   useSiteCallApi,
 } from './site-admin-common';
+import {
+  DEFAULT_SNS_FILTERS,
+  MAX_SNS_FILTERS,
+  MAX_TIMETABLE_ENTRIES,
+} from '@/lib/event-site';
 import type {
   SiteBlock,
   SiteNotice,
   SiteSettings,
+  SiteTimetableEntry,
 } from '@/lib/event-site';
 
 interface ThemePostItem {
@@ -517,6 +523,92 @@ export default function EventSiteAdminPage() {
             </button>
           </section>
 
+          <h2 style={sectionTitleStyle}>
+            {adminText(locale, 'siteTimetableLabel')}
+          </h2>
+          <p style={{ fontSize: 13, color: '#475569', marginTop: 2 }}>
+            {adminText(locale, 'siteTimetableNote')}
+          </p>
+          <section style={{ ...siteCardStyle, padding: '16px 20px', marginTop: 8 }}>
+            {settings.timetable.map((entry, i) => (
+              <div
+                key={i}
+                style={{
+                  display: 'flex',
+                  gap: 8,
+                  alignItems: 'flex-end',
+                  flexWrap: 'wrap',
+                  marginTop: i === 0 ? 0 : 10,
+                }}
+              >
+                <label style={{ ...siteLabelStyle, marginBottom: 0 }}>
+                  {adminText(locale, 'siteTimetableTimeLabel')}
+                  <input
+                    style={{ ...siteInputStyle, width: 130 }}
+                    type="time"
+                    value={entry.time}
+                    onChange={(e) => {
+                      const timetable = [...settings.timetable];
+                      timetable[i] = { ...entry, time: e.target.value };
+                      patch({ timetable });
+                    }}
+                  />
+                </label>
+                <label style={{ ...siteLabelStyle, flex: 1, marginBottom: 0, minWidth: 160 }}>
+                  {adminText(locale, 'siteTimetableTitleLabel')}
+                  <input
+                    style={siteInputStyle}
+                    value={entry.title}
+                    onChange={(e) => {
+                      const timetable = [...settings.timetable];
+                      timetable[i] = { ...entry, title: e.target.value };
+                      patch({ timetable });
+                    }}
+                  />
+                </label>
+                <label style={{ ...siteLabelStyle, flex: 1, marginBottom: 0, minWidth: 160 }}>
+                  {adminText(locale, 'siteTimetableEntryNoteLabel')}
+                  <input
+                    style={siteInputStyle}
+                    value={entry.note ?? ''}
+                    onChange={(e) => {
+                      const timetable = [...settings.timetable];
+                      timetable[i] = { ...entry, note: e.target.value };
+                      patch({ timetable });
+                    }}
+                  />
+                </label>
+                <button
+                  type="button"
+                  style={smallButtonStyle}
+                  onClick={() =>
+                    patch({
+                      timetable: settings.timetable.filter((_, j) => j !== i),
+                    })
+                  }
+                >
+                  {adminText(locale, 'siteRemove')}
+                </button>
+              </div>
+            ))}
+            {settings.timetable.length < MAX_TIMETABLE_ENTRIES && (
+              <button
+                type="button"
+                style={{ ...smallButtonStyle, marginTop: 12 }}
+                onClick={() =>
+                  patch({
+                    timetable: [
+                      ...settings.timetable,
+                      { time: '', title: '', note: '' } as SiteTimetableEntry,
+                    ],
+                  })
+                }
+              >
+                {adminText(locale, 'siteAddTimetableEntry')}
+              </button>
+            )}
+          </section>
+
           <h2 style={sectionTitleStyle}>{adminText(locale, 'siteThemeLabel')}</h2>
           <section style={{ ...siteCardStyle, padding: '16px 20px', marginTop: 8 }}>
             <label style={{ ...checkboxLabelStyle, marginTop: 0 }}>
@@ -543,6 +635,75 @@ export default function EventSiteAdminPage() {
                 }
               />
             </label>
+          </section>
+
+          <h2 style={sectionTitleStyle}>{adminText(locale, 'siteSnsTitle')}</h2>
+          <section style={{ ...siteCardStyle, padding: '16px 20px', marginTop: 8 }}>
+            <label style={{ ...checkboxLabelStyle, marginTop: 0 }}>
+              <input
+                type="checkbox"
+                checked={settings.snsPostEnabled}
+                onChange={(e) => patch({ snsPostEnabled: e.target.checked })}
+              />
+              {adminText(locale, 'siteSnsEnabledLabel')}
+            </label>
+            <p style={{ fontSize: 12.5, color: '#64748b', lineHeight: 1.7, marginTop: 8 }}>
+              {adminText(locale, 'siteSnsNote')}
+            </p>
+            <span style={{ ...siteLabelStyle, marginTop: 14, marginBottom: 0 }}>
+              {adminText(locale, 'siteSnsFiltersLabel')}
+            </span>
+            {settings.snsFilters.map((filter, index) => (
+              <div
+                key={index}
+                style={{ display: 'flex', gap: 8, alignItems: 'center' }}
+              >
+                <input
+                  style={{ ...siteInputStyle, flex: 1 }}
+                  value={filter}
+                  onChange={(e) =>
+                    patch({
+                      snsFilters: settings.snsFilters.map((f, i) =>
+                        i === index ? e.target.value : f,
+                      ),
+                    })
+                  }
+                />
+                <button
+                  type="button"
+                  style={{ ...smallButtonStyle, marginTop: 6 }}
+                  onClick={() =>
+                    patch({
+                      snsFilters: settings.snsFilters.filter(
+                        (_, i) => i !== index,
+                      ),
+                    })
+                  }
+                >
+                  {adminText(locale, 'siteSnsFilterRemove')}
+                </button>
+              </div>
+            ))}
+            <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
+              {settings.snsFilters.length < MAX_SNS_FILTERS && (
+                <button
+                  type="button"
+                  style={smallButtonStyle}
+                  onClick={() =>
+                    patch({ snsFilters: [...settings.snsFilters, ''] })
+                  }
+                >
+                  {adminText(locale, 'siteSnsFilterAdd')}
+                </button>
+              )}
+              <button
+                type="button"
+                style={smallButtonStyle}
+                onClick={() => patch({ snsFilters: [...DEFAULT_SNS_FILTERS] })}
+              >
+                {adminText(locale, 'siteSnsFiltersReset')}
+              </button>
+            </div>
           </section>
 
           <h2 style={sectionTitleStyle}>

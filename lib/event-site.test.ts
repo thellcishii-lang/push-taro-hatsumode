@@ -2,6 +2,7 @@
 // 特設サイトの検証・正規化とフェーズ判定の単体テスト。
 import { describe, expect, it } from 'vitest';
 import {
+  DEFAULT_SNS_FILTERS,
   emptySiteSettings,
   normalizeSiteBlocks,
   normalizeSiteEnabled,
@@ -224,6 +225,65 @@ describe('settings', () => {
     });
     expect(settings.notices).toEqual([]);
   });
+
+  it('タイムテーブルを正規化して往復できる（補足なしは項目を持たない）', () => {
+    const settings = normalizeSiteSettings({
+      timetable: [
+        { time: '06:00', title: ' 開門 ', note: '' },
+        { time: '09:00', title: '御朱印受付開始', note: ' 授与所にて ' },
+        { time: '', title: '', note: '' },
+      ],
+    });
+    expect(settings.timetable).toEqual([
+      { time: '06:00', title: '開門' },
+      { time: '09:00', title: '御朱印受付開始', note: '授与所にて' },
+    ]);
+    expect(parseSiteSettings(settings)).toEqual(settings);
+    expect(parseSiteSettings({}).timetable).toEqual([]);
+  });
+
+  it('タイムテーブルの時刻形式・長さ・件数を検証する', () => {
+    for (const time of ['6:00', '24:00', '12:60', '9時', '']) {
+      expect(() =>
+        normalizeSiteSettings({ timetable: [{ time, title: '開門' }] }),
+      ).toThrow();
+    }
+    // 時刻だけ入れて予定が空なら弾く
+    expect(() =>
+      normalizeSiteSettings({ timetable: [{ time: '06:00', title: ' ' }] }),
+    ).toThrow();
+    expect(() =>
+      normalizeSiteSettings({
+        timetable: [{ time: '06:00', title: 'あ'.repeat(41) }],
+      }),
+    ).toThrow();
+    expect(() =>
+      normalizeSiteSettings({
+        timetable: [{ time: '06:00', title: '開門', note: 'あ'.repeat(81) }],
+      }),
+    ).toThrow();
+    const many = Array.from({ length: 31 }, () => ({
+      time: '06:00',
+      title: '開門',
+    }));
+    expect(() => normalizeSiteSettings({ timetable: many })).toThrow();
+  });
+
+  it('parse はタイムテーブルの不正な行を捨て、長すぎる文字は切る', () => {
+    const settings = parseSiteSettings({
+      timetable: [
+        { time: '15:00', title: '祈祷受付終了' },
+        { time: '25:00', title: '不正な時刻' },
+        { time: '06:00', title: ' ' },
+        { time: '06:00', title: 'あ'.repeat(50), note: 'い'.repeat(100) },
+        'not-a-record',
+      ],
+    });
+    expect(settings.timetable).toEqual([
+      { time: '15:00', title: '祈祷受付終了' },
+      { time: '06:00', title: 'あ'.repeat(40), note: 'い'.repeat(80) },
+    ]);
+  });
 });
 
 describe('sitePhaseFor', () => {
@@ -295,5 +355,44 @@ describe('theme post input', () => {
   it('parseThemePost は hidden と本文を防御的に読む', () => {
     const post = parseThemePost('t1', { text: '本文', hidden: true });
     expect(post).toMatchObject({ id: 't1', text: '本文', hidden: true, name: '' });
+  });
+});
+
+describe('SNS投稿キュー設定（snsPostEnabled / snsFilters）', () => {
+  it('未設定はオフ＋既定の確認フィルター3件', () => {
+    const settings = parseSiteSettings(undefined);
+    expect(settings.snsPostEnabled).toBe(false);
+    expect(settings.snsFilters).toEqual([...DEFAULT_SNS_FILTERS]);
+    expect(DEFAULT_SNS_FILTERS).toHaveLength(3);
+  });
+
+  it('正規化して往復できる（空のフィルターは捨てる）', () => {
+    const settings = normalizeSiteSettings({
+      snsPostEnabled: true,
+      snsFilters: [' 悪口 ', '', '個人情報'],
+    });
+    expect(settings.snsPostEnabled).toBe(true);
+    expect(settings.snsFilters).toEqual(['悪口', '個人情報']);
+    expect(parseSiteSettings(settings)).toEqual(settings);
+  });
+
+  it('明示的に空にしたら空のまま（既定に戻さない）', () => {
+    const settings = normalizeSiteSettings({ snsFilters: [] });
+    expect(settings.snsFilters).toEqual([]);
+    expect(parseSiteSettings({ snsFilters: [] }).snsFilters).toEqual([]);
+  });
+
+  it('11件以上・長すぎるフィルターは弾く（保存時）／読み取り時は丸める', () => {
+    const many = Array.from({ length: 11 }, (_, i) => `条件${i}`);
+    expect(() => normalizeSiteSettings({ snsFilters: many })).toThrow();
+    expect(() => normalizeSiteSettings({ snsFilters: ['あ'.repeat(61)] })).toThrow();
+    expect(parseSiteSettings({ snsFilters: many }).snsFilters).toHaveLength(10);
+  });
+
+  it('壊れた値は防御的に読む（配列でなければ既定、真偽でなければオフ）', () => {
+    expect(parseSiteSettings({ snsFilters: 'x' }).snsFilters).toEqual([
+      ...DEFAULT_SNS_FILTERS,
+    ]);
+    expect(parseSiteSettings({ snsPostEnabled: 'yes' }).snsPostEnabled).toBe(false);
   });
 });

@@ -7,6 +7,7 @@
 // 特設サイトが無効なイベントでは 404。
 import { NextResponse } from 'next/server';
 import {
+  isAdsOptionEnabledForEvent,
   listAdLinkedCouponIds,
   listPublishedAdCouponIds,
 } from '@/lib/event-ads';
@@ -38,10 +39,14 @@ export async function GET(
     listCoupons(eventId),
     listExhibitors(eventId),
   ]);
-  const [adLinkedCouponIds, publishedAdCouponIds] = await Promise.all([
+  const [adLinkedCouponIds, publishedAdCouponIdsRaw] = await Promise.all([
     listAdLinkedCouponIds(eventId),
     listPublishedAdCouponIds(eventId),
   ]);
+  // 契約側の広告オプションが無効な間は、広告連動クーポンも出さない。
+  const publishedAdCouponIds = (await isAdsOptionEnabledForEvent(event))
+    ? publishedAdCouponIdsRaw
+    : new Set<string>();
   const coupons = visibleCatalogCoupons(allCoupons, exhibitors)
     .filter(
       (coupon) =>
@@ -61,6 +66,7 @@ export async function GET(
           event.defaultLocale,
         ) || coupon.description,
       exhibitorName: coupon.exhibitorName,
+      exhibitorId: coupon.exhibitorId,
     }));
   return NextResponse.json({ coupons });
 }

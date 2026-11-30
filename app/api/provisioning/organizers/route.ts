@@ -83,6 +83,9 @@ export async function POST(request: Request) {
     // lib/provisioning.ts 側の判定に任せる（boolean 以外・未送信は既存値を変えない）。
     billingOptionEnabled:
       typeof body.billingOptionEnabled === 'boolean' ? body.billingOptionEnabled : undefined,
+    // 広告オプションの任意項目。課金オプションと同じ扱い。
+    adsOptionEnabled:
+      typeof body.adsOptionEnabled === 'boolean' ? body.adsOptionEnabled : undefined,
   });
 
   if (!result.ok) {

@@ -89,6 +89,7 @@ interface PublicCoupon {
   title: string;
   description: string;
   exhibitorName: string;
+  exhibitorId: string;
   keywords: string[];
 }
 
@@ -1051,6 +1052,16 @@ export default function EventVisitorPage() {
                 </div>
               ))
             )}
+            {themePosts.length > 0 && (
+              <p style={{ marginTop: 12, textAlign: 'right' }}>
+                <a
+                  href={`/e/${eventId}/theme`}
+                  style={{ fontSize: 13.5, fontWeight: 700, color: ACCENT }}
+                >
+                  {uiText(locale, 'themeViewAll')} →
+                </a>
+              </p>
+            )}
             {user && (phase === 'register' || phase === 'done') && (
               <div style={{ marginTop: 14 }}>
                 <input
@@ -1809,50 +1820,72 @@ export default function EventVisitorPage() {
             const open = searching || openGroups.has(group.exhibitorName);
             return (
               <div key={group.exhibitorName} style={{ ...cardStyle, marginTop: 12, overflow: 'hidden' }}>
-                <button
-                  onClick={() => toggleGroup(group.exhibitorName)}
-                  aria-expanded={open}
+                <div
                   style={{
-                    width: '100%',
                     display: 'flex',
                     alignItems: 'center',
                     gap: 8,
                     padding: '15px 14px',
-                    background: 'none',
-                    border: 'none',
-                    cursor: 'pointer',
-                    textAlign: 'left',
                     boxSizing: 'border-box',
                   }}
                 >
-                  <span style={{ fontWeight: 800, fontSize: 16, flex: 1 }}>
-                    {group.exhibitorName}
-                  </span>
-                  <span
+                  {group.exhibitorId ? (
+                    <a
+                      href={`/e/${eventId}/exhibitors/${group.exhibitorId}`}
+                      style={{
+                        fontWeight: 800,
+                        fontSize: 16,
+                        flex: 1,
+                        color: ACCENT,
+                        textDecoration: 'none',
+                      }}
+                    >
+                      {group.exhibitorName}
+                    </a>
+                  ) : (
+                    <span style={{ fontWeight: 800, fontSize: 16, flex: 1 }}>
+                      {group.exhibitorName}
+                    </span>
+                  )}
+                  <button
+                    onClick={() => toggleGroup(group.exhibitorName)}
+                    aria-expanded={open}
                     style={{
-                      backgroundColor: open ? ACCENT : '#e5e7eb',
-                      color: open ? '#ffffff' : '#4b5563',
-                      borderRadius: 999,
-                      padding: '3px 11px',
-                      fontSize: 12,
-                      fontWeight: 700,
-                      whiteSpace: 'nowrap',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      background: 'none',
+                      border: 'none',
+                      cursor: 'pointer',
+                      padding: 0,
                     }}
                   >
-                    {uiText(locale, 'couponCount', { count: String(group.coupons.length) })}
-                  </span>
-                  <span
-                    aria-hidden="true"
-                    style={{
-                      color: open ? ACCENT : '#9ca3af',
-                      fontWeight: 800,
-                      fontSize: open ? 15 : 20,
-                      lineHeight: 1,
-                    }}
-                  >
-                    {open ? '▾' : '›'}
-                  </span>
-                </button>
+                    <span
+                      style={{
+                        backgroundColor: open ? ACCENT : '#e5e7eb',
+                        color: open ? '#ffffff' : '#4b5563',
+                        borderRadius: 999,
+                        padding: '3px 11px',
+                        fontSize: 12,
+                        fontWeight: 700,
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {uiText(locale, 'couponCount', { count: String(group.coupons.length) })}
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      style={{
+                        color: open ? ACCENT : '#9ca3af',
+                        fontWeight: 800,
+                        fontSize: open ? 15 : 20,
+                        lineHeight: 1,
+                      }}
+                    >
+                      {open ? '▾' : '›'}
+                    </span>
+                  </button>
+                </div>
                 {open &&
                   group.coupons.map((coupon) => {
                     const claim = myClaims.find((c) => c.couponId === coupon.id);

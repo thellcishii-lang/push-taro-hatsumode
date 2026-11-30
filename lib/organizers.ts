@@ -56,6 +56,16 @@ export interface Organizer {
    * 旧レコード（フィールド自体が無い）は false 扱い。
    */
   billingOptionEnabled: boolean;
+  /**
+   * 広告オプション（別料金・単発 ¥15,800 税別、シーズン中＝1月31日まで）が
+   * 有効かどうか。既定は無効（false）。有効な契約でのみ、広告枠
+   * （主催者の広告管理・出店者の広告編集・公開表示）が動く。
+   * イベント側の adsEnabled は主催者のオン／オフで、こちらは契約側の
+   * ゲート。両方がそろって初めて広告が出る。
+   * 設定はプロビジョニング（本家接続）または運営側の変更で行う。
+   * 旧レコード（フィールド自体が無い）は false 扱い。
+   */
+  adsOptionEnabled: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -84,6 +94,7 @@ function toOrganizer(id: string, data: FirebaseFirestore.DocumentData): Organize
       typeof data.restoredSubscriberCap === 'number' ? data.restoredSubscriberCap : null,
     agencyCode: (data.agencyCode as string | null) ?? null,
     billingOptionEnabled: data.billingOptionEnabled === true,
+    adsOptionEnabled: data.adsOptionEnabled === true,
     createdAt: data.createdAt?.toDate?.().toISOString() ?? '',
     updatedAt: data.updatedAt?.toDate?.().toISOString() ?? '',
   };
@@ -158,6 +169,7 @@ export async function updateOrganizer(
     couponCap?: number;
     status?: OrganizerStatus;
     billingOptionEnabled?: boolean;
+    adsOptionEnabled?: boolean;
   },
 ): Promise<boolean> {
   const ref = db.collection(ORGANIZERS_COLLECTION).doc(contractId);
@@ -182,6 +194,7 @@ export interface CreateOrganizerData {
   agencyCode?: string | null;
   mustChangePassword?: boolean;
   billingOptionEnabled?: boolean;
+  adsOptionEnabled?: boolean;
 }
 
 export async function createOrganizerRecord(
@@ -208,6 +221,7 @@ export async function createOrganizerRecord(
       restoredSubscriberCap: data.restoredSubscriberCap ?? null,
       agencyCode: data.agencyCode ?? null,
       billingOptionEnabled: data.billingOptionEnabled ?? false,
+      adsOptionEnabled: data.adsOptionEnabled ?? false,
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
     });
@@ -238,6 +252,8 @@ export interface ProvisioningProfilePatch {
   restoredSubscriberCap?: number | null;
   /** 出店者課金オプションの ON/OFF。送られた場合だけ反映する */
   billingOptionEnabled?: boolean;
+  /** 広告オプションの ON/OFF。送られた場合だけ反映する */
+  adsOptionEnabled?: boolean;
 }
 
 /**

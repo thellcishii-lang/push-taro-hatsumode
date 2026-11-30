@@ -3,7 +3,7 @@
 // 申請中の出店者が先に並ぶ（lib/event-ads.ts の listAdsForAdmin）。
 import { NextResponse } from 'next/server';
 import { requireEventOwner } from '@/lib/event-auth';
-import { listAdsForAdmin } from '@/lib/event-ads';
+import { isAdsOptionEnabledForEvent, listAdsForAdmin } from '@/lib/event-ads';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,5 +22,8 @@ export async function GET(
     adsEnabled: guard.event.adsEnabled,
     adsSlots: guard.event.adsSlots,
     adsPrice: guard.event.adsPrice,
+    // 契約側の広告オプションの状態。無効な間は管理画面に
+    // 「広告オプションが必要です」を出す（広告枠自体が効かない）。
+    adsOptionEnabled: await isAdsOptionEnabledForEvent(guard.event),
   });
 }

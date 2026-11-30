@@ -6,6 +6,7 @@
 // 除外してから返す（クライアントに停止中クーポンを渡さない）。
 import { NextResponse } from 'next/server';
 import {
+  isAdsOptionEnabledForEvent,
   listAdLinkedCouponIds,
   listPublishedAdCouponIds,
 } from '@/lib/event-ads';
@@ -36,10 +37,16 @@ export async function GET(
   // 広告に紐づくクーポンは、広告が掲載中（承認＋入金確認済み）の
   // 間だけ出す。広告の設定変更などで同期が追いつかない場合でも、
   // ここで読み取り時に落とす（lib/event-ads.ts の掲載可否が正本）。
-  const [adLinkedCouponIds, publishedAdCouponIds] = await Promise.all([
+  const [adLinkedCouponIds, publishedAdCouponIdsRaw] = await Promise.all([
     listAdLinkedCouponIds(eventId),
     listPublishedAdCouponIds(eventId),
   ]);
+  // 契約側の広告オプションが無効な間は、広告連動クーポンも出さない
+  // （広告枠自体が効いていないため、連動クーポンは掲載中でない扱い）。
+  const publishedAdCouponIds =
+    event && (await isAdsOptionEnabledForEvent(event))
+      ? publishedAdCouponIdsRaw
+      : new Set<string>();
   const active = visibleCatalogCoupons(allCoupons, exhibitors).filter(
     (coupon) =>
       coupon.active &&
@@ -55,6 +62,7 @@ export async function GET(
       pickLocalizedText(coupon.descriptionI18n, locale, event?.defaultLocale) ||
       coupon.description,
     exhibitorName: coupon.exhibitorName,
+    exhibitorId: coupon.exhibitorId,
     keywords: coupon.keywords,
   }));
   return NextResponse.json({ coupons });

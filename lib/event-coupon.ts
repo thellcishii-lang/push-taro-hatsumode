@@ -40,11 +40,18 @@ export function parseExhibitorKind(value: unknown): ExhibitorKind {
   return value === 'advertiser' ? 'advertiser' : 'shop';
 }
 
+/** 出店者ページの紹介文の最大文字数。 */
+export const MAX_EXHIBITOR_DESCRIPTION_LENGTH = 300;
+
 export interface EventExhibitor {
   id: string;
   /** アカウントの種類（出店者／広告主）。旧ドキュメントは 'shop' */
   kind: ExhibitorKind;
   name: string;
+  /** 出店者ページに載せる紹介文。未設定（旧ドキュメント）は空文字。 */
+  description: string;
+  /** 出店者ページの写真（URL 貼り付けのみ）。未設定は null。 */
+  imageUrl: string | null;
   /** 消込ログイン用メールアドレス。旧ドキュメント（Auth 方式時代）は null */
   email: string | null;
   /** アクセスコード（画面表記「パスワード」）が発行済みかどうか。
@@ -71,6 +78,12 @@ function mapExhibitor(
     id,
     kind: parseExhibitorKind(data.kind),
     name: String(data.name ?? ''),
+    description:
+      typeof data.description === 'string' ? data.description : '',
+    imageUrl:
+      typeof data.imageUrl === 'string' && data.imageUrl
+        ? data.imageUrl
+        : null,
     email:
       typeof data.email === 'string' && data.email ? data.email : null,
     hasAccessCode:
@@ -173,6 +186,48 @@ function couponsRef(eventId: string) {
 
 // ─── 出店者 ───
 
+/**
+ * 出店者ページのプロフィール（紹介文・写真URL）の入力を検証する
+ * （純粋関数・テスト対象）。写真は URL 貼り付けのみで https 必須。
+ * 空の写真URLは「写真なし」（null）に正規化する。
+ */
+export function normalizeExhibitorProfileInput(input: {
+  description?: unknown;
+  imageUrl?: unknown;
+}): { description: string; imageUrl: string | null } {
+  const description =
+    typeof input.description === 'string' ? input.description.trim() : '';
+  if (description.length > MAX_EXHIBITOR_DESCRIPTION_LENGTH) {
+    throw new Error(
+      `紹介文は${MAX_EXHIBITOR_DESCRIPTION_LENGTH}文字以内で入力してください`,
+    );
+  }
+  let imageUrl: string | null = null;
+  if (typeof input.imageUrl === 'string' && input.imageUrl.trim()) {
+    const url = input.imageUrl.trim();
+    if (!url.startsWith('https://')) {
+      throw new Error('写真のURLは https:// で始まるものを入力してください');
+    }
+    imageUrl = url;
+  }
+  return { description, imageUrl };
+}
+
+/** 出店者ページのプロフィール（紹介文・写真URL）を保存する。 */
+export async function updateExhibitorProfile(
+  eventId: string,
+  exhibitorId: string,
+  profile: { description: string; imageUrl: string | null },
+): Promise<void> {
+  await eventRef(eventId)
+    .collection(EVENT_EXHIBITORS_COLLECTION)
+    .doc(exhibitorId)
+    .update({
+      description: profile.description,
+      imageUrl: profile.imageUrl,
+    });
+}
+
 /** 出店者の表示言語（個人の選択）を保存する。 */
 export async function updateExhibitorLanguage(
   eventId: string,
@@ -234,6 +289,8 @@ export async function createExhibitor(
     id: ref.id,
     kind: input.kind ?? 'shop',
     name,
+    description: '',
+    imageUrl: null,
     email,
     hasAccessCode: false,
     lang: resolveLocale(input.lang, event?.defaultLocale),

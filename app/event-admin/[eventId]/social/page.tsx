@@ -1,0 +1,501 @@
+'use client';
+
+// app/event-admin/[eventId]/social/page.tsx
+// Push-taro 初詣 主催者向けの SNS 投稿キュー画面。
+// 「お題」への参拝者の投稿が自動で入ったキューを一覧し（投稿待ち／
+// 投稿済み／見送り）、見送り・削除を行う。実際の SNS 投稿は製品では
+// 行わず、主催者自身の Muse が連携キーでキュー確認 API を叩いて
+// 朝・昼・夜に半自動で行う（この画面ではキーの発行・失効と、
+// Muse への案内文の表示を行う）。
+import { useCallback, useEffect, useState } from 'react';
+import { useParams } from 'next/navigation';
+import { User, onAuthStateChanged, signOut } from 'firebase/auth';
+import { auth } from '@/lib/firebase-client';
+import type { Locale } from '@/lib/i18n';
+import { AdminLanguageSelect, useAdminLocale } from '@/components/AdminLocale';
+import {
+  adminErrorTextStyle,
+  adminFeedbackStyle,
+  adminPageTitleStyle,
+} from '@/components/AdminBrand';
+import { adminText, uiText } from '@/lib/ui-text';
+import { AdminShell } from '@/components/AdminShell';
+import { CapWarningBanner } from '@/components/CapWarningBanner';
+import { AdminNav } from '../AdminNav';
+import {
+  SiteLoginForm,
+  siteCardStyle,
+  siteContainerStyle,
+  sitePrimaryButtonStyle,
+  useSiteCallApi,
+} from '../site/site-admin-common';
+import type { SocialDestination, SocialPostStatus } from '@/lib/event-social';
+import {
+  buildSocialQueueInstructions,
+  socialQueueEndpoints,
+} from '@/lib/event-social-instructions';
+
+interface SocialPostItem {
+  id: string;
+  text: string;
+  photoUrls: string[];
+  authorName: string;
+  status: SocialPostStatus;
+  postedUrl: string | null;
+  postedAt: string | null;
+  createdAt: string;
+  destinations: SocialDestination[];
+}
+
+interface QueueKeyItem {
+  id: string;
+  createdAt: string;
+  revokedAt: string | null;
+}
+
+const sectionTitleStyle: React.CSSProperties = {
+  fontSize: 16,
+  fontWeight: 800,
+  marginTop: 28,
+  marginBottom: 4,
+};
+
+const smallButtonStyle: React.CSSProperties = {
+  padding: '7px 14px',
+  fontSize: 12.5,
+  fontWeight: 700,
+  borderRadius: 10,
+  border: '1px solid #cbd5e1',
+  backgroundColor: '#ffffff',
+  cursor: 'pointer',
+};
+
+const statusBadgeStyle = (status: SocialPostStatus): React.CSSProperties => ({
+  fontSize: 11,
+  fontWeight: 700,
+  padding: '3px 9px',
+  borderRadius: 999,
+  backgroundColor:
+    status === 'posted' ? '#dcfce7' : status === 'skipped' ? '#e2e8f0' : '#fef3c7',
+  color: status === 'posted' ? '#166534' : status === 'skipped' ? '#475569' : '#92400e',
+});
+
+export default function EventSocialAdminPage() {
+  const params = useParams<{ eventId: string }>();
+  const eventId = params.eventId;
+  const [user, setUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [locale, setLocale] = useAdminLocale();
+  const [eventName, setEventName] = useState('');
+  const [posts, setPosts] = useState<SocialPostItem[]>([]);
+  const [snsPostEnabled, setSnsPostEnabled] = useState(false);
+  const [snsFilters, setSnsFilters] = useState<string[]>([]);
+  const [keys, setKeys] = useState<QueueKeyItem[]>([]);
+  const [issuedKey, setIssuedKey] = useState<string | null>(null);
+  const [loadMessage, setLoadMessage] = useState('');
+  const [feedback, setFeedback] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [actingPostId, setActingPostId] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  const callApi = useSiteCallApi(user, locale);
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (u) => {
+      setUser(u);
+      setAuthReady(true);
+    });
+    return unsub;
+  }, []);
+
+  const loadAll = useCallback(async () => {
+    if (!user) return;
+    try {
+      const [postsData, keysData, eventData] = await Promise.all([
+        callApi(`/api/events/${eventId}/social-posts`),
+        callApi(`/api/events/${eventId}/social-queue-keys`).catch(() => ({
+          keys: [],
+        })),
+        callApi(`/api/events/${eventId}`).catch(() => null),
+      ]);
+      setPosts((postsData.posts as SocialPostItem[]) ?? []);
+      setSnsPostEnabled(postsData.snsPostEnabled === true);
+      setSnsFilters(
+        Array.isArray(postsData.snsFilters)
+          ? (postsData.snsFilters as string[])
+          : [],
+      );
+      setKeys((keysData.keys as QueueKeyItem[]) ?? []);
+      if (typeof eventData?.event?.name === 'string') {
+        setEventName(eventData.event.name);
+      }
+      setLoadMessage('');
+    } catch (e) {
+      setLoadMessage(
+        e instanceof Error ? e.message : adminText(locale, 'loadFailed'),
+      );
+    }
+  }, [user, eventId, callApi, locale]);
+
+  useEffect(() => {
+    if (user) void loadAll();
+  }, [user, loadAll]);
+
+  const handleSkip = async (post: SocialPostItem) => {
+    setActingPostId(post.id);
+    setError('');
+    try {
+      await callApi(
+        `/api/events/${eventId}/social-posts/${post.id}`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ action: 'skip' }),
+        },
+      );
+      setPosts((prev) =>
+        prev.map((p) =>
+          p.id === post.id ? { ...p, status: 'skipped' as const } : p,
+        ),
+      );
+    } catch {
+      setError(adminText(locale, 'socialSkipFailed'));
+      void loadAll();
+    } finally {
+      setActingPostId(null);
+    }
+  };
+
+  const handleDelete = async (post: SocialPostItem) => {
+    if (!window.confirm(adminText(locale, 'socialConfirmDelete'))) return;
+    setActingPostId(post.id);
+    setError('');
+    try {
+      await callApi(`/api/events/${eventId}/social-posts/${post.id}`, {
+        method: 'DELETE',
+      });
+      setPosts((prev) => prev.filter((p) => p.id !== post.id));
+    } catch {
+      setError(adminText(locale, 'socialDeleteFailed'));
+      void loadAll();
+    } finally {
+      setActingPostId(null);
+    }
+  };
+
+  const handleIssueKey = async () => {
+    setBusy(true);
+    setError('');
+    setFeedback('');
+    try {
+      const data = await callApi(
+        `/api/events/${eventId}/social-queue-keys`,
+        { method: 'POST', body: JSON.stringify({}) },
+      );
+      setIssuedKey(typeof data.key === 'string' ? data.key : null);
+      setFeedback(adminText(locale, 'socialKeyIssued'));
+      void loadAll();
+    } catch {
+      setError(adminText(locale, 'socialKeyIssueFailed'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRevokeKey = async (key: QueueKeyItem) => {
+    if (!window.confirm(adminText(locale, 'socialConfirmRevokeKey'))) return;
+    setBusy(true);
+    setError('');
+    try {
+      await callApi(`/api/events/${eventId}/social-queue-keys`, {
+        method: 'DELETE',
+        body: JSON.stringify({ keyId: key.id }),
+      });
+      void loadAll();
+    } catch {
+      setError(adminText(locale, 'socialRevokeFailed'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const instructions =
+    typeof window !== 'undefined'
+      ? buildSocialQueueInstructions({
+          endpoints: socialQueueEndpoints(window.location.origin, eventId),
+          key: issuedKey,
+          filters: snsFilters,
+        })
+      : '';
+
+  const handleCopyInstructions = async () => {
+    try {
+      await navigator.clipboard.writeText(instructions);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // コピーできない環境ではテキストエリアから手動でコピーしてもらう
+    }
+  };
+
+  const statusLabel = (status: SocialPostStatus) =>
+    status === 'posted'
+      ? adminText(locale, 'socialStatusPosted')
+      : status === 'skipped'
+        ? adminText(locale, 'socialStatusSkipped')
+        : adminText(locale, 'socialStatusQueued');
+
+  if (!authReady) {
+    return <main style={siteContainerStyle}>{uiText(locale, 'loading')}</main>;
+  }
+
+  if (!user) {
+    return (
+      <SiteLoginForm locale={locale} onLocaleChange={setLocale} />
+    );
+  }
+
+  return (
+    <AdminShell
+      locale={locale}
+      email={user.email}
+      onLogout={() => void signOut(auth)}
+      languageSelect={<AdminLanguageSelect locale={locale} onChange={setLocale} />}
+      nav={<AdminNav eventId={eventId} eventName={eventName} current="⑨" locale={locale} />}
+    >
+      <h1 style={adminPageTitleStyle}>
+        {adminText(locale, 'socialPageTitle')}
+      </h1>
+      <CapWarningBanner locale={locale} />
+        {loadMessage && <p style={adminErrorTextStyle}>{loadMessage}</p>}
+        <p style={{ fontSize: 13.5, color: '#475569', lineHeight: 1.7 }}>
+          {adminText(locale, 'socialIntro')}
+        </p>
+        {!snsPostEnabled && (
+          <p
+            style={{
+              fontSize: 13.5,
+              color: '#92400e',
+              backgroundColor: '#fef3c7',
+              borderRadius: 12,
+              padding: '10px 14px',
+              lineHeight: 1.7,
+            }}
+          >
+            {adminText(locale, 'socialDisabledNote')}
+          </p>
+        )}
+
+        <h2 style={sectionTitleStyle}>{adminText(locale, 'socialListTitle')}</h2>
+        {posts.length === 0 ? (
+          <p style={{ fontSize: 14, color: '#64748b', marginTop: 10 }}>
+            {adminText(locale, 'socialEmpty')}
+          </p>
+        ) : (
+          posts.map((post) => (
+            <article
+              key={post.id}
+              style={{ ...siteCardStyle, padding: '14px 18px', marginTop: 10 }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  flexWrap: 'wrap',
+                }}
+              >
+                <span style={statusBadgeStyle(post.status)}>
+                  {statusLabel(post.status)}
+                </span>
+                <span style={{ fontWeight: 700, fontSize: 13.5 }}>
+                  {post.authorName}
+                </span>
+                <span style={{ fontSize: 12, color: '#64748b' }}>
+                  {post.createdAt}
+                </span>
+                <span style={{ fontSize: 12, color: '#64748b' }}>
+                  {adminText(locale, 'socialDestinationsLabel')}:{' '}
+                  {post.destinations.join(' / ') || '—'}
+                </span>
+              </div>
+              <p
+                style={{
+                  fontSize: 14,
+                  lineHeight: 1.7,
+                  whiteSpace: 'pre-wrap',
+                  margin: '8px 0 0',
+                }}
+              >
+                {post.text}
+              </p>
+              {post.photoUrls.length > 0 && (
+                <div
+                  style={{
+                    display: 'flex',
+                    gap: 8,
+                    flexWrap: 'wrap',
+                    marginTop: 8,
+                  }}
+                >
+                  {post.photoUrls.map((url) => (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      key={url}
+                      src={url}
+                      alt=""
+                      style={{
+                        width: 72,
+                        height: 72,
+                        objectFit: 'cover',
+                        borderRadius: 8,
+                      }}
+                    />
+                  ))}
+                </div>
+              )}
+              {post.status === 'posted' && (
+                <p style={{ fontSize: 12.5, color: '#475569', margin: '8px 0 0' }}>
+                  {adminText(locale, 'socialPostedAtLabel')}: {post.postedAt ?? ''}
+                  {post.postedUrl && (
+                    <>
+                      {'　'}
+                      {adminText(locale, 'socialPostedUrlLabel')}:{' '}
+                      <a href={post.postedUrl} target="_blank" rel="noreferrer">
+                        {post.postedUrl}
+                      </a>
+                    </>
+                  )}
+                </p>
+              )}
+              {post.status === 'queued' && (
+                <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+                  <button
+                    type="button"
+                    style={smallButtonStyle}
+                    disabled={actingPostId === post.id}
+                    onClick={() => void handleSkip(post)}
+                  >
+                    {adminText(locale, 'socialSkipButton')}
+                  </button>
+                  <button
+                    type="button"
+                    style={smallButtonStyle}
+                    disabled={actingPostId === post.id}
+                    onClick={() => void handleDelete(post)}
+                  >
+                    {adminText(locale, 'socialDeleteButton')}
+                  </button>
+                </div>
+              )}
+            </article>
+          ))
+        )}
+        {error && <p style={adminErrorTextStyle}>{error}</p>}
+        {feedback && <p style={adminFeedbackStyle}>{feedback}</p>}
+
+        <h2 style={sectionTitleStyle}>
+          {adminText(locale, 'socialFiltersTitle')}
+        </h2>
+        <section style={{ ...siteCardStyle, padding: '14px 18px', marginTop: 8 }}>
+          {snsFilters.length === 0 ? (
+            <p style={{ fontSize: 13.5, color: '#64748b', margin: 0 }}>—</p>
+          ) : (
+            <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13.5, lineHeight: 1.8 }}>
+              {snsFilters.map((filter) => (
+                <li key={filter}>{filter}</li>
+              ))}
+            </ul>
+          )}
+          <p style={{ fontSize: 12.5, color: '#64748b', marginTop: 8 }}>
+            {adminText(locale, 'socialFiltersNote')}
+          </p>
+        </section>
+
+        <h2 style={sectionTitleStyle}>{adminText(locale, 'socialKeysTitle')}</h2>
+        <section style={{ ...siteCardStyle, padding: '14px 18px', marginTop: 8 }}>
+          <p style={{ fontSize: 13, color: '#475569', lineHeight: 1.7, marginTop: 0 }}>
+            {adminText(locale, 'socialKeysNote')}
+          </p>
+          <button
+            type="button"
+            style={sitePrimaryButtonStyle}
+            disabled={busy}
+            onClick={() => void handleIssueKey()}
+          >
+            {adminText(locale, 'socialIssueKeyButton')}
+          </button>
+          {keys.length === 0 ? (
+            <p style={{ fontSize: 13.5, color: '#64748b', marginTop: 12 }}>
+              {adminText(locale, 'socialKeysEmpty')}
+            </p>
+          ) : (
+            keys.map((key) => (
+              <div
+                key={key.id}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 10,
+                  marginTop: 10,
+                  flexWrap: 'wrap',
+                }}
+              >
+                <span style={{ fontSize: 13 }}>{key.createdAt}</span>
+                {key.revokedAt ? (
+                  <span style={statusBadgeStyle('skipped')}>
+                    {adminText(locale, 'socialKeyRevokedBadge')}
+                  </span>
+                ) : (
+                  <>
+                    <span style={statusBadgeStyle('posted')}>
+                      {adminText(locale, 'socialKeyActiveBadge')}
+                    </span>
+                    <button
+                      type="button"
+                      style={smallButtonStyle}
+                      disabled={busy}
+                      onClick={() => void handleRevokeKey(key)}
+                    >
+                      {adminText(locale, 'socialRevokeButton')}
+                    </button>
+                  </>
+                )}
+              </div>
+            ))
+          )}
+        </section>
+
+        <h2 style={sectionTitleStyle}>{adminText(locale, 'socialSetupTitle')}</h2>
+        <section style={{ ...siteCardStyle, padding: '14px 18px', marginTop: 8 }}>
+          <p style={{ fontSize: 13, color: '#475569', lineHeight: 1.7, marginTop: 0 }}>
+            {adminText(locale, 'socialSetupNote')}
+          </p>
+          <textarea
+            readOnly
+            value={instructions}
+            rows={18}
+            style={{
+              width: '100%',
+              boxSizing: 'border-box',
+              fontSize: 12.5,
+              lineHeight: 1.7,
+              padding: 12,
+              border: '1px solid #cbd5e1',
+              borderRadius: 12,
+              backgroundColor: '#f8fafc',
+            }}
+          />
+          <button
+            type="button"
+            style={{ ...smallButtonStyle, marginTop: 10 }}
+            onClick={() => void handleCopyInstructions()}
+          >
+            {copied
+              ? adminText(locale, 'socialCopied')
+              : adminText(locale, 'socialCopyButton')}
+          </button>
+        </section>
+    </AdminShell>
+  );
+}

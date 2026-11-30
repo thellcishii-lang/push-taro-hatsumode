@@ -149,6 +149,22 @@ describe('buildProvisioningUpdate', () => {
       ).toEqual({});
     });
   });
+
+  describe('広告オプション（adsOptionEnabled）', () => {
+    it('boolean が送られれば含める（true / false 両方）', () => {
+      expect(
+        buildProvisioningUpdate({ companyName: '', adsOptionEnabled: true }),
+      ).toEqual({ adsOptionEnabled: true });
+      expect(
+        buildProvisioningUpdate({ companyName: '', adsOptionEnabled: false }),
+      ).toEqual({ adsOptionEnabled: false });
+    });
+    it('送られなければ含めない（既存値を変えない）', () => {
+      expect(
+        buildProvisioningUpdate({ companyName: '', adsOptionEnabled: undefined }),
+      ).toEqual({});
+    });
+  });
 });
 
 const createInput = (overrides: Partial<ProvisionOrganizerInput> = {}): ProvisionOrganizerInput => ({
