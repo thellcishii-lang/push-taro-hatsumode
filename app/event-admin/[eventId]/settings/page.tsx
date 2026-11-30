@@ -153,6 +153,11 @@ export default function EventSettingsAdminPage() {
   const [prizeRows, setPrizeRows] = useState<GachaPrizeRow[]>(emptyPrizeRows);
   const [funMessage, setFunMessage] = useState('');
   const [funSaving, setFunSaving] = useState(false);
+  const [adsEnabled, setAdsEnabled] = useState(false);
+  const [adsSlots, setAdsSlots] = useState('5');
+  const [adsPrice, setAdsPrice] = useState('');
+  const [adsMessage, setAdsMessage] = useState('');
+  const [adsSaving, setAdsSaving] = useState(false);
   const [pdfTitle, setPdfTitle] = useState('');
   const [pdfUploading, setPdfUploading] = useState(false);
   const [message, setMessage] = useState('');
@@ -288,6 +293,11 @@ export default function EventSettingsAdminPage() {
         }
       }
       setPrizeRows(rows);
+      setAdsEnabled(data.event?.adsEnabled === true);
+      setAdsSlots(String(data.event?.adsSlots ?? 5));
+      setAdsPrice(
+        typeof data.event?.adsPrice === 'number' ? String(data.event.adsPrice) : '',
+      );
     } catch {
       // おみくじ・ガチャ設定が読み込めなくても他の管理は止めない
     }
@@ -355,6 +365,26 @@ export default function EventSettingsAdminPage() {
       setFunMessage(e instanceof Error ? e.message : adminText(locale, 'funSettingsSaveFailed'));
     } finally {
       setFunSaving(false);
+    }
+  };
+
+  const handleSaveAdsSettings = async () => {
+    const slots = Number(adsSlots);
+    const price = adsPrice.trim() === '' ? null : Number(adsPrice);
+    setAdsSaving(true);
+    setAdsMessage('');
+    try {
+      await callApi(`/api/events/${eventId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ adsEnabled, adsSlots: slots, adsPrice: price }),
+      });
+      setAdsMessage(adminText(locale, 'adsSettingsSaved'));
+    } catch (e) {
+      setAdsMessage(
+        e instanceof Error ? e.message : adminText(locale, 'funSettingsSaveFailed'),
+      );
+    } finally {
+      setAdsSaving(false);
     }
   };
 
@@ -687,6 +717,59 @@ export default function EventSettingsAdminPage() {
             </span>
           </button>
           {funMessage && <p style={adminFeedbackStyle}>{funMessage}</p>}
+        </div>
+      </section>
+
+      <section style={{ marginTop: 32 }}>
+        <h2 style={sectionTitleStyle}>{adminText(locale, 'adsSettingsTitle')}</h2>
+        <div style={{ ...cardStyle, marginTop: 12, padding: 24 }}>
+          <div style={{ marginBottom: 16 }}>
+            <label style={{ display: 'block', fontSize: 13, fontWeight: 600 }}>
+              <input
+                type="checkbox"
+                checked={adsEnabled}
+                onChange={(e) => setAdsEnabled(e.target.checked)}
+              />{' '}
+              {adminText(locale, 'adsEnabledLabel')}
+            </label>
+          </div>
+          <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 16 }}>
+            {adminText(locale, 'adsSlotsLabel')}
+            <input
+              style={inputStyle}
+              type="number"
+              min={1}
+              max={50}
+              value={adsSlots}
+              onChange={(e) => setAdsSlots(e.target.value)}
+              inputMode="numeric"
+            />
+          </label>
+          <label style={{ display: 'block', fontSize: 13, fontWeight: 600 }}>
+            {adminText(locale, 'adsPriceLabel')}
+            <input
+              style={inputStyle}
+              type="number"
+              min={0}
+              value={adsPrice}
+              onChange={(e) => setAdsPrice(e.target.value)}
+              inputMode="numeric"
+            />
+          </label>
+          <p style={{ fontSize: 12, color: '#64748b', marginTop: 6 }}>
+            {adminText(locale, 'adsPriceNote')}
+          </p>
+          <button
+            onClick={() => void handleSaveAdsSettings()}
+            disabled={adsSaving}
+            style={{ ...primaryButtonStyle, marginTop: 12 }}
+          >
+            <span style={adminButtonContentStyle}>
+              {adsSaving && <ButtonSpinner />}
+              {adminText(locale, 'funSettingsSaveButton')}
+            </span>
+          </button>
+          {adsMessage && <p style={adminFeedbackStyle}>{adsMessage}</p>}
         </div>
       </section>
     </AdminShell>

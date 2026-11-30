@@ -33,6 +33,7 @@ import {
 } from '@/lib/i18n';
 import { redeemText, uiText } from '@/lib/ui-text';
 import PasswordInput from '@/components/PasswordInput';
+import ExhibitorAdSection from '@/components/ExhibitorAdSection';
 
 interface Exhibitor {
   id: string;
@@ -843,6 +844,8 @@ export default function ExhibitorRedeemPage() {
               </article>
             );
           })}
+
+          <ExhibitorAdSection eventId={eventId} locale={locale} callApi={callApi} />
         </>
       )}
     </main>

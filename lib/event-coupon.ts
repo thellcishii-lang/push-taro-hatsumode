@@ -27,8 +27,23 @@ import { uiText } from './ui-text';
 export const EVENT_EXHIBITORS_COLLECTION = 'exhibitors';
 export const EVENT_COUPONS_COLLECTION = 'coupons';
 
+/**
+ * 出店者アカウントの種類。
+ * - 'shop': 通常の出店者（クーポン発行・消込）。
+ * - 'advertiser': 広告主（広告枠の申込専用。クーポンは広告に付ける分だけ）。
+ * 導入前に作られたドキュメントには項目自体が無いため、読み取り時は
+ * 'shop' に倒す（町おこしの parseExhibitorKind と同じ倒し方）。
+ */
+export type ExhibitorKind = 'shop' | 'advertiser';
+
+export function parseExhibitorKind(value: unknown): ExhibitorKind {
+  return value === 'advertiser' ? 'advertiser' : 'shop';
+}
+
 export interface EventExhibitor {
   id: string;
+  /** アカウントの種類（出店者／広告主）。旧ドキュメントは 'shop' */
+  kind: ExhibitorKind;
   name: string;
   /** 消込ログイン用メールアドレス。旧ドキュメント（Auth 方式時代）は null */
   email: string | null;
@@ -54,6 +69,7 @@ function mapExhibitor(
 ): EventExhibitor {
   return {
     id,
+    kind: parseExhibitorKind(data.kind),
     name: String(data.name ?? ''),
     email:
       typeof data.email === 'string' && data.email ? data.email : null,
@@ -202,7 +218,12 @@ export function visibleCatalogCoupons(
 
 export async function createExhibitor(
   eventId: string,
-  input: { name: string; email?: string | null; lang?: Locale },
+  input: {
+    name: string;
+    email?: string | null;
+    lang?: Locale;
+    kind?: ExhibitorKind;
+  },
 ): Promise<EventExhibitor> {
   const name = input.name.trim();
   if (!name) throw new Error('出店者名が必要です');
@@ -211,6 +232,7 @@ export async function createExhibitor(
   const email = input.email?.trim().toLowerCase() || null;
   const exhibitor: EventExhibitor = {
     id: ref.id,
+    kind: input.kind ?? 'shop',
     name,
     email,
     hasAccessCode: false,

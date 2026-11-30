@@ -15,6 +15,8 @@ vi.mock('@/lib/event-auth', () => ({
 }));
 vi.mock('@/lib/event-coupon', () => ({
   listExhibitors: mocks.listExhibitors,
+  parseExhibitorKind: (value: unknown) =>
+    value === 'advertiser' ? 'advertiser' : 'shop',
 }));
 vi.mock('@/lib/exhibitor-access', () => ({
   ExhibitorAccessError: class ExhibitorAccessError extends Error {

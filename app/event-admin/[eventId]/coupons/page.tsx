@@ -42,6 +42,8 @@ import { AdminNav } from '../AdminNav';
 
 interface Exhibitor {
   id: string;
+  /** アカウントの種類（'shop' = 出店者 / 'advertiser' = 広告主） */
+  kind?: string;
   name: string;
   email: string | null;
   hasAccessCode: boolean;
@@ -149,6 +151,7 @@ export default function EventCouponAdminPage() {
   const [eventName, setEventName] = useState('');
   const [exhibitorName, setExhibitorName] = useState('');
   const [exhibitorEmail, setExhibitorEmail] = useState('');
+  const [exhibitorKind, setExhibitorKind] = useState<'shop' | 'advertiser'>('shop');
   const [couponForm, setCouponForm] = useState({
     exhibitorId: '',
     title: '',
@@ -250,10 +253,11 @@ export default function EventCouponAdminPage() {
     try {
       const result = await callApi(`/api/events/${eventId}/exhibitors`, {
         method: 'POST',
-        body: JSON.stringify({ name: exhibitorName, email: exhibitorEmail }),
+        body: JSON.stringify({ name: exhibitorName, email: exhibitorEmail, kind: exhibitorKind }),
       });
       setExhibitorName('');
       setExhibitorEmail('');
+      setExhibitorKind('shop');
       if (result?.mailSent === false) {
         // 登録は成立しているがパスワードメールが送れていない。「送信しました」
         // という成功文は出さず、警告だけを出す（警告文自体が登録の成立も伝える）。
@@ -589,6 +593,17 @@ export default function EventCouponAdminPage() {
           <label style={labelStyle}>
             {adminText(locale, 'exhibitorEmailLabel')}
             <input style={inputStyle} type="email" value={exhibitorEmail} onChange={(e) => setExhibitorEmail(e.target.value)} />
+          </label>
+          <label style={labelStyle}>
+            {adminText(locale, 'exhibitorKindLabel')}
+            <select
+              style={inputStyle}
+              value={exhibitorKind}
+              onChange={(e) => setExhibitorKind(e.target.value as 'shop' | 'advertiser')}
+            >
+              <option value="shop">{adminText(locale, 'adsKindShop')}</option>
+              <option value="advertiser">{adminText(locale, 'adsKindAdvertiser')}</option>
+            </select>
           </label>
           <p style={{ fontSize: 12, color: '#64748b', marginBottom: 8 }}>
             {adminText(locale, 'exhibitorEmailNote')}

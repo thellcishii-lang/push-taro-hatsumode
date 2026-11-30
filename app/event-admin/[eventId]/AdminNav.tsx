@@ -199,6 +199,7 @@ export function AdminNav({
         { key: '④', href: `/event-admin/${eventId}/billing`, label: adminText(locale, 'navBilling'), icon: billingIcon },
         { key: '⑤', href: `/event-admin/${eventId}/settings`, label: adminText(locale, 'navConfig'), icon: gearIcon },
         { key: '⑥', href: `/event-admin/${eventId}/timetable`, label: adminText(locale, 'navTimetable'), icon: timetableIcon },
+        { key: '⑦', href: `/event-admin/${eventId}/ads`, label: adminText(locale, 'navAds'), icon: couponsIcon },
       ]
     : [
         { key: '設定', href: '/event-admin', label: adminText(locale, 'navSettings'), icon: settingsIcon },
