@@ -87,6 +87,75 @@ describe('blocks', () => {
     ]);
   });
 
+  it('リンクブロックはページ指定とURL指定のどちらか一方だけを受ける', () => {
+    expect(
+      normalizeSiteBlocks([
+        { type: 'link', label: ' ルールはこちら ', pageId: 'page-1' },
+      ]),
+    ).toEqual([{ type: 'link', label: 'ルールはこちら', pageId: 'page-1' }]);
+    expect(
+      normalizeSiteBlocks([
+        { type: 'link', label: '公式サイト', url: ' https://example.com/ ' },
+      ]),
+    ).toEqual([
+      { type: 'link', label: '公式サイト', url: 'https://example.com/' },
+    ]);
+    // 両方指定は弾く
+    expect(() =>
+      normalizeSiteBlocks([
+        {
+          type: 'link',
+          label: 'x',
+          pageId: 'page-1',
+          url: 'https://example.com/',
+        },
+      ]),
+    ).toThrow();
+    // どちらも無しは弾く
+    expect(() =>
+      normalizeSiteBlocks([{ type: 'link', label: 'x' }]),
+    ).toThrow();
+    expect(() =>
+      normalizeSiteBlocks([{ type: 'link', label: 'x', pageId: ' ', url: '' }]),
+    ).toThrow();
+    // http の URL は弾く
+    expect(() =>
+      normalizeSiteBlocks([
+        { type: 'link', label: 'x', url: 'http://example.com/' },
+      ]),
+    ).toThrow();
+    // 文字なし・長すぎる文字は弾く
+    expect(() =>
+      normalizeSiteBlocks([{ type: 'link', label: ' ', url: 'https://e.com/' }]),
+    ).toThrow();
+    expect(() =>
+      normalizeSiteBlocks([
+        { type: 'link', label: 'あ'.repeat(41), url: 'https://e.com/' },
+      ]),
+    ).toThrow();
+  });
+
+  it('parse はリンクブロックを読み、不正なものは捨てる（両方あればページ優先）', () => {
+    const blocks = parseSiteBlocks([
+      { type: 'link', label: 'ページへ', pageId: 'page-9' },
+      { type: 'link', label: '外部へ', url: 'https://example.com/' },
+      {
+        type: 'link',
+        label: '両方',
+        pageId: 'page-1',
+        url: 'https://example.com/',
+      },
+      { type: 'link', label: '先なし' },
+      { type: 'link', label: 'http', url: 'http://example.com/' },
+      { type: 'link', label: ' ', pageId: 'page-1' },
+    ]);
+    expect(blocks).toEqual([
+      { type: 'link', label: 'ページへ', pageId: 'page-9' },
+      { type: 'link', label: '外部へ', url: 'https://example.com/' },
+      { type: 'link', label: '両方', pageId: 'page-1' },
+    ]);
+  });
+
   it('ブロック数の上限を超えたら弾く', () => {
     const many = Array.from({ length: 31 }, () => ({ type: 'text', text: 'x' }));
     expect(() => normalizeSiteBlocks(many)).toThrow();

@@ -49,7 +49,12 @@ export type SiteBlock =
       imageSide: 'left' | 'right';
     }
   /** 画像3枚の横並び */
-  | { type: 'images-row'; imageUrls: string[] };
+  | { type: 'images-row'; imageUrls: string[] }
+  /**
+   * リンクボタン（幅いっぱいのボタンとして表示）。
+   * リンク先は説明ページ（pageId）か外部 URL（url）のどちらか一方。
+   */
+  | { type: 'link'; label: string; pageId?: string; url?: string };
 
 /** 告知1件（日付＋本文）。プッシュとは別に、サイトに残るお知らせ。 */
 export interface SiteNotice {
@@ -109,6 +114,7 @@ export interface ThemePost {
 export const MAX_SITE_BLOCKS = 30;
 export const MAX_BLOCK_HEADING_LENGTH = 60;
 export const MAX_BLOCK_TEXT_LENGTH = 1000;
+export const MAX_BLOCK_LINK_LABEL_LENGTH = 40;
 export const MAX_TOP_VISUAL_IMAGES = 7;
 export const MAX_SITE_NOTICES = 10;
 export const MAX_SITE_NOTICE_TEXT_LENGTH = 120;
@@ -256,6 +262,48 @@ function normalizeBlock(item: unknown): SiteBlock {
       }
       return { type: 'images-row', imageUrls: urls };
     }
+    case 'link': {
+      if (typeof record.label !== 'string' || !record.label.trim()) {
+        throw new Error('リンクの文字を入力してください');
+      }
+      const label = record.label.trim();
+      if (label.length > MAX_BLOCK_LINK_LABEL_LENGTH) {
+        throw new Error(
+          `リンクの文字は${MAX_BLOCK_LINK_LABEL_LENGTH}文字までです`,
+        );
+      }
+      if (
+        record.pageId !== undefined &&
+        record.pageId !== null &&
+        typeof record.pageId !== 'string'
+      ) {
+        throw new Error('リンク先の形式が不正です');
+      }
+      if (
+        record.url !== undefined &&
+        record.url !== null &&
+        typeof record.url !== 'string'
+      ) {
+        throw new Error('リンク先の形式が不正です');
+      }
+      const pageId =
+        typeof record.pageId === 'string' ? record.pageId.trim() : '';
+      const url = typeof record.url === 'string' ? record.url.trim() : '';
+      if (pageId && url) {
+        throw new Error('リンク先はページかURLのどちらか一方にしてください');
+      }
+      if (!pageId && !url) {
+        throw new Error('リンク先を選んでください');
+      }
+      if (url) {
+        return {
+          type: 'link',
+          label,
+          url: normalizeImageUrl(record.url, 'リンクURL'),
+        };
+      }
+      return { type: 'link', label, pageId };
+    }
     default:
       throw new Error('ブロックの種類が不正です');
   }
@@ -310,6 +358,21 @@ function parseBlock(item: unknown): SiteBlock | null {
         .filter((url) => url && isHttpsUrl(url))
         .slice(0, 3);
       return urls.length === 3 ? { type: 'images-row', imageUrls: urls } : null;
+    }
+    case 'link': {
+      const label =
+        typeof record.label === 'string'
+          ? record.label.trim().slice(0, MAX_BLOCK_LINK_LABEL_LENGTH)
+          : '';
+      if (!label) return null;
+      const pageId =
+        typeof record.pageId === 'string' ? record.pageId.trim() : '';
+      if (pageId) return { type: 'link', label, pageId };
+      const url =
+        typeof record.url === 'string' && isHttpsUrl(record.url.trim())
+          ? record.url.trim()
+          : null;
+      return url ? { type: 'link', label, url } : null;
     }
     default:
       return null;

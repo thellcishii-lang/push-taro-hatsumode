@@ -366,6 +366,7 @@ export default function EventSitePagesAdminPage() {
             <BlockEditor
               blocks={draft.blocks}
               locale={locale}
+              pages={pages}
               onChange={(blocks: SiteBlock[]) => patchDraft({ blocks })}
             />
           </div>
