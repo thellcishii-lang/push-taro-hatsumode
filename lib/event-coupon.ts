@@ -405,6 +405,73 @@ export async function getCoupon(
   };
 }
 
+export interface UpdateCouponInput {
+  title?: string;
+  description?: string;
+  keywords?: string[];
+  /** 公開するかどうか（active フラグ）。 */
+  active?: boolean;
+}
+
+/**
+ * クーポンの編集（AI編集 API 用に追加。管理画面には従来クーポン編集
+ * 自体が無い）。タイトル・説明を変えた場合は翻訳を作り直す
+ * （createCoupon と同じ作法）。出店者の付け替えは扱わない。
+ * 無ければ null を返す。
+ */
+export async function updateCoupon(
+  eventId: string,
+  couponId: string,
+  input: UpdateCouponInput,
+): Promise<EventCoupon | null> {
+  const existing = await getCoupon(eventId, couponId);
+  if (!existing) return null;
+
+  const title =
+    input.title !== undefined ? input.title.trim() : existing.title;
+  if (!title) throw new Error('クーポンのタイトルが必要です');
+  const description =
+    input.description !== undefined
+      ? input.description.trim()
+      : existing.description;
+  const keywords =
+    input.keywords !== undefined
+      ? input.keywords.map((k) => k.trim()).filter(Boolean)
+      : existing.keywords;
+  const active =
+    input.active !== undefined ? input.active : existing.active;
+
+  const titleChanged = title !== existing.title;
+  const descriptionChanged = description !== existing.description;
+  const [titleI18n, descriptionI18n] = await Promise.all([
+    titleChanged ? translateText(title) : Promise.resolve(existing.titleI18n),
+    descriptionChanged
+      ? translateText(description)
+      : Promise.resolve(existing.descriptionI18n),
+  ]);
+
+  const updated: EventCoupon = {
+    ...existing,
+    title,
+    description,
+    titleI18n,
+    descriptionI18n,
+    keywords,
+    active,
+  };
+  await couponsRef(eventId)
+    .doc(couponId)
+    .update({
+      title,
+      description,
+      titleI18n,
+      descriptionI18n,
+      keywords,
+      active,
+    });
+  return updated;
+}
+
 // ─── 取得 ───
 
 export type ClaimResult =
