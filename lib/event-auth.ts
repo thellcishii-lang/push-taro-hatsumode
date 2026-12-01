@@ -64,6 +64,11 @@ export async function getRequestAuth(
 import { NextResponse } from 'next/server';
 import { EventConfig } from './event';
 import { getEvent } from './event-store';
+import { db } from './firebase-admin';
+import {
+  consumeAiEditQuota,
+  verifyAiEditKey,
+} from './event-ai-edit';
 import { findOrganizerByOwnerUid, shouldBlockForPasswordChange } from './organizers';
 
 /**
@@ -110,4 +115,61 @@ export async function requireEventOwner(
   const block = await passwordChangeBlock(uid);
   if (block) return { error: block };
   return { uid, event };
+}
+
+/**
+ * AI編集キー版のガード（/api/ai/v1/... 用）。
+ * ヘッダ X-AI-Key をイベントの aiEditKeys と照合する。キーは発行した
+ * 主催者のイベントにだけ効く（キーの置き場所がイベント配下なので、
+ * 他のイベントのキーでは構造的に通らない）。
+ * - イベントなし=404、キーなし・不一致・失効済み=401
+ * - 契約直後の初回パスワード変更が未完了なら 403
+ *   （所有者の整理レコードで判定する。requireEventOwner と同じゲート）
+ * - キー単位のレート制限（lib/event-ai-edit.ts）を超えたら 429
+ * エラーメッセージは、AI が読み直して主催者に伝えられるよう文章で返す。
+ */
+export async function requireAiEditKey(
+  request: Request,
+  eventId: string,
+): Promise<
+  | { keyId: string; keyLabel: string; event: EventConfig }
+  | { error: NextResponse }
+> {
+  const event = await getEvent(eventId);
+  if (!event) {
+    return {
+      error: NextResponse.json(
+        { error: 'イベントが見つかりません。イベントIDを確認してください。' },
+        { status: 404 },
+      ),
+    };
+  }
+  const presented = request.headers.get('X-AI-Key');
+  const verified = await verifyAiEditKey(db, eventId, presented);
+  if (!verified) {
+    return {
+      error: NextResponse.json(
+        {
+          error:
+            'AI編集キーが正しくありません。キーが失効している可能性があるため、主催者に管理画面でキーの状態を確認してもらってください。',
+        },
+        { status: 401 },
+      ),
+    };
+  }
+  const block = await passwordChangeBlock(event.ownerUid);
+  if (block) return { error: block };
+  const quota = await consumeAiEditQuota(db, eventId, verified.keyId);
+  if (!quota.allowed) {
+    return {
+      error: NextResponse.json(
+        {
+          error: `利用回数の上限に達しました。${quota.retryAfterSeconds}秒ほど待ってから再試行してください。`,
+          retryAfterSeconds: quota.retryAfterSeconds,
+        },
+        { status: 429 },
+      ),
+    };
+  }
+  return { keyId: verified.keyId, keyLabel: verified.label, event };
 }
