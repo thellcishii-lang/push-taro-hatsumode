@@ -19,6 +19,8 @@
 // 読み取り時は寛容に既定値へ倒す（導入前に作られたイベントには
 // 項目自体が無いため）。
 
+import { isValidHostname, normalizeHostname } from './custom-domain';
+
 /** 特設サイトの開催フェーズ。公開 API が算出して本家に渡す。 */
 export type SitePhase =
   /** 開催前（登録を集める期間。トップは開催中と同じ構成） */
@@ -133,6 +135,20 @@ export interface SiteSettings {
    * 未保存の間は DEFAULT_SNS_FILTERS。最大 MAX_SNS_FILTERS 件。
    */
   snsFilters: string[];
+  /**
+   * 独自ドメインの申請ミラー（表示専用）。
+   * 正は本家（push-taro.com）の customDomains レジストリで、ここには
+   * 申請したホスト名と最後に確認した状態だけを写す。コンソールの
+   * 独自ドメイン欄を開くたびに本家へ照会して更新する
+   * （lib/custom-domain-server.ts）。
+   */
+  customDomain: SiteCustomDomain | null;
+}
+
+/** 独自ドメインの申請ミラー（SiteSettings.customDomain）。 */
+export interface SiteCustomDomain {
+  hostname: string;
+  status: 'pending' | 'active' | 'disabled';
 }
 
 /** 説明ページ（sitePages サブコレクションのドキュメント）。 */
@@ -189,6 +205,7 @@ export function emptySiteSettings(): SiteSettings {
     theme: { enabled: false, title: '' },
     snsPostEnabled: false,
     snsFilters: [...DEFAULT_SNS_FILTERS],
+    customDomain: null,
   };
 }
 
@@ -696,6 +713,55 @@ export function parseSnsFilters(value: unknown): string[] {
     .slice(0, MAX_SNS_FILTERS);
 }
 
+const SITE_CUSTOM_DOMAIN_STATUSES: readonly SiteCustomDomain['status'][] = [
+  'pending',
+  'active',
+  'disabled',
+];
+
+/** 保存時検証: 独自ドメインの申請ミラー。未指定・null は null。形が壊れていれば例外。 */
+export function normalizeSiteCustomDomain(
+  input: unknown,
+): SiteCustomDomain | null {
+  if (input === undefined || input === null) return null;
+  const record = asRecord(input);
+  if (!record) throw new Error('独自ドメインの形式が不正です');
+  const hostname =
+    typeof record.hostname === 'string'
+      ? normalizeHostname(record.hostname)
+      : null;
+  if (!hostname || !isValidHostname(hostname)) {
+    throw new Error('独自ドメインの形式が不正です');
+  }
+  if (
+    !SITE_CUSTOM_DOMAIN_STATUSES.includes(
+      record.status as SiteCustomDomain['status'],
+    )
+  ) {
+    throw new Error('独自ドメインの状態が不正です');
+  }
+  return { hostname, status: record.status as SiteCustomDomain['status'] };
+}
+
+/** 読み取り用: 独自ドメインの申請ミラー。壊れていれば null に倒す。 */
+export function parseSiteCustomDomain(value: unknown): SiteCustomDomain | null {
+  const record = asRecord(value);
+  if (!record) return null;
+  const hostname =
+    typeof record.hostname === 'string'
+      ? normalizeHostname(record.hostname)
+      : null;
+  if (!hostname || !isValidHostname(hostname)) return null;
+  if (
+    !SITE_CUSTOM_DOMAIN_STATUSES.includes(
+      record.status as SiteCustomDomain['status'],
+    )
+  ) {
+    return null;
+  }
+  return { hostname, status: record.status as SiteCustomDomain['status'] };
+}
+
 /** 保存時検証: 特設サイト設定一式。 */
 export function normalizeSiteSettings(input: unknown): SiteSettings {
   const record = asRecord(input);
@@ -711,6 +777,7 @@ export function normalizeSiteSettings(input: unknown): SiteSettings {
     theme: normalizeTheme(record.theme),
     snsPostEnabled: record.snsPostEnabled === true,
     snsFilters: normalizeSnsFilters(record.snsFilters),
+    customDomain: normalizeSiteCustomDomain(record.customDomain),
   };
 }
 
@@ -729,6 +796,7 @@ export function parseSiteSettings(value: unknown): SiteSettings {
     theme: parseTheme(record.theme),
     snsPostEnabled: record.snsPostEnabled === true,
     snsFilters: parseSnsFilters(record.snsFilters),
+    customDomain: parseSiteCustomDomain(record.customDomain),
   };
 }
 

@@ -23,6 +23,7 @@ import { AdminShell } from '@/components/AdminShell';
 import { CapWarningBanner } from '@/components/CapWarningBanner';
 import { AdminNav } from '../AdminNav';
 import { BlockEditor } from './BlockEditor';
+import { CustomDomainSection } from './CustomDomainSection';
 import {
   SiteLoginForm,
   siteCardStyle,
@@ -283,6 +284,16 @@ export default function EventSiteAdminPage() {
               </a>
             </p>
           </section>
+
+          <h2 style={sectionTitleStyle}>
+            {adminText(locale, 'customDomainTitle')}
+          </h2>
+          <CustomDomainSection
+            eventId={eventId}
+            locale={locale}
+            callApi={callApi}
+            siteEnabled={siteEnabled}
+          />
 
           <h2 style={sectionTitleStyle}>
             {adminText(locale, 'siteThemeColorLabel')}
