@@ -39,6 +39,9 @@ export async function GET(
             title: event.siteSettings.theme.title,
           }
         : null,
+      // 法務情報（利用規約・プライバシーポリシー・FAQ・特商法）。
+      // null の項目は未編集で、表示側が既定文面に倒す。
+      siteLegal: event.siteSettings.legal,
     },
   });
 }

@@ -23,6 +23,7 @@ import { AdminShell } from '@/components/AdminShell';
 import { CapWarningBanner } from '@/components/CapWarningBanner';
 import { AdminNav } from '../AdminNav';
 import { BlockEditor } from './BlockEditor';
+import { LegalSection } from './LegalSection';
 import {
   SiteLoginForm,
   siteCardStyle,
@@ -727,6 +728,17 @@ export default function EventSiteAdminPage() {
               />
             </label>
           </section>
+
+          <LegalSection
+            eventId={eventId}
+            legal={settings.legal}
+            eventName={eventName}
+            mapAddress={settings.mapAddress}
+            userEmail={user.email}
+            locale={locale}
+            callApi={callApi}
+            onSaved={(legal) => patch({ legal })}
+          />
 
           <div style={{ marginTop: 24 }}>
             <button
