@@ -46,6 +46,9 @@ export async function GET(
       timetable: settings.timetable,
       theme: settings.theme,
     },
+    // 法務情報（利用規約・プライバシーポリシー・FAQ・特商法）。
+    // null の項目は未編集で、本家側が既定文面に倒して表示する。
+    siteLegal: settings.legal,
     pages: pages.map((page) => ({ id: page.id, title: page.title })),
   });
 }

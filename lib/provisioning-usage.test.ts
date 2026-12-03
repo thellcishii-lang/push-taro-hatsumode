@@ -39,6 +39,7 @@ function eventWith(status: EventConfig['status']): EventConfig {
       theme: { enabled: false, title: '' },
       snsPostEnabled: false,
       snsFilters: [],
+      legal: { termsText: null, privacyText: null, faqItems: null, tokusho: null },
     },
     couponCap: 100,
     backupRetentionDays: 30,

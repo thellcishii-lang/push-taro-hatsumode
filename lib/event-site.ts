@@ -103,6 +103,45 @@ export const DEFAULT_SNS_FILTERS: readonly string[] = [
   '人物が写った写真が付いているもの',
 ];
 
+/** FAQ1件（質問＋回答）。特設サイトのトップ最下部に並ぶ。 */
+export interface SiteFaqItem {
+  q: string;
+  a: string;
+}
+
+/**
+ * 特定商取引法に基づく表記の項目（主催者名義）。
+ * 主催者が店舗課金・協賛金などで販売者になるため、表記は主催者
+ * 自身の情報で出す。電話番号だけは必須（未入力では保存できない）。
+ */
+export interface SiteTokusho {
+  /** 事業者名（主催者名） */
+  businessName: string;
+  /** 運営責任者 */
+  representativeName: string;
+  /** 所在地 */
+  address: string;
+  /** 電話番号（必須） */
+  phone: string;
+  /** メールアドレス */
+  email: string;
+  /** 追記（販売価格・支払方法など。無ければ項目自体を持たない） */
+  additionalNote: string | null;
+}
+
+/**
+ * 特設サイトの法務情報（利用規約・プライバシーポリシー・FAQ・特商法）。
+ * 各項目は null = 未編集で、本家側が既定文面（デフォルト）に倒して表示
+ * する。主催者が管理画面で書き換えた項目だけが文字列・配列・
+ * オブジェクトとして残る。
+ */
+export interface SiteLegal {
+  termsText: string | null;
+  privacyText: string | null;
+  faqItems: SiteFaqItem[] | null;
+  tokusho: SiteTokusho | null;
+}
+
 /** 特設サイトの表示設定一式（イベントドキュメントの siteSettings 項目）。 */
 export interface SiteSettings {
   /**
@@ -133,6 +172,11 @@ export interface SiteSettings {
    * 未保存の間は DEFAULT_SNS_FILTERS。最大 MAX_SNS_FILTERS 件。
    */
   snsFilters: string[];
+  /**
+   * 法務情報（利用規約・プライバシーポリシー・FAQ・特商法）。
+   * 未編集の項目は null で、本家側が既定文面に倒す。
+   */
+  legal: SiteLegal;
 }
 
 /** 説明ページ（sitePages サブコレクションのドキュメント）。 */
@@ -177,6 +221,131 @@ export const MAX_THEME_POST_NAME_LENGTH = 20;
 /** 公開 API が返すお題投稿の最大件数（新しい順）。 */
 export const MAX_PUBLIC_THEME_POSTS = 50;
 
+/** 利用規約・プライバシーポリシーの本文の文字数上限。 */
+export const MAX_LEGAL_TEXT_LENGTH = 10000;
+/** FAQ の最大件数。 */
+export const MAX_FAQ_ITEMS = 20;
+/** FAQ の質問の文字数上限。 */
+export const MAX_FAQ_QUESTION_LENGTH = 120;
+/** FAQ の回答の文字数上限。 */
+export const MAX_FAQ_ANSWER_LENGTH = 1000;
+/** 特商法: 事業者名の文字数上限。 */
+export const MAX_TOKUSHO_NAME_LENGTH = 120;
+/** 特商法: 運営責任者の文字数上限。 */
+export const MAX_TOKUSHO_REPRESENTATIVE_LENGTH = 60;
+/** 特商法: 所在地の文字数上限。 */
+export const MAX_TOKUSHO_ADDRESS_LENGTH = 200;
+/** 特商法: 電話番号の文字数上限。 */
+export const MAX_TOKUSHO_PHONE_LENGTH = 20;
+/** 特商法: メールアドレスの文字数上限。 */
+export const MAX_TOKUSHO_EMAIL_LENGTH = 120;
+/** 特商法: 追記の文字数上限。 */
+export const MAX_TOKUSHO_NOTE_LENGTH = 1000;
+
+/**
+ * 利用規約の既定文面（要確認: 文面は石井さんの確認待ち）。
+ * 主催者が書き換えていない間はこの文面が効く。実際の挙動
+ * （端末認証のみ・電話番号を集めない・おみくじ/ガチャは1人1回・
+ * データはイベント終了時に削除）に合わせてある。
+ */
+export const DEFAULT_TERMS_TEXT = `この利用規約（以下「本規約」）は、本特設サイトおよび本イベントの参加者向けサービス（以下「本サービス」）の利用条件を定めるものです。本サービスは、主催者が Push-taro 初詣（Push-taro.com）の仕組みを使って提供しています。参拝者（以下「利用者」）は、本規約に同意のうえ本サービスをご利用ください。
+
+第1条（登録）
+1. 本サービスへの登録は、端末認証（タップ認証）のみで行います。電話番号・氏名・住所などの個人情報の登録は不要です。
+2. 登録はお使いの端末ごとに有効です。端末を変更した場合は、新しい端末で改めて登録してください。
+
+第2条（クーポン・特典）
+1. クーポン・特典は、主催者および協賛店がそれぞれの条件で提供するものです。内容・利用条件・有効期限は各クーポンの表示に従ってください。
+2. クーポンの換金・転売・譲渡はできません。
+
+第3条（おみくじ・ガチャ）
+おみくじとガチャは、開催期間中、1人につき1回限りです。
+
+第4条（お題への投稿）
+1. お題への投稿は主催者が内容を確認します。公序良俗に反するもの、他者を誹謗中傷するもの、個人情報を含むものなどは、表示しないことがあります。
+2. 投稿の権利は投稿者に帰属しますが、主催者は本サービスおよび特設サイトでの表示のために投稿を利用できます。
+
+第5条（プッシュ通知）
+本サービスは、登録した端末にプッシュ通知を送ります。通知は、参加者画面や端末の設定からいつでも止めることができます。
+
+第6条（禁止事項）
+利用者は、次の行為をしてはなりません。
+・法令または公序良俗に違反する行為
+・他の利用者、主催者、協賛店、その他第三者の権利を侵害する行為
+・本サービスの運営を妨げる行為
+・不正な方法でクーポン・特典を取得する行為
+
+第7条（データの削除）
+登録情報・投稿などのデータは、イベントの終了時に削除されます。特設サイトは終了後も残りますが、残るのは説明・告知・地図などの公開情報だけです。
+
+第8条（免責）
+主催者および Push-taro.com の運営者は、本サービスの利用により生じた損害について、故意または重過失がある場合を除き、責任を負いません。クーポン・特典は、提供する主催者・協賛店の責任で提供されます。
+
+第9条（規約の変更）
+本規約は、必要に応じて変更されることがあります。変更後の規約は、特設サイトに表示した時点から効力を持ちます。`;
+
+/**
+ * プライバシーポリシーの既定文面（要確認: 文面は石井さんの確認待ち）。
+ * 「何も取らない形」（電話番号を集めない・位置情報を取らない・
+ * データはイベント終了時に削除）の実際の挙動に合わせてある。
+ */
+export const DEFAULT_PRIVACY_TEXT = `本特設サイトおよび本イベントの参加者向けサービス（以下「本サービス」）における情報の取り扱いについて説明します。本サービスは、主催者が Push-taro 初詣（Push-taro.com）の仕組みを使って提供しています。
+
+1. 取得する情報
+本サービスは、電話番号・氏名・住所・メールアドレスなどの個人情報を取得しません。取得するのは、次の情報だけです。
+・端末認証のための識別子（端末ごとに発行されるID）
+・プッシュ通知を送るための端末トークン
+・クーポンの取得・利用、おみくじ・ガチャの実施記録
+・お題への投稿内容（表示名は任意入力です）
+
+2. 利用目的
+取得した情報は、クーポン・特典の提供、プッシュ通知の配信、おみくじ・ガチャの実施、お題投稿の表示、本サービスの運営のためにだけ使います。
+
+3. 第三者提供
+取得した情報を、本人の同意なく第三者に提供することはありません。ただし、システムの運用に必要な範囲で、Push-taro.com の運営者およびその利用するクラウドサービス（Google Cloud / Firebase）が情報を処理します。
+
+4. 位置情報
+本サービスは、利用者の位置情報を取得しません。
+
+5. データの削除
+登録情報などのデータは、イベントの終了時に削除されます。開催期間中も、主催者に削除を求めることができます。
+
+6. お問い合わせ
+情報の取り扱いに関するお問い合わせは、特定商取引法に基づく表記に記載の主催者の連絡先までお願いします。`;
+
+/** FAQ の既定の組（要確認: 文面は石井さんの確認待ち）。 */
+export const DEFAULT_FAQ_ITEMS: readonly SiteFaqItem[] = [
+  {
+    q: '登録に電話番号は必要ですか？',
+    a: '必要ありません。登録は端末認証（タップ認証）だけで、電話番号・氏名などの個人情報は登録しません。',
+  },
+  {
+    q: 'アプリのインストールは必要ですか？',
+    a: '必要ありません。ブラウザで開き、ホーム画面に追加するだけで使えます。',
+  },
+  {
+    q: 'クーポンはどうやって使いますか？',
+    a: 'お店で、クーポンの画面（QRコード）を店員さんに見せてください。取得したクーポンは参加者画面から確認できます。',
+  },
+  {
+    q: 'おみくじ・ガチャは何回できますか？',
+    a: 'どちらも開催期間中、1人につき1回限りです。',
+  },
+  {
+    q: 'プッシュ通知を止めるにはどうすればいいですか？',
+    a: '参加者画面の通知設定、またはお使いの端末の設定から止めることができます。',
+  },
+  {
+    q: 'スマホを機種変更したらどうなりますか？',
+    a: '登録は端末ごとのため、新しい端末では改めて登録してください。クーポンやおみくじの記録は引き継げません。',
+  },
+];
+
+/** 法務情報の初期値（全項目 未編集 = null）。 */
+export function emptySiteLegal(): SiteLegal {
+  return { termsText: null, privacyText: null, faqItems: null, tokusho: null };
+}
+
 export function emptySiteSettings(): SiteSettings {
   return {
     themeColor: null,
@@ -189,6 +358,7 @@ export function emptySiteSettings(): SiteSettings {
     theme: { enabled: false, title: '' },
     snsPostEnabled: false,
     snsFilters: [...DEFAULT_SNS_FILTERS],
+    legal: emptySiteLegal(),
   };
 }
 
@@ -711,6 +881,7 @@ export function normalizeSiteSettings(input: unknown): SiteSettings {
     theme: normalizeTheme(record.theme),
     snsPostEnabled: record.snsPostEnabled === true,
     snsFilters: normalizeSnsFilters(record.snsFilters),
+    legal: normalizeSiteLegal(record.legal),
   };
 }
 
@@ -729,6 +900,210 @@ export function parseSiteSettings(value: unknown): SiteSettings {
     theme: parseTheme(record.theme),
     snsPostEnabled: record.snsPostEnabled === true,
     snsFilters: parseSnsFilters(record.snsFilters),
+    legal: parseSiteLegal(record.legal),
+  };
+}
+
+// ─── 法務情報 ───
+
+const TOKUSHO_PHONE_PATTERN = /^\+?[0-9][0-9\s-]*$/;
+const TOKUSHO_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * 保存時検証: 法務の本文（利用規約・プライバシーポリシー）。
+ * 未指定・空は null（= 未編集。本家側が既定文面に倒す）。
+ */
+function normalizeLegalText(input: unknown, label: string): string | null {
+  if (input === undefined || input === null) return null;
+  if (typeof input !== 'string') throw new Error(`${label}の形式が不正です`);
+  const text = input.trim();
+  if (!text) return null;
+  if (text.length > MAX_LEGAL_TEXT_LENGTH) {
+    throw new Error(`${label}は${MAX_LEGAL_TEXT_LENGTH}文字までです`);
+  }
+  return text;
+}
+
+/** 読み取り用: 法務の本文。不正な値は null に倒す。 */
+function parseLegalText(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const text = value.trim().slice(0, MAX_LEGAL_TEXT_LENGTH);
+  return text ? text : null;
+}
+
+/**
+ * 保存時検証: FAQ の組。未指定・空配列は null（= 未編集）。
+ * 質問・回答の両方が空の行は編集画面の未入力行として捨てる。
+ */
+function normalizeFaqItems(input: unknown): SiteFaqItem[] | null {
+  if (input === undefined || input === null) return null;
+  if (!Array.isArray(input)) throw new Error('FAQの形式が不正です');
+  const items: SiteFaqItem[] = [];
+  for (const item of input) {
+    const record = asRecord(item);
+    if (!record) throw new Error('FAQの形式が不正です');
+    const q = typeof record.q === 'string' ? record.q.trim() : '';
+    const a = typeof record.a === 'string' ? record.a.trim() : '';
+    if (
+      (record.q !== undefined && record.q !== null && typeof record.q !== 'string') ||
+      (record.a !== undefined && record.a !== null && typeof record.a !== 'string')
+    ) {
+      throw new Error('FAQの形式が不正です');
+    }
+    if (!q && !a) continue;
+    if (!q) throw new Error('FAQの質問を入力してください');
+    if (!a) throw new Error('FAQの回答を入力してください');
+    if (q.length > MAX_FAQ_QUESTION_LENGTH) {
+      throw new Error(`FAQの質問は${MAX_FAQ_QUESTION_LENGTH}文字までです`);
+    }
+    if (a.length > MAX_FAQ_ANSWER_LENGTH) {
+      throw new Error(`FAQの回答は${MAX_FAQ_ANSWER_LENGTH}文字までです`);
+    }
+    items.push({ q, a });
+  }
+  if (items.length > MAX_FAQ_ITEMS) {
+    throw new Error(`FAQは最大${MAX_FAQ_ITEMS}件までです`);
+  }
+  return items.length > 0 ? items : null;
+}
+
+/** 読み取り用: FAQ の組。不正な行は捨て、1件も残らなければ null。 */
+function parseFaqItems(value: unknown): SiteFaqItem[] | null {
+  if (!Array.isArray(value)) return null;
+  const items: SiteFaqItem[] = [];
+  for (const item of value) {
+    const record = asRecord(item);
+    if (!record) continue;
+    const q =
+      typeof record.q === 'string'
+        ? record.q.trim().slice(0, MAX_FAQ_QUESTION_LENGTH)
+        : '';
+    const a =
+      typeof record.a === 'string'
+        ? record.a.trim().slice(0, MAX_FAQ_ANSWER_LENGTH)
+        : '';
+    if (q && a) {
+      items.push({ q, a });
+      if (items.length >= MAX_FAQ_ITEMS) break;
+    }
+  }
+  return items.length > 0 ? items : null;
+}
+
+function normalizeTokushoField(
+  input: unknown,
+  label: string,
+  maxLength: number,
+): string {
+  if (input === undefined || input === null) return '';
+  if (typeof input !== 'string') throw new Error(`${label}の形式が不正です`);
+  const text = input.trim();
+  if (text.length > maxLength) {
+    throw new Error(`${label}は${maxLength}文字までです`);
+  }
+  return text;
+}
+
+/**
+ * 保存時検証: 特商法の表記。null は未設定。
+ * フォームを保存する以上、電話番号は必須（未入力はエラー）。
+ */
+export function normalizeTokusho(input: unknown): SiteTokusho | null {
+  if (input === undefined || input === null) return null;
+  const record = asRecord(input);
+  if (!record) throw new Error('特定商取引法表記の形式が不正です');
+  const phone = normalizeTokushoField(
+    record.phone,
+    '電話番号',
+    MAX_TOKUSHO_PHONE_LENGTH,
+  );
+  if (!phone) throw new Error('電話番号を入力してください');
+  if (!TOKUSHO_PHONE_PATTERN.test(phone)) {
+    throw new Error('電話番号の形式が不正です');
+  }
+  const email = normalizeTokushoField(
+    record.email,
+    'メールアドレス',
+    MAX_TOKUSHO_EMAIL_LENGTH,
+  );
+  if (email && !TOKUSHO_EMAIL_PATTERN.test(email)) {
+    throw new Error('メールアドレスの形式が不正です');
+  }
+  const note = normalizeTokushoField(
+    record.additionalNote,
+    '追記',
+    MAX_TOKUSHO_NOTE_LENGTH,
+  );
+  return {
+    businessName: normalizeTokushoField(
+      record.businessName,
+      '事業者名',
+      MAX_TOKUSHO_NAME_LENGTH,
+    ),
+    representativeName: normalizeTokushoField(
+      record.representativeName,
+      '運営責任者',
+      MAX_TOKUSHO_REPRESENTATIVE_LENGTH,
+    ),
+    address: normalizeTokushoField(
+      record.address,
+      '所在地',
+      MAX_TOKUSHO_ADDRESS_LENGTH,
+    ),
+    phone,
+    email,
+    additionalNote: note ? note : null,
+  };
+}
+
+/** 読み取り用: 特商法の表記。全項目が空なら未設定（null）に倒す。 */
+export function parseTokusho(value: unknown): SiteTokusho | null {
+  const record = asRecord(value);
+  if (!record) return null;
+  const tokusho: SiteTokusho = {
+    businessName: parseShortText(record.businessName, MAX_TOKUSHO_NAME_LENGTH),
+    representativeName: parseShortText(
+      record.representativeName,
+      MAX_TOKUSHO_REPRESENTATIVE_LENGTH,
+    ),
+    address: parseShortText(record.address, MAX_TOKUSHO_ADDRESS_LENGTH),
+    phone: parseShortText(record.phone, MAX_TOKUSHO_PHONE_LENGTH),
+    email: parseShortText(record.email, MAX_TOKUSHO_EMAIL_LENGTH),
+    additionalNote:
+      parseShortText(record.additionalNote, MAX_TOKUSHO_NOTE_LENGTH) || null,
+  };
+  const filled =
+    tokusho.businessName ||
+    tokusho.representativeName ||
+    tokusho.address ||
+    tokusho.phone ||
+    tokusho.email ||
+    tokusho.additionalNote;
+  return filled ? tokusho : null;
+}
+
+/** 保存時検証: 法務情報一式。 */
+export function normalizeSiteLegal(input: unknown): SiteLegal {
+  if (input === undefined || input === null) return emptySiteLegal();
+  const record = asRecord(input);
+  if (!record) throw new Error('法務情報の形式が不正です');
+  return {
+    termsText: normalizeLegalText(record.termsText, '利用規約'),
+    privacyText: normalizeLegalText(record.privacyText, 'プライバシーポリシー'),
+    faqItems: normalizeFaqItems(record.faqItems),
+    tokusho: normalizeTokusho(record.tokusho),
+  };
+}
+
+/** 読み取り用: 法務情報一式。未設定の項目は null に倒す。 */
+export function parseSiteLegal(value: unknown): SiteLegal {
+  const record = asRecord(value);
+  if (!record) return emptySiteLegal();
+  return {
+    termsText: parseLegalText(record.termsText),
+    privacyText: parseLegalText(record.privacyText),
+    faqItems: parseFaqItems(record.faqItems),
+    tokusho: parseTokusho(record.tokusho),
   };
 }
 

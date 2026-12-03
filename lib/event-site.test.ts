@@ -2,20 +2,28 @@
 // 特設サイトの検証・正規化とフェーズ判定の単体テスト。
 import { describe, expect, it } from 'vitest';
 import {
+  DEFAULT_FAQ_ITEMS,
+  DEFAULT_PRIVACY_TEXT,
   DEFAULT_SNS_FILTERS,
+  DEFAULT_TERMS_TEXT,
+  emptySiteLegal,
   emptySiteSettings,
   normalizeSiteBlocks,
   normalizeSiteEnabled,
+  normalizeSiteLegal,
   normalizeSitePageInput,
   normalizeSiteSettings,
   normalizeThemeColor,
   normalizeThemePostInput,
+  normalizeTokusho,
   parseSiteBlocks,
   parseSiteEnabled,
+  parseSiteLegal,
   parseSitePage,
   parseSiteSettings,
   parseThemeColor,
   parseThemePost,
+  parseTokusho,
   sitePhaseFor,
 } from './event-site';
 
@@ -394,5 +402,113 @@ describe('SNS投稿キュー設定（snsPostEnabled / snsFilters）', () => {
       ...DEFAULT_SNS_FILTERS,
     ]);
     expect(parseSiteSettings({ snsPostEnabled: 'yes' }).snsPostEnabled).toBe(false);
+  });
+});
+
+describe('法務情報（legal）', () => {
+  it('未設定は全項目 null（未編集）で、既定文面が用意されている', () => {
+    expect(parseSiteSettings(undefined).legal).toEqual(emptySiteLegal());
+    expect(parseSiteLegal(undefined)).toEqual({
+      termsText: null,
+      privacyText: null,
+      faqItems: null,
+      tokusho: null,
+    });
+    expect(normalizeSiteLegal(undefined)).toEqual(emptySiteLegal());
+    expect(DEFAULT_TERMS_TEXT).toContain('端末認証');
+    expect(DEFAULT_PRIVACY_TEXT).toContain('個人情報を取得しません');
+    expect(DEFAULT_FAQ_ITEMS.length).toBeGreaterThan(0);
+  });
+
+  it('本文は前後の空白を落として往復できる。空文字は null に倒す', () => {
+    const legal = normalizeSiteLegal({
+      termsText: '  独自の規約  ',
+      privacyText: '',
+    });
+    expect(legal.termsText).toBe('独自の規約');
+    expect(legal.privacyText).toBeNull();
+    expect(parseSiteLegal(legal)).toEqual(legal);
+    expect(parseSiteSettings({ legal }).legal).toEqual(legal);
+  });
+
+  it('長すぎる本文は保存時に弾き、読み取り時は丸める', () => {
+    const tooLong = 'あ'.repeat(10001);
+    expect(() => normalizeSiteLegal({ termsText: tooLong })).toThrow();
+    expect(parseSiteLegal({ termsText: tooLong }).termsText).toHaveLength(
+      10000,
+    );
+  });
+
+  it('FAQ は空行を捨て、質問・回答の欠けた行は保存時に弾く', () => {
+    const legal = normalizeSiteLegal({
+      faqItems: [
+        { q: ' 質問1 ', a: ' 回答1 ' },
+        { q: '', a: '' },
+      ],
+    });
+    expect(legal.faqItems).toEqual([{ q: '質問1', a: '回答1' }]);
+    expect(() =>
+      normalizeSiteLegal({ faqItems: [{ q: '質問だけ', a: '' }] }),
+    ).toThrow();
+    expect(normalizeSiteLegal({ faqItems: [] }).faqItems).toBeNull();
+  });
+
+  it('FAQ の読み取りは壊れた行を捨て、1件も残らなければ null', () => {
+    expect(
+      parseSiteLegal({
+        faqItems: [{ q: '質問', a: '' }, { q: 1, a: '回答' }, 'x'],
+      }).faqItems,
+    ).toBeNull();
+    expect(
+      parseSiteLegal({ faqItems: [{ q: '質問', a: '回答' }] }).faqItems,
+    ).toEqual([{ q: '質問', a: '回答' }]);
+  });
+
+  it('特商法は電話番号が必須（未入力・形式不正は保存できない）', () => {
+    expect(normalizeTokusho(null)).toBeNull();
+    expect(normalizeTokusho(undefined)).toBeNull();
+    expect(() =>
+      normalizeTokusho({ businessName: '森里神社', phone: '' }),
+    ).toThrow('電話番号を入力してください');
+    expect(() => normalizeTokusho({ phone: '電話番号' })).toThrow();
+    expect(() =>
+      normalizeTokusho({ phone: '0120-000-000', email: 'not-an-email' }),
+    ).toThrow();
+  });
+
+  it('特商法は整形して往復でき、空の追記は null になる', () => {
+    const tokusho = normalizeTokusho({
+      businessName: ' 森里神社 ',
+      representativeName: '山田太郎',
+      address: '埼玉県飯能市…',
+      phone: '042-000-0000',
+      email: 'info@example.com',
+      additionalNote: ' ',
+    });
+    expect(tokusho).toEqual({
+      businessName: '森里神社',
+      representativeName: '山田太郎',
+      address: '埼玉県飯能市…',
+      phone: '042-000-0000',
+      email: 'info@example.com',
+      additionalNote: null,
+    });
+    expect(parseTokusho(tokusho)).toEqual(tokusho);
+    expect(parseTokusho({ businessName: '', phone: '' })).toBeNull();
+    expect(parseTokusho('x')).toBeNull();
+  });
+
+  it('設定一式の往復でも legal が保たれる', () => {
+    const settings = normalizeSiteSettings({
+      legal: {
+        termsText: '規約',
+        faqItems: [{ q: 'q', a: 'a' }],
+        tokusho: { businessName: '主催者', phone: '03-0000-0000' },
+      },
+    });
+    expect(settings.legal.termsText).toBe('規約');
+    expect(settings.legal.tokusho?.phone).toBe('03-0000-0000');
+    expect(parseSiteSettings(settings)).toEqual(settings);
+    expect(emptySiteSettings().legal).toEqual(emptySiteLegal());
   });
 });
