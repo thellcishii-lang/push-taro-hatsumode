@@ -512,3 +512,40 @@ describe('法務情報（legal）', () => {
     expect(emptySiteSettings().legal).toEqual(emptySiteLegal());
   });
 });
+
+describe('独自ドメインの申請ミラー（customDomain）', () => {
+  it('未設定は null で、既定値にも null が入る', () => {
+    expect(parseSiteSettings(undefined).customDomain).toBeNull();
+    expect(emptySiteSettings().customDomain).toBeNull();
+    expect(normalizeSiteSettings({}).customDomain).toBeNull();
+  });
+
+  it('正規化して往復できる（ホスト名は小文字化される）', () => {
+    const settings = normalizeSiteSettings({
+      customDomain: { hostname: 'Hatsumode.Example.JP', status: 'pending' },
+    });
+    expect(settings.customDomain).toEqual({
+      hostname: 'hatsumode.example.jp',
+      status: 'pending',
+    });
+    expect(parseSiteSettings(settings)).toEqual(settings);
+  });
+
+  it('壊れたミラーは保存時に弾き、読み取り時は null に倒す', () => {
+    expect(() =>
+      normalizeSiteSettings({ customDomain: { hostname: 'nodot', status: 'pending' } }),
+    ).toThrow();
+    expect(() =>
+      normalizeSiteSettings({ customDomain: { hostname: 'example.com', status: 'x' } }),
+    ).toThrow();
+    expect(
+      parseSiteSettings({ customDomain: { hostname: 'nodot', status: 'pending' } })
+        .customDomain,
+    ).toBeNull();
+    expect(
+      parseSiteSettings({ customDomain: { hostname: 'example.com', status: 'x' } })
+        .customDomain,
+    ).toBeNull();
+    expect(parseSiteSettings({ customDomain: 'example.com' }).customDomain).toBeNull();
+  });
+});
