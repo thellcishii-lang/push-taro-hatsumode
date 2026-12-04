@@ -57,12 +57,15 @@ export async function sendEmail({
   text,
   attachments,
   template,
+  replyTo,
 }: {
   to: string;
   subject: string;
   html: string;
   text?: string;
   attachments?: any[];
+  /** 返信先（Reply-To）。お問い合わせ中継など、宛先以外へ返信させたい場合に指定する。 */
+  replyTo?: string;
   /**
    * お客さん向けメールの「型」（lib/mail-template）。
    * 指定すると本文に製品ごとの枠・色を被せ、会社フッターの自動付加は行わない
@@ -81,6 +84,7 @@ export async function sendEmail({
       from: `Push-taro <${fromAddress}>`,
       to,
       subject,
+      ...(replyTo ? { replyTo } : {}),
       html: sanitizeEmailHtml(
         template ? wrapMailTemplate(html, template) : addCompanyFooter(html)
       ),
