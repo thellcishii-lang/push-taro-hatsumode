@@ -1,5 +1,6 @@
 // app/api/events/[eventId]/public/route.test.ts
-// 参拝者向け公開情報に法務情報 siteLegal が含まれること。
+// 参拝者向け公開情報に法務情報 siteLegal と SEO 設定 siteSeo が
+// 含まれること。
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -11,7 +12,11 @@ vi.mock('@/lib/event-store', () => ({
 }));
 
 import { GET } from './route';
-import { emptySiteLegal, emptySiteSettings } from '@/lib/event-site';
+import {
+  emptySiteLegal,
+  emptySiteSeo,
+  emptySiteSettings,
+} from '@/lib/event-site';
 
 const EVENT_ID = 'event-1';
 
@@ -43,5 +48,15 @@ describe('GET /api/events/[eventId]/public', () => {
     expect(response.status).toBe(200);
     const body = await response.json();
     expect(body.event.siteLegal).toEqual(emptySiteLegal());
+  });
+
+  it('event.siteSeo を含める（未編集は全項目 null = 自動生成）', async () => {
+    const response = await GET(
+      new Request(`http://localhost/api/events/${EVENT_ID}/public`),
+      { params: Promise.resolve({ eventId: EVENT_ID }) },
+    );
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.event.siteSeo).toEqual(emptySiteSeo());
   });
 });

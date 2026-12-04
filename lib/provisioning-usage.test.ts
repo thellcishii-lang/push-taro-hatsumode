@@ -40,6 +40,7 @@ function eventWith(status: EventConfig['status']): EventConfig {
       snsPostEnabled: false,
       snsFilters: [],
       legal: { termsText: null, privacyText: null, faqItems: null, tokusho: null },
+      seo: { title: null, description: null, keywords: null },
       customDomain: null,
     },
     couponCap: 100,

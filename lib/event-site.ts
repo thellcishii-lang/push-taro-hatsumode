@@ -144,6 +144,17 @@ export interface SiteLegal {
   tokusho: SiteTokusho | null;
 }
 
+/**
+ * 特設サイトの SEO 設定（タイトル・ディスクリプション・キーワード）。
+ * 各項目は null = 未編集で、本家側が自動生成の文面に倒して表示する。
+ * 自動生成の既定値は defaultSiteSeo がイベントの実データから組み立てる。
+ */
+export interface SiteSeo {
+  title: string | null;
+  description: string | null;
+  keywords: string | null;
+}
+
 /** 特設サイトの表示設定一式（イベントドキュメントの siteSettings 項目）。 */
 export interface SiteSettings {
   /**
@@ -179,6 +190,11 @@ export interface SiteSettings {
    * 未編集の項目は null で、本家側が既定文面に倒す。
    */
   legal: SiteLegal;
+  /**
+   * SEO 設定（タイトル・ディスクリプション・キーワード）。
+   * 未編集の項目は null で、本家側が自動生成の文面に倒す。
+   */
+  seo: SiteSeo;
   /**
    * 独自ドメインの申請ミラー（表示専用）。
    * 正は本家（push-taro.com）の customDomains レジストリで、ここには
@@ -257,6 +273,13 @@ export const MAX_TOKUSHO_PHONE_LENGTH = 20;
 export const MAX_TOKUSHO_EMAIL_LENGTH = 120;
 /** 特商法: 追記の文字数上限。 */
 export const MAX_TOKUSHO_NOTE_LENGTH = 1000;
+
+/** SEO: タイトルの文字数上限。 */
+export const MAX_SEO_TITLE_LENGTH = 60;
+/** SEO: ディスクリプションの文字数上限。 */
+export const MAX_SEO_DESCRIPTION_LENGTH = 160;
+/** SEO: キーワードの文字数上限。 */
+export const MAX_SEO_KEYWORDS_LENGTH = 200;
 
 /**
  * 利用規約の既定文面（要確認: 文面は石井さんの確認待ち）。
@@ -362,6 +385,11 @@ export function emptySiteLegal(): SiteLegal {
   return { termsText: null, privacyText: null, faqItems: null, tokusho: null };
 }
 
+/** SEO 設定の初期値（全項目 未編集 = null）。 */
+export function emptySiteSeo(): SiteSeo {
+  return { title: null, description: null, keywords: null };
+}
+
 export function emptySiteSettings(): SiteSettings {
   return {
     themeColor: null,
@@ -375,6 +403,7 @@ export function emptySiteSettings(): SiteSettings {
     snsPostEnabled: false,
     snsFilters: [...DEFAULT_SNS_FILTERS],
     legal: emptySiteLegal(),
+    seo: emptySiteSeo(),
     customDomain: null,
   };
 }
@@ -948,6 +977,7 @@ export function normalizeSiteSettings(input: unknown): SiteSettings {
     snsPostEnabled: record.snsPostEnabled === true,
     snsFilters: normalizeSnsFilters(record.snsFilters),
     legal: normalizeSiteLegal(record.legal),
+    seo: normalizeSiteSeo(record.seo),
     customDomain: normalizeSiteCustomDomain(record.customDomain),
   };
 }
@@ -968,6 +998,7 @@ export function parseSiteSettings(value: unknown): SiteSettings {
     snsPostEnabled: record.snsPostEnabled === true,
     snsFilters: parseSnsFilters(record.snsFilters),
     legal: parseSiteLegal(record.legal),
+    seo: parseSiteSeo(record.seo),
     customDomain: parseSiteCustomDomain(record.customDomain),
   };
 }
@@ -1172,6 +1203,140 @@ export function parseSiteLegal(value: unknown): SiteLegal {
     privacyText: parseLegalText(record.privacyText),
     faqItems: parseFaqItems(record.faqItems),
     tokusho: parseTokusho(record.tokusho),
+  };
+}
+
+// ─── SEO 設定 ───
+
+/**
+ * 保存時検証: SEO の1項目。未指定・空は null（= 未編集。本家側と
+ * 管理画面は自動生成の文面に倒す）。
+ */
+function normalizeSeoText(
+  input: unknown,
+  label: string,
+  maxLength: number,
+): string | null {
+  if (input === undefined || input === null) return null;
+  if (typeof input !== 'string') throw new Error(`${label}の形式が不正です`);
+  const text = input.trim();
+  if (!text) return null;
+  if (text.length > maxLength) {
+    throw new Error(`${label}は${maxLength}文字までです`);
+  }
+  return text;
+}
+
+/** 読み取り用: SEO の1項目。不正な値は null に倒し、上限で切る。 */
+function parseSeoText(value: unknown, maxLength: number): string | null {
+  if (typeof value !== 'string') return null;
+  const text = value.trim().slice(0, maxLength);
+  return text ? text : null;
+}
+
+/** 保存時検証: SEO 設定一式。 */
+export function normalizeSiteSeo(input: unknown): SiteSeo {
+  if (input === undefined || input === null) return emptySiteSeo();
+  const record = asRecord(input);
+  if (!record) throw new Error('SEO設定の形式が不正です');
+  return {
+    title: normalizeSeoText(record.title, 'タイトル', MAX_SEO_TITLE_LENGTH),
+    description: normalizeSeoText(
+      record.description,
+      'ディスクリプション',
+      MAX_SEO_DESCRIPTION_LENGTH,
+    ),
+    keywords: normalizeSeoText(
+      record.keywords,
+      'キーワード',
+      MAX_SEO_KEYWORDS_LENGTH,
+    ),
+  };
+}
+
+/** 読み取り用: SEO 設定一式。未設定の項目は null に倒す。 */
+export function parseSiteSeo(value: unknown): SiteSeo {
+  const record = asRecord(value);
+  if (!record) return emptySiteSeo();
+  return {
+    title: parseSeoText(record.title, MAX_SEO_TITLE_LENGTH),
+    description: parseSeoText(record.description, MAX_SEO_DESCRIPTION_LENGTH),
+    keywords: parseSeoText(record.keywords, MAX_SEO_KEYWORDS_LENGTH),
+  };
+}
+
+/** 'YYYY-MM-DD' を「YYYY年M月D日」に整える。形式が違えばそのまま返す。 */
+function formatJapaneseDate(value: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  if (!match) return value.trim();
+  return `${match[1]}年${Number(match[2])}月${Number(match[3])}日`;
+}
+
+/**
+ * 住所から都道府県名と市区町村名を取り出す（自動生成用）。
+ * 取れない部分は空文字。例: 「埼玉県飯能市中藤下郷23-21」
+ * → { prefecture: '埼玉県', city: '飯能市' }。
+ */
+export function extractAreaNames(address: string): {
+  prefecture: string;
+  city: string;
+} {
+  const text = address.trim();
+  const prefectureMatch = /^.+?[都道府県]/.exec(text);
+  if (!prefectureMatch) return { prefecture: '', city: '' };
+  const prefecture = prefectureMatch[0];
+  const rest = text.slice(prefecture.length);
+  const cityMatch = /^.+?[市区町村]/.exec(rest);
+  return { prefecture, city: cityMatch ? cityMatch[0] : '' };
+}
+
+/**
+ * SEO の自動生成の既定値（要確認: 文面は石井さんの確認待ち）。
+ * 主催者が書き換えていない項目は、この文面が効く（本家側も未編集の
+ * 項目は自動生成に倒す）。イベントの実データ（イベント名・住所・
+ * 開催期間）だけで決定的に組み立てる純粋関数。
+ */
+export function defaultSiteSeo(input: {
+  eventName: string;
+  mapAddress: string;
+  startDate: string;
+  endDate: string;
+}): { title: string; description: string; keywords: string } {
+  const eventName = input.eventName.trim();
+  const { prefecture, city } = extractAreaNames(input.mapAddress);
+
+  const titleSuffix = '｜初詣特設サイト';
+  let title = `${eventName}${titleSuffix}`;
+  if (title.length > MAX_SEO_TITLE_LENGTH) {
+    title =
+      eventName.slice(0, MAX_SEO_TITLE_LENGTH - titleSuffix.length) +
+      titleSuffix;
+  }
+
+  const period =
+    input.startDate && input.endDate
+      ? `開催期間は${formatJapaneseDate(input.startDate)}から${formatJapaneseDate(input.endDate)}まで。`
+      : '';
+  const place = input.mapAddress.trim()
+    ? `会場は${input.mapAddress.trim()}。`
+    : '';
+  const description =
+    `${eventName}の初詣特設サイトです。${period}${place}` +
+    'お知らせやクーポン、おみくじ、アクセス情報をご覧いただけます。';
+  const keywords = [
+    eventName,
+    '初詣',
+    prefecture,
+    city,
+    city ? `${city} 初詣` : '',
+    'Push-taro',
+  ]
+    .filter((word) => word.length > 0)
+    .join('、');
+  return {
+    title,
+    description: description.slice(0, MAX_SEO_DESCRIPTION_LENGTH),
+    keywords: keywords.slice(0, MAX_SEO_KEYWORDS_LENGTH),
   };
 }
 

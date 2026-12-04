@@ -1,6 +1,7 @@
 // app/api/events/[eventId]/site/route.test.ts
-// 特設サイト（本家）向け公開データに法務情報 siteLegal が含まれること。
-// null の項目は未編集で、本家側が既定文面に倒す前提の形で渡る。
+// 特設サイト（本家）向け公開データに法務情報 siteLegal と SEO 設定
+// siteSeo が含まれること。
+// null の項目は未編集で、本家側が既定文面・自動生成に倒す前提の形で渡る。
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -34,6 +35,12 @@ const legal = {
   },
 };
 
+const seo = {
+  title: '独自のタイトル',
+  description: null,
+  keywords: '初詣、神社',
+};
+
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.listSitePages.mockResolvedValue([]);
@@ -46,7 +53,7 @@ beforeEach(() => {
     finalizedAt: null,
     defaultLocale: 'ja',
     siteEnabled: true,
-    siteSettings: { ...emptySiteSettings(), legal },
+    siteSettings: { ...emptySiteSettings(), legal, seo },
   });
 });
 
@@ -59,5 +66,15 @@ describe('GET /api/events/[eventId]/site', () => {
     expect(response.status).toBe(200);
     const body = await response.json();
     expect(body.siteLegal).toEqual(legal);
+  });
+
+  it('siteSeo を保存値のまま（null は自動生成として）公開ペイロードに含める', async () => {
+    const response = await GET(
+      new Request(`http://localhost/api/events/${EVENT_ID}/site`),
+      { params: Promise.resolve({ eventId: EVENT_ID }) },
+    );
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.siteSeo).toEqual(seo);
   });
 });

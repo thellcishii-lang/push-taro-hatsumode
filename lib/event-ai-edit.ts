@@ -243,6 +243,18 @@ export function summarizeSiteSettingsDiff(
   if (!same(b.snsFilters, a.snsFilters)) {
     lines.push(`SNS確認フィルターを ${a.snsFilters.length} 件に変更しました`);
   }
+  if (!same(b.seo, a.seo)) {
+    const fields = (
+      [
+        ['タイトル', a.seo.title],
+        ['ディスクリプション', a.seo.description],
+        ['キーワード', a.seo.keywords],
+      ] as const
+    )
+      .map(([label, value]) => `${label}=${value ?? '自動'}`)
+      .join('・');
+    lines.push(`SEO設定を変更しました（${fields}）`);
+  }
   return lines;
 }
 
