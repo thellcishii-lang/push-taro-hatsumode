@@ -36,6 +36,10 @@ import { trySendFinalReportEmail } from './event-report-send';
 import { findOrganizerByOwnerUid } from './organizers';
 import { cancelEventSubscriptionsForFinalization } from './event-billing';
 import { SCHEDULE_SUBCOLLECTION } from './event-schedule';
+import {
+  CHAT_THREADS_COLLECTION,
+  OPEN_CHAT_MESSAGES_COLLECTION,
+} from './event-chat';
 import { OMIKUJI_DRAWS_COLLECTION } from './event-omikuji';
 import {
   GACHA_DRAWS_COLLECTION,
@@ -118,6 +122,45 @@ async function drainCollection(
 }
 
 /**
+ * チャットのスレッドを配下の発言ごとチャンク削除する。
+ * スレッドドキュメントの削除だけでは messages サブコレクションが
+ * 残るため、recursiveDelete で配下ごと消す（無い環境ではドキュメント
+ * 削除に倒す）。件数はスレッド数で数える。
+ */
+async function drainChatThreads(
+  eventId: string,
+  budget: number,
+): Promise<DrainResult> {
+  const ref = db
+    .collection('events')
+    .doc(eventId)
+    .collection(CHAT_THREADS_COLLECTION);
+  let deleted = 0;
+  while (deleted < budget) {
+    const limit = Math.min(DELETE_CHUNK_SIZE, budget - deleted);
+    const snap = await ref.limit(limit).get();
+    if (snap.empty) return { deleted, exhausted: false };
+    const recursiveDelete = (
+      db as unknown as {
+        recursiveDelete?: (
+          ref: FirebaseFirestore.DocumentReference,
+        ) => Promise<void>;
+      }
+    ).recursiveDelete;
+    for (const doc of snap.docs) {
+      if (recursiveDelete) {
+        await recursiveDelete(doc.ref);
+      } else {
+        await doc.ref.delete();
+      }
+    }
+    deleted += snap.size;
+    if (snap.size < limit) return { deleted, exhausted: false };
+  }
+  return { deleted, exhausted: true };
+}
+
+/**
  * 購読者ドキュメント群から、言語別トピック解除用のトークンを組み立てる（純関数）。
  * トークンを持たないドキュメントは対象外。言語は保存時に正規化されている前提で、
  * 念のため normalizeLocale で寄せる。
@@ -190,6 +233,12 @@ export interface EventResetResult {
   deletedOmikujiDrawCount?: number;
   /** 終了処理で消したガチャ抽選記録の件数（終了処理のときだけ）。 */
   deletedGachaDrawCount?: number;
+  /**
+   * 消したチャットの件数（スレッド＋オープンチャットの発言）。
+   * 終了処理と full-daily の日次リセットでのみ消す（keep-phones では
+   * 端末情報が残るため会話も残す。none は日次リセット自体をしない）。
+   */
+  deletedChatCount?: number;
 }
 
 async function executeClear(
@@ -220,8 +269,44 @@ async function executeClear(
     if (result.exhausted) completed = false;
   }
 
+  // チャット（スレッド＋配下の発言、オープンチャットの発言）は
+  // 参拝者の端末キーに紐づくデータなので、端末情報を消すタイミング
+  // （終了処理と full-daily の日次リセット）で一緒に消す。
+  // keep-phones では端末情報が残るため会話も残す。
+  let deletedChatCount = 0;
+  const shouldWipeChat =
+    kind === 'finalize' || event.resetMode === 'full-daily';
+  if (shouldWipeChat) {
+    if (remainingBudget <= 0) {
+      completed = false;
+    } else {
+      const threadsResult = await drainChatThreads(event.id, remainingBudget);
+      deletedChatCount += threadsResult.deleted;
+      remainingBudget -= threadsResult.deleted;
+      if (threadsResult.exhausted) completed = false;
+    }
+    if (remainingBudget <= 0) {
+      completed = false;
+    } else {
+      const openRef = db
+        .collection('events')
+        .doc(event.id)
+        .collection(OPEN_CHAT_MESSAGES_COLLECTION);
+      const openResult = await drainCollection(openRef, remainingBudget);
+      deletedChatCount += openResult.deleted;
+      remainingBudget -= openResult.deleted;
+      if (openResult.exhausted) completed = false;
+    }
+  }
+
   if (kind !== 'finalize') {
-    return { eventId: event.id, kind, completed, deletedByCollection };
+    return {
+      eventId: event.id,
+      kind,
+      completed,
+      deletedByCollection,
+      deletedChatCount,
+    };
   }
 
   // 終了処理の追加対象（日次リセットでは絶対に消さない）:
@@ -285,6 +370,7 @@ async function executeClear(
     deletedScheduleCount,
     deletedOmikujiDrawCount,
     deletedGachaDrawCount,
+    deletedChatCount,
   };
 }
 

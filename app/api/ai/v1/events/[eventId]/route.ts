@@ -9,6 +9,7 @@ import { listExhibitors, listCoupons } from '@/lib/event-coupon';
 import { listScheduleEntries } from '@/lib/event-schedule';
 import { listSitePages } from '@/lib/event-site-pages';
 import { listCampaigns } from '@/lib/event-push';
+import { listThreadsAwaitingAiReply } from '@/lib/event-chat-store';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,13 +22,14 @@ export async function GET(
   if ('error' in guard) return guard.error;
   const event = guard.event;
 
-  const [exhibitors, coupons, pages, scheduleEntries, campaigns] =
+  const [exhibitors, coupons, pages, scheduleEntries, campaigns, chatAwaiting] =
     await Promise.all([
       listExhibitors(eventId),
       listCoupons(eventId),
       listSitePages(eventId),
       listScheduleEntries(eventId),
       listCampaigns(eventId),
+      listThreadsAwaitingAiReply(eventId, 100),
     ]);
 
   return NextResponse.json({
@@ -53,6 +55,7 @@ export async function GET(
       pushScheduled: campaigns.filter((c) => c.status === 'scheduled').length,
       pushDrafts: campaigns.filter((c) => c.status === 'draft').length,
       pushSent: campaigns.filter((c) => c.status === 'sent').length,
+      chatAwaitingReply: chatAwaiting.length,
     },
     exhibitors: exhibitors.map((exhibitor) => ({
       id: exhibitor.id,

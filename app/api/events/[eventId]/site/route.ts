@@ -8,7 +8,7 @@
 import { NextResponse } from 'next/server';
 import { getEvent } from '@/lib/event-store';
 import { jstDateString } from '@/lib/event';
-import { sitePhaseFor } from '@/lib/event-site';
+import { sitePhaseFor, siteChatVisible } from '@/lib/event-site';
 import { listSitePages } from '@/lib/event-site-pages';
 
 export const dynamic = 'force-dynamic';
@@ -45,6 +45,21 @@ export async function GET(
       notices: settings.notices,
       timetable: settings.timetable,
       theme: settings.theme,
+    },
+    // チャットの出し方（マスター・表示・機能オンオフ）。
+    // 本家は visible の間だけ特設サイトにチャットの入口を出す。
+    // 会話の取得・投稿はアプリ側の /api/events/{eventId}/chat 配下
+    // （端末認証の Bearer トークン必須。契約の詳細は PR 本文と
+    // lib/event-chat.ts の冒頭コメントを参照）。
+    chat: {
+      visible: siteChatVisible(settings.chat),
+      enabled: settings.chat.enabled,
+      displaySite: settings.chat.displaySite,
+      inquiryEnabled: settings.chat.inquiryEnabled,
+      openEnabled: settings.chat.openEnabled,
+      shopMode: settings.chat.shopMode,
+      shopOpenEnabled: settings.chat.shopOpenEnabled,
+      organizerShopEnabled: settings.chat.organizerShopEnabled,
     },
     // 法務情報（利用規約・プライバシーポリシー・FAQ・特商法）。
     // null の項目は未編集で、本家側が既定文面に倒して表示する。

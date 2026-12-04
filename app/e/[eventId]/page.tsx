@@ -63,6 +63,8 @@ interface PublicEvent {
   links?: PublicEventLink[];
   /** 特設サイトのお題。特設サイト無効のイベントでは null（何も出さない） */
   siteTheme?: { enabled: boolean; title: string } | null;
+  /** チャットの出し方。visible の間だけチャットボタンを出す */
+  siteChat?: { visible: boolean } | null;
 }
 
 interface ThemePost {
@@ -238,6 +240,7 @@ export default function EventVisitorPage() {
   const [infoPdfs, setInfoPdfs] = useState<InfoPdf[]>([]);
   // QRを開いている取得済みクーポン。undefined = 未操作（先頭の未使用分を開く）
   const [openClaimId, setOpenClaimId] = useState<string | null | undefined>(undefined);
+  const [chatUnread, setChatUnread] = useState(0);
   // 入場用QR（外部発行）の保存状態。null = 未取得
   const [admissionQr, setAdmissionQr] = useState<AdmissionQrState | null>(null);
   const [qrExpanded, setQrExpanded] = useState(false);
@@ -592,6 +595,31 @@ export default function EventVisitorPage() {
       setThemeBusy(false);
     }
   };
+
+  // チャットの未読数（チャットボタンに出すバッジ用）。
+  useEffect(() => {
+    if (!user || phase !== 'done' || !event?.siteChat?.visible) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const idToken = await user.getIdToken();
+        const res = await fetch(`/api/events/${eventId}/chat`, {
+          headers: { Authorization: `Bearer ${idToken}` },
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!cancelled && res.ok) {
+          setChatUnread(
+            typeof data.totalUnread === 'number' ? data.totalUnread : 0,
+          );
+        }
+      } catch {
+        // 失敗しても画面は止めない
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [user, phase, event?.siteChat?.visible, eventId]);
 
   // 入場用QRの保存状態は、機能がオンのイベントでだけ取得する
   const loadAdmissionQr = async (currentUser: User) => {
@@ -1152,6 +1180,43 @@ export default function EventVisitorPage() {
               ? uiText(locale, 'keepPhonesNote')
               : uiText(locale, 'fullDailyNote')}
           </p>
+        </section>
+      )}
+
+      {phase === 'done' && event.siteChat?.visible && (
+        <section style={{ marginTop: 20 }}>
+          <a
+            href={`/e/${eventId}/chat`}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 8,
+              backgroundColor: '#19b8a6',
+              color: '#ffffff',
+              fontSize: 16,
+              fontWeight: 800,
+              borderRadius: 12,
+              padding: '14px 16px',
+              textDecoration: 'none',
+            }}
+          >
+            💬 {uiText(locale, 'chatButtonLabel')}
+            {chatUnread > 0 && (
+              <span
+                style={{
+                  backgroundColor: '#dc2626',
+                  color: '#ffffff',
+                  fontSize: 12.5,
+                  fontWeight: 800,
+                  borderRadius: 999,
+                  padding: '2px 9px',
+                }}
+              >
+                {chatUnread}
+              </span>
+            )}
+          </a>
         </section>
       )}
 
