@@ -17,6 +17,12 @@ import {
   visibleCatalogCoupons,
 } from '@/lib/event-coupon';
 import { getEvent } from '@/lib/event-store';
+import { appChatVisible } from '@/lib/event-site';
+import {
+  shopChatAvailable,
+  shopOpenChatAvailable,
+} from '@/lib/event-chat';
+import { getExhibitorChatActive } from '@/lib/event-chat-store';
 import { normalizeLocale, pickLocalizedText } from '@/lib/i18n';
 
 export const dynamic = 'force-dynamic';
@@ -69,6 +75,10 @@ export async function GET(
         ) || coupon.description,
     }));
 
+  const chatSettings = event?.siteSettings.chat;
+  const chatActive = chatSettings
+    ? await getExhibitorChatActive(eventId, exhibitorId)
+    : false;
   return NextResponse.json({
     exhibitor: {
       id: exhibitor.id,
@@ -76,6 +86,14 @@ export async function GET(
       description: exhibitor.description,
       imageUrl: exhibitor.imageUrl,
     },
+    // このお店のチャットの出し方（参拝者画面の入口表示用）。
+    chat: chatSettings
+      ? {
+          visible: appChatVisible(chatSettings),
+          inquiryAvailable: shopChatAvailable(chatSettings, chatActive),
+          openAvailable: shopOpenChatAvailable(chatSettings, chatActive),
+        }
+      : { visible: false, inquiryAvailable: false, openAvailable: false },
     coupons,
   });
 }

@@ -187,6 +187,13 @@ export interface SiteSettings {
    * （lib/custom-domain-server.ts）。
    */
   customDomain: SiteCustomDomain | null;
+  /**
+   * チャット設定（問い合わせチャット／オープンチャット）。
+   * マスター＋表示（画面を出すか）＋相手ペアごとの機能オンオフを持つ。
+   * 検証・正規化はこのファイルのチャット節、読み書きは
+   * lib/event-chat.ts / lib/event-chat-store.ts。
+   */
+  chat: SiteChatSettings;
 }
 
 /** 独自ドメインの申請ミラー（SiteSettings.customDomain）。 */
@@ -376,6 +383,7 @@ export function emptySiteSettings(): SiteSettings {
     snsFilters: [...DEFAULT_SNS_FILTERS],
     legal: emptySiteLegal(),
     customDomain: null,
+    chat: emptySiteChatSettings(),
   };
 }
 
@@ -949,6 +957,7 @@ export function normalizeSiteSettings(input: unknown): SiteSettings {
     snsFilters: normalizeSnsFilters(record.snsFilters),
     legal: normalizeSiteLegal(record.legal),
     customDomain: normalizeSiteCustomDomain(record.customDomain),
+    chat: normalizeSiteChatSettings(record.chat),
   };
 }
 
@@ -969,6 +978,7 @@ export function parseSiteSettings(value: unknown): SiteSettings {
     snsFilters: parseSnsFilters(record.snsFilters),
     legal: parseSiteLegal(record.legal),
     customDomain: parseSiteCustomDomain(record.customDomain),
+    chat: parseSiteChatSettings(record.chat),
   };
 }
 
@@ -1336,4 +1346,172 @@ export function parseThemePost(
           ? created.toDate().toISOString()
           : '',
   };
+}
+
+// ─── チャット設定 ───
+
+/**
+ * 出店者ページのチャット（客↔出店者）の出し方。
+ * - 'off': 出さない
+ * - 'free': 無料で出す
+ * - 'paid': 有料で出す（出店者ごとの有効化フラグが立った店だけ。
+ *   有料にできるのは集金オプション契約がある場合だけ — ゲートは
+ *   API 側で organizer レコードの billingOptionEnabled を見て弾く）
+ */
+export type ShopChatMode = 'off' | 'free' | 'paid';
+
+/**
+ * チャット設定（siteSettings.chat）。
+ * 3層構造: マスター（enabled）／表示（displaySite・displayApp =
+ * 「画面を出す」）／機能（相手ペアごとのオンオフ）。
+ * 表示と機能は連動確認の対象: 画面を出すのに機能が全部オフなら、
+ * 管理画面は「チャットがオンになりますが良いですか」の確認を出し、
+ * OK で機能も同時にオンにする（UI 側の振る舞い。ここは値の保持だけ）。
+ */
+export interface SiteChatSettings {
+  /** マスター: チャット全体のオン／オフ */
+  enabled: boolean;
+  /** 特設サイト（本家）にチャットの入口・画面を出す */
+  displaySite: boolean;
+  /** 参拝者アプリにチャットボタンを出す */
+  displayApp: boolean;
+  /** 客↔主催者（問い合わせチャット） */
+  inquiryEnabled: boolean;
+  /** サイト全体のオープンチャット */
+  openEnabled: boolean;
+  /** 客↔出店者（出店者ページの問い合わせチャット）の出し方 */
+  shopMode: ShopChatMode;
+  /** 有料時の金額（円・税別。シーズン一括）。paid のときだけ意味を持つ */
+  shopChatPrice: number | null;
+  /** 出店者ページのオープンチャット */
+  shopOpenEnabled: boolean;
+  /** 出店者↔主催者（専用チャット） */
+  organizerShopEnabled: boolean;
+  /** 主催者の AI による自動返信を許可する（AI編集キー経由） */
+  aiAutoReply: boolean;
+}
+
+/** 有料チャットの金額の下限・上限（円）。店舗課金の金額範囲に合わせる。 */
+export const MIN_SHOP_CHAT_PRICE = 50;
+export const MAX_SHOP_CHAT_PRICE = 1_000_000;
+
+/** チャット設定の初期値（全オフ）。 */
+export function emptySiteChatSettings(): SiteChatSettings {
+  return {
+    enabled: false,
+    displaySite: false,
+    displayApp: false,
+    inquiryEnabled: false,
+    openEnabled: false,
+    shopMode: 'off',
+    shopChatPrice: null,
+    shopOpenEnabled: false,
+    organizerShopEnabled: false,
+    aiAutoReply: false,
+  };
+}
+
+const SHOP_CHAT_MODES: readonly ShopChatMode[] = ['off', 'free', 'paid'];
+
+function normalizeShopChatPrice(input: unknown): number | null {
+  if (input === undefined || input === null) return null;
+  if (
+    typeof input !== 'number' ||
+    !Number.isInteger(input) ||
+    input < MIN_SHOP_CHAT_PRICE ||
+    input > MAX_SHOP_CHAT_PRICE
+  ) {
+    throw new Error(
+      `チャットの金額は${MIN_SHOP_CHAT_PRICE}円〜${MAX_SHOP_CHAT_PRICE}円の整数で指定してください`,
+    );
+  }
+  return input;
+}
+
+function parseShopChatPrice(value: unknown): number | null {
+  return typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= MIN_SHOP_CHAT_PRICE &&
+    value <= MAX_SHOP_CHAT_PRICE
+    ? value
+    : null;
+}
+
+/** 保存時検証: チャット設定。paid のときは金額が必須。 */
+export function normalizeSiteChatSettings(input: unknown): SiteChatSettings {
+  if (input === undefined || input === null) return emptySiteChatSettings();
+  const record = asRecord(input);
+  if (!record) throw new Error('チャット設定の形式が不正です');
+  const bool = (value: unknown, label: string): boolean => {
+    if (value === undefined || value === null) return false;
+    if (typeof value !== 'boolean') {
+      throw new Error(`${label}の形式が不正です`);
+    }
+    return value;
+  };
+  const shopMode = record.shopMode ?? 'off';
+  if (!SHOP_CHAT_MODES.includes(shopMode as ShopChatMode)) {
+    throw new Error('出店者チャットの設定が不正です');
+  }
+  const shopChatPrice = normalizeShopChatPrice(record.shopChatPrice);
+  if (shopMode === 'paid' && shopChatPrice === null) {
+    throw new Error('有料チャットの金額を入力してください');
+  }
+  return {
+    enabled: bool(record.enabled, 'チャットのオンオフ'),
+    displaySite: bool(record.displaySite, '特設サイト表示'),
+    displayApp: bool(record.displayApp, 'アプリ表示'),
+    inquiryEnabled: bool(record.inquiryEnabled, '問い合わせチャット'),
+    openEnabled: bool(record.openEnabled, 'オープンチャット'),
+    shopMode: shopMode as ShopChatMode,
+    shopChatPrice,
+    shopOpenEnabled: bool(record.shopOpenEnabled, '出店者オープンチャット'),
+    organizerShopEnabled: bool(
+      record.organizerShopEnabled,
+      '出店者とのチャット',
+    ),
+    aiAutoReply: bool(record.aiAutoReply, 'AI自動返信'),
+  };
+}
+
+/** 読み取り用: チャット設定。壊れた値は既定（オフ側）に倒す。 */
+export function parseSiteChatSettings(value: unknown): SiteChatSettings {
+  const record = asRecord(value);
+  if (!record) return emptySiteChatSettings();
+  const shopMode = SHOP_CHAT_MODES.includes(record.shopMode as ShopChatMode)
+    ? (record.shopMode as ShopChatMode)
+    : 'off';
+  return {
+    enabled: record.enabled === true,
+    displaySite: record.displaySite === true,
+    displayApp: record.displayApp === true,
+    inquiryEnabled: record.inquiryEnabled === true,
+    openEnabled: record.openEnabled === true,
+    shopMode,
+    shopChatPrice: parseShopChatPrice(record.shopChatPrice),
+    shopOpenEnabled: record.shopOpenEnabled === true,
+    organizerShopEnabled: record.organizerShopEnabled === true,
+    aiAutoReply: record.aiAutoReply === true,
+  };
+}
+
+/** 機能（相手ペア・ルーム）のどれかがオンかどうか。 */
+export function chatAnyFunctionOn(chat: SiteChatSettings): boolean {
+  return (
+    chat.inquiryEnabled ||
+    chat.openEnabled ||
+    chat.shopMode !== 'off' ||
+    chat.shopOpenEnabled ||
+    chat.organizerShopEnabled
+  );
+}
+
+/** 特設サイトにチャットの入口を出せる状態か（マスター＋表示＋機能）。 */
+export function siteChatVisible(chat: SiteChatSettings): boolean {
+  return chat.enabled && chat.displaySite && chatAnyFunctionOn(chat);
+}
+
+/** 参拝者アプリにチャットボタンを出せる状態か（マスター＋表示＋機能）。 */
+export function appChatVisible(chat: SiteChatSettings): boolean {
+  return chat.enabled && chat.displayApp && chatAnyFunctionOn(chat);
 }

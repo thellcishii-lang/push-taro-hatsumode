@@ -1,0 +1,87 @@
+// app/api/events/[eventId]/chat/inbox/route.ts
+// 主催者のチャット受信箱（スレッド一覧）。対象は 客↔主催者 と
+// 出店者↔主催者 の2ペア。未読数は主催者側カウンタで返す。
+import { NextResponse } from 'next/server';
+import { requireEventOwner } from '@/lib/event-auth';
+import { getExhibitor, listExhibitors } from '@/lib/event-coupon';
+import {
+  findOrCreateThread,
+  listThreadsForOrganizer,
+} from '@/lib/event-chat-store';
+
+export const dynamic = 'force-dynamic';
+
+export async function GET(
+  request: Request,
+  { params }: { params: Promise<{ eventId: string }> },
+) {
+  const { eventId } = await params;
+  const guard = await requireEventOwner(request, eventId);
+  if ('error' in guard) return guard.error;
+
+  const [threads, exhibitors] = await Promise.all([
+    listThreadsForOrganizer(eventId),
+    listExhibitors(eventId),
+  ]);
+  const exhibitorNames = new Map(exhibitors.map((e) => [e.id, e.name]));
+  return NextResponse.json({
+    threads: threads.map((thread) => ({
+      id: thread.id,
+      pairType: thread.pairType,
+      memberName: thread.memberName,
+      exhibitorId: thread.exhibitorId,
+      exhibitorName: thread.exhibitorId
+        ? (exhibitorNames.get(thread.exhibitorId) ?? '')
+        : null,
+      status: thread.status,
+      lastMessageText: thread.lastMessageText,
+      lastSender: thread.lastSender,
+      lastMessageAt: thread.lastMessageAt,
+      unread: thread.unreadForOrganizer,
+    })),
+  });
+}
+
+/** 出店者↔主催者チャットの開始（出店者を指定してスレッドを開く）。 */
+export async function POST(
+  request: Request,
+  { params }: { params: Promise<{ eventId: string }> },
+) {
+  const { eventId } = await params;
+  const guard = await requireEventOwner(request, eventId);
+  if ('error' in guard) return guard.error;
+  const chat = guard.event.siteSettings.chat;
+  if (!chat.enabled || !chat.organizerShopEnabled) {
+    return NextResponse.json(
+      { error: '出店者とのチャットは現在利用できません' },
+      { status: 403 },
+    );
+  }
+  let body: Record<string, unknown>;
+  try {
+    body = (await request.json()) as Record<string, unknown>;
+  } catch {
+    return NextResponse.json(
+      { error: 'リクエスト形式が不正です' },
+      { status: 400 },
+    );
+  }
+  const exhibitorId =
+    typeof body.exhibitorId === 'string' ? body.exhibitorId : '';
+  const exhibitor = exhibitorId
+    ? await getExhibitor(eventId, exhibitorId)
+    : null;
+  if (!exhibitor) {
+    return NextResponse.json(
+      { error: '出店者が見つかりません' },
+      { status: 404 },
+    );
+  }
+  const thread = await findOrCreateThread(eventId, {
+    pairType: 'exhibitor-organizer',
+    memberId: null,
+    memberName: '',
+    exhibitorId,
+  });
+  return NextResponse.json({ thread });
+}

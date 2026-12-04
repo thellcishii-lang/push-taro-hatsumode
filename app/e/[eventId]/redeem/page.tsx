@@ -624,6 +624,21 @@ export default function ExhibitorRedeemPage() {
             {languagePills}
           </section>
 
+          <p style={{ marginTop: 12 }}>
+            <a
+              href={`/e/${eventId}/exhibitor/chat`}
+              style={{
+                display: 'inline-block',
+                fontSize: 14,
+                fontWeight: 800,
+                color: '#0f766e',
+                textDecoration: 'none',
+              }}
+            >
+              💬 {redeemText(locale, 'chatOpenChatLink')}
+            </a>
+          </p>
+
           <section style={{ ...cardStyle, padding: 16, marginTop: 14 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
               <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24">

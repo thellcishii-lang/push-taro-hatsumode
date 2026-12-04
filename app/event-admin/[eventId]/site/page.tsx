@@ -25,6 +25,7 @@ import { AdminNav } from '../AdminNav';
 import { BlockEditor } from './BlockEditor';
 import { LegalSection } from './LegalSection';
 import { CustomDomainSection } from './CustomDomainSection';
+import { ChatSection } from './ChatSection';
 import {
   SiteLoginForm,
   siteCardStyle,
@@ -295,6 +296,14 @@ export default function EventSiteAdminPage() {
             callApi={callApi}
             siteEnabled={siteEnabled}
           />
+
+          <h2 style={sectionTitleStyle}>
+            {adminText(locale, 'chatSettingsTitle')}
+          </h2>
+          <p style={{ fontSize: 13, color: '#475569', marginTop: 2 }}>
+            {adminText(locale, 'chatSettingsNote')}
+          </p>
+          <ChatSection eventId={eventId} locale={locale} callApi={callApi} />
 
           <h2 style={sectionTitleStyle}>
             {adminText(locale, 'siteThemeColorLabel')}
