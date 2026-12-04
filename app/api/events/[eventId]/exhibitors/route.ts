@@ -1,14 +1,20 @@
 // app/api/events/[eventId]/exhibitors/route.ts
-// 主催者向け: 出店者（会社）の一覧と登録。出店者はイベント所有者だけが管理する。
+// 主催者向け: 出店者（会社）の一覧・登録・編集・削除。出店者はイベント
+// 所有者だけが管理する。
 // 登録すると、そのイベント専用のログインパスワード（アクセスコード）が発行
 // され、出店者のメールアドレス宛てに送信される（lib/exhibitor-access.ts）。
 // 出店者は Firebase Auth のアカウントを持たない。
+// 編集（PATCH）と削除（DELETE）は対象を body の exhibitorId で指定する。
+// 削除は履歴（クーポン・店舗課金・広告）がある出店者には 409 で理由を
+// 返して断る（lib 側のガード）。
 import { NextResponse } from 'next/server';
 import { requireEventOwner } from '@/lib/event-auth';
 import { listExhibitors, parseExhibitorKind } from '@/lib/event-coupon';
 import {
   ExhibitorAccessError,
+  deleteExhibitorByOrganizer,
   registerExhibitor,
+  updateExhibitorByOrganizer,
 } from '@/lib/exhibitor-access';
 
 export const dynamic = 'force-dynamic';
@@ -75,6 +81,97 @@ export async function POST(
     }
     return NextResponse.json(
       { error: '出店者の登録に失敗しました' },
+      { status: 500 },
+    );
+  }
+}
+
+async function parseJsonBody(
+  request: Request,
+): Promise<Record<string, unknown> | null> {
+  try {
+    const parsed: unknown = await request.json();
+    if (parsed && typeof parsed === 'object') {
+      return parsed as Record<string, unknown>;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function bodyExhibitorId(body: Record<string, unknown>): string {
+  return typeof body.exhibitorId === 'string' ? body.exhibitorId : '';
+}
+
+export async function PATCH(
+  request: Request,
+  { params }: { params: Promise<{ eventId: string }> },
+) {
+  const { eventId } = await params;
+  const guard = await requireEventOwner(request, eventId);
+  if ('error' in guard) return guard.error;
+
+  const body = await parseJsonBody(request);
+  if (!body) {
+    return NextResponse.json({ error: 'リクエスト形式が不正です' }, { status: 400 });
+  }
+  const exhibitorId = bodyExhibitorId(body);
+  if (!exhibitorId) {
+    return NextResponse.json({ error: '出店者が指定されていません' }, { status: 400 });
+  }
+  const name = typeof body.name === 'string' ? body.name : '';
+  const email = typeof body.email === 'string' ? body.email : '';
+
+  try {
+    const result = await updateExhibitorByOrganizer({
+      eventId,
+      exhibitorId,
+      name,
+      email,
+      kind: parseExhibitorKind(body.kind),
+    });
+    const exhibitors = await listExhibitors(eventId);
+    const exhibitor = exhibitors.find((e) => e.id === result.exhibitorId) ?? null;
+    return NextResponse.json({ exhibitor });
+  } catch (error) {
+    if (error instanceof ExhibitorAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
+    return NextResponse.json(
+      { error: '出店者の更新に失敗しました' },
+      { status: 500 },
+    );
+  }
+}
+
+export async function DELETE(
+  request: Request,
+  { params }: { params: Promise<{ eventId: string }> },
+) {
+  const { eventId } = await params;
+  const guard = await requireEventOwner(request, eventId);
+  if ('error' in guard) return guard.error;
+
+  const body = await parseJsonBody(request);
+  if (!body) {
+    return NextResponse.json({ error: 'リクエスト形式が不正です' }, { status: 400 });
+  }
+  const exhibitorId = bodyExhibitorId(body);
+  if (!exhibitorId) {
+    return NextResponse.json({ error: '出店者が指定されていません' }, { status: 400 });
+  }
+
+  try {
+    await deleteExhibitorByOrganizer({ eventId, exhibitorId });
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    if (error instanceof ExhibitorAccessError) {
+      // 409 は履歴があるための拒否。理由（error）をそのまま画面に返す。
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
+    return NextResponse.json(
+      { error: '出店者の削除に失敗しました' },
       { status: 500 },
     );
   }
