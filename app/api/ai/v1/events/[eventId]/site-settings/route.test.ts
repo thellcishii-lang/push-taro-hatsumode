@@ -102,6 +102,40 @@ describe('PUT /api/ai/v1/events/[eventId]/site-settings', () => {
     );
   });
 
+  it('SEO設定（seo）を読み書きできる', async () => {
+    const siteSettings = {
+      ...emptySiteSettings(),
+      seo: { title: 'AIが書いたタイトル', description: null, keywords: '初詣' },
+    };
+    const response = await PUT(putRequest({ siteSettings }), {
+      params: Promise.resolve({ eventId: EVENT_ID }),
+    });
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.siteSettings.seo).toEqual({
+      title: 'AIが書いたタイトル',
+      description: null,
+      keywords: '初詣',
+    });
+    expect(body.summary).toContain('SEO設定を変更しました');
+    const [, patch] = mocks.updateEvent.mock.calls[0];
+    expect(patch.siteSettings.seo.title).toBe('AIが書いたタイトル');
+  });
+
+  it('SEO の上限を超えるタイトルは 400 で保存しない', async () => {
+    const siteSettings = {
+      ...emptySiteSettings(),
+      seo: { title: 'あ'.repeat(61), description: null, keywords: null },
+    };
+    const response = await PUT(putRequest({ siteSettings }), {
+      params: Promise.resolve({ eventId: EVENT_ID }),
+    });
+    expect(response.status).toBe(400);
+    const body = await response.json();
+    expect(body.error).toContain('タイトルは60文字までです');
+    expect(mocks.updateEvent).not.toHaveBeenCalled();
+  });
+
   it('siteEnabled を省略したら現在値を維持する', async () => {
     const response = await PUT(
       putRequest({ siteSettings: emptySiteSettings() }),

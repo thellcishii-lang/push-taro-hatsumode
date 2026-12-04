@@ -24,6 +24,7 @@ import { CapWarningBanner } from '@/components/CapWarningBanner';
 import { AdminNav } from '../AdminNav';
 import { BlockEditor } from './BlockEditor';
 import { LegalSection } from './LegalSection';
+import { SeoSection } from './SeoSection';
 import { CustomDomainSection } from './CustomDomainSection';
 import {
   SiteLoginForm,
@@ -749,6 +750,14 @@ export default function EventSiteAdminPage() {
             locale={locale}
             callApi={callApi}
             onSaved={(legal) => patch({ legal })}
+          />
+
+          <SeoSection
+            eventId={eventId}
+            seo={settings.seo}
+            locale={locale}
+            callApi={callApi}
+            onSaved={(seo) => patch({ seo })}
           />
 
           <div style={{ marginTop: 24 }}>

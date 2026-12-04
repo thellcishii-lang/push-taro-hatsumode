@@ -42,6 +42,9 @@ export async function GET(
       // 法務情報（利用規約・プライバシーポリシー・FAQ・特商法）。
       // null の項目は未編集で、表示側が既定文面に倒す。
       siteLegal: event.siteSettings.legal,
+      // SEO 設定（タイトル・ディスクリプション・キーワード）。
+      // 保存値をそのまま渡し、null の項目は表示側が自動生成に倒す。
+      siteSeo: event.siteSettings.seo,
     },
   });
 }

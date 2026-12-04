@@ -241,6 +241,21 @@ describe('summarizeSiteSettingsDiff（差分要約）', () => {
       ),
     ).toEqual(['お題を「今年の抱負」に変更しました']);
   });
+
+  it('SEO設定の変更を要約する（null の項目は「自動」と出す）', () => {
+    const after: SiteSettings = {
+      ...base,
+      seo: { title: '独自のタイトル', description: null, keywords: '初詣' },
+    };
+    expect(
+      summarizeSiteSettingsDiff(
+        { siteEnabled: true, siteSettings: base },
+        { siteEnabled: true, siteSettings: after },
+      ),
+    ).toEqual([
+      'SEO設定を変更しました（タイトル=独自のタイトル・ディスクリプション=自動・キーワード=初詣）',
+    ]);
+  });
 });
 
 // ---- Firestore 連携 ----

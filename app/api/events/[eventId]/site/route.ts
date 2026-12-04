@@ -49,6 +49,9 @@ export async function GET(
     // 法務情報（利用規約・プライバシーポリシー・FAQ・特商法）。
     // null の項目は未編集で、本家側が既定文面に倒して表示する。
     siteLegal: settings.legal,
+    // SEO 設定（タイトル・ディスクリプション・キーワード）。
+    // 保存値をそのまま渡し、null の項目は本家側が自動生成に倒す。
+    siteSeo: settings.seo,
     pages: pages.map((page) => ({ id: page.id, title: page.title })),
   });
 }

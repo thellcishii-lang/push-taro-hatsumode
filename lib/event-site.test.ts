@@ -6,12 +6,16 @@ import {
   DEFAULT_PRIVACY_TEXT,
   DEFAULT_SNS_FILTERS,
   DEFAULT_TERMS_TEXT,
+  defaultSiteSeo,
   emptySiteLegal,
+  emptySiteSeo,
   emptySiteSettings,
+  extractAreaNames,
   normalizeSiteBlocks,
   normalizeSiteEnabled,
   normalizeSiteLegal,
   normalizeSitePageInput,
+  normalizeSiteSeo,
   normalizeSiteSettings,
   normalizeThemeColor,
   normalizeThemePostInput,
@@ -20,6 +24,7 @@ import {
   parseSiteEnabled,
   parseSiteLegal,
   parseSitePage,
+  parseSiteSeo,
   parseSiteSettings,
   parseThemeColor,
   parseThemePost,
@@ -510,6 +515,135 @@ describe('法務情報（legal）', () => {
     expect(settings.legal.tokusho?.phone).toBe('03-0000-0000');
     expect(parseSiteSettings(settings)).toEqual(settings);
     expect(emptySiteSettings().legal).toEqual(emptySiteLegal());
+  });
+});
+
+describe('SEO設定（seo）', () => {
+  it('未設定は全項目 null（未編集）', () => {
+    expect(parseSiteSettings(undefined).seo).toEqual(emptySiteSeo());
+    expect(parseSiteSeo(undefined)).toEqual({
+      title: null,
+      description: null,
+      keywords: null,
+    });
+    expect(normalizeSiteSeo(undefined)).toEqual(emptySiteSeo());
+    expect(emptySiteSettings().seo).toEqual(emptySiteSeo());
+  });
+
+  it('前後の空白を落として往復できる。空文字は null（自動）に倒す', () => {
+    const seo = normalizeSiteSeo({
+      title: '  独自のタイトル  ',
+      description: '',
+      keywords: '初詣、神社',
+    });
+    expect(seo).toEqual({
+      title: '独自のタイトル',
+      description: null,
+      keywords: '初詣、神社',
+    });
+    expect(parseSiteSeo(seo)).toEqual(seo);
+    expect(parseSiteSettings({ seo }).seo).toEqual(seo);
+  });
+
+  it('上限を超える項目は保存時に弾き、読み取り時は丸める', () => {
+    expect(() =>
+      normalizeSiteSeo({ title: 'あ'.repeat(61) }),
+    ).toThrow('タイトルは60文字までです');
+    expect(() =>
+      normalizeSiteSeo({ description: 'あ'.repeat(161) }),
+    ).toThrow('ディスクリプションは160文字までです');
+    expect(() =>
+      normalizeSiteSeo({ keywords: 'あ'.repeat(201) }),
+    ).toThrow('キーワードは200文字までです');
+    expect(parseSiteSeo({ title: 'あ'.repeat(100) }).title).toHaveLength(60);
+    expect(
+      parseSiteSeo({ description: 'あ'.repeat(300) }).description,
+    ).toHaveLength(160);
+    expect(parseSiteSeo({ keywords: 'あ'.repeat(300) }).keywords).toHaveLength(
+      200,
+    );
+  });
+
+  it('壊れた値は保存時に弾き、読み取り時は null に倒す', () => {
+    expect(() => normalizeSiteSeo('x')).toThrow();
+    expect(() => normalizeSiteSeo({ title: 1 })).toThrow();
+    expect(parseSiteSeo('x')).toEqual(emptySiteSeo());
+    expect(parseSiteSeo({ title: 1, description: '説明' })).toEqual({
+      title: null,
+      description: '説明',
+      keywords: null,
+    });
+  });
+
+  it('設定一式の往復でも seo が保たれる', () => {
+    const settings = normalizeSiteSettings({
+      seo: { title: 'タイトル', keywords: '初詣' },
+    });
+    expect(settings.seo.title).toBe('タイトル');
+    expect(settings.seo.description).toBeNull();
+    expect(parseSiteSettings(settings)).toEqual(settings);
+  });
+});
+
+describe('SEO の自動生成（defaultSiteSeo）', () => {
+  const input = {
+    eventName: '森里神社 初詣',
+    mapAddress: '埼玉県飯能市中藤下郷23-21',
+    startDate: '2026-12-01',
+    endDate: '2027-01-31',
+  };
+
+  it('イベントの実データから決定的に組み立てる', () => {
+    const seo = defaultSiteSeo(input);
+    expect(seo).toEqual(defaultSiteSeo(input));
+    expect(seo.title).toBe('森里神社 初詣｜初詣特設サイト');
+    expect(seo.description).toContain('森里神社 初詣');
+    expect(seo.description).toContain('2026年12月1日');
+    expect(seo.description).toContain('2027年1月31日');
+    expect(seo.description).toContain('埼玉県飯能市中藤下郷23-21');
+    expect(seo.keywords).toContain('森里神社 初詣');
+    expect(seo.keywords).toContain('埼玉県');
+    expect(seo.keywords).toContain('飯能市');
+  });
+
+  it('住所が無ければ会場の文を省き、期間が無ければ期間の文を省く', () => {
+    const seo = defaultSiteSeo({
+      eventName: 'テスト神社 初詣',
+      mapAddress: '',
+      startDate: '',
+      endDate: '',
+    });
+    expect(seo.description).not.toContain('会場は');
+    expect(seo.description).not.toContain('開催期間は');
+    expect(seo.keywords).toBe('テスト神社 初詣、初詣、Push-taro');
+  });
+
+  it('長いイベント名でも上限内に収まる', () => {
+    const seo = defaultSiteSeo({
+      ...input,
+      eventName: 'あ'.repeat(100),
+      mapAddress: '埼玉県飯能市'.padEnd(300, 'あ'),
+    });
+    expect(seo.title.length).toBeLessThanOrEqual(60);
+    expect(seo.description.length).toBeLessThanOrEqual(160);
+    expect(seo.keywords.length).toBeLessThanOrEqual(200);
+  });
+
+  it('住所から都道府県と市区町村を取り出す', () => {
+    expect(extractAreaNames('埼玉県飯能市中藤下郷23-21')).toEqual({
+      prefecture: '埼玉県',
+      city: '飯能市',
+    });
+    expect(extractAreaNames('東京都千代田区千代田1-1')).toEqual({
+      prefecture: '東京都',
+      city: '千代田区',
+    });
+    expect(extractAreaNames('北海道札幌市中央区北1条')).toEqual({
+      prefecture: '北海道',
+      city: '札幌市',
+    });
+    expect(extractAreaNames('')).toEqual({ prefecture: '', city: '' });
+    expect(extractAreaNames('住所なし')).toEqual({ prefecture: '', city: '' });
   });
 });
 
