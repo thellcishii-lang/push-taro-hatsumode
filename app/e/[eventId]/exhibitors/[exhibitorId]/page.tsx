@@ -33,6 +33,11 @@ export default function ExhibitorPage() {
   const [eventName, setEventName] = useState('');
   const [exhibitor, setExhibitor] = useState<ExhibitorProfile | null>(null);
   const [coupons, setCoupons] = useState<ExhibitorCoupon[]>([]);
+  const [chatInfo, setChatInfo] = useState<{
+    visible: boolean;
+    inquiryAvailable: boolean;
+    openAvailable: boolean;
+  } | null>(null);
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
@@ -66,6 +71,13 @@ export default function ExhibitorPage() {
         if (res.ok && data.exhibitor) {
           setExhibitor(data.exhibitor as ExhibitorProfile);
           setCoupons((data.coupons as ExhibitorCoupon[]) ?? []);
+          setChatInfo(
+            (data.chat as {
+              visible: boolean;
+              inquiryAvailable: boolean;
+              openAvailable: boolean;
+            }) ?? null,
+          );
         }
       } catch {
         // 取得できなければ「見つかりません」表示にする
@@ -123,6 +135,56 @@ export default function ExhibitorPage() {
               {exhibitor.description}
             </p>
           )}
+
+          {chatInfo?.visible &&
+            (chatInfo.inquiryAvailable || chatInfo.openAvailable) && (
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 8,
+                  marginTop: 16,
+                }}
+              >
+                {chatInfo.inquiryAvailable && (
+                  <a
+                    href={`/e/${eventId}/chat`}
+                    style={{
+                      display: 'block',
+                      textAlign: 'center',
+                      backgroundColor: '#19b8a6',
+                      color: '#ffffff',
+                      fontSize: 15,
+                      fontWeight: 800,
+                      borderRadius: 12,
+                      padding: '12px 16px',
+                      textDecoration: 'none',
+                    }}
+                  >
+                    💬 {uiText(locale, 'chatInquiryToShop')}
+                  </a>
+                )}
+                {chatInfo.openAvailable && (
+                  <a
+                    href={`/e/${eventId}/chat/open/${exhibitorId}`}
+                    style={{
+                      display: 'block',
+                      textAlign: 'center',
+                      backgroundColor: '#ffffff',
+                      color: '#0f766e',
+                      fontSize: 15,
+                      fontWeight: 800,
+                      borderRadius: 12,
+                      padding: '12px 16px',
+                      textDecoration: 'none',
+                      border: '2px solid #19b8a6',
+                    }}
+                  >
+                    💬 {uiText(locale, 'chatOpenShopTitle')}
+                  </a>
+                )}
+              </div>
+            )}
 
           <h2 style={{ fontSize: 16, fontWeight: 800, marginTop: 24 }}>
             {uiText(locale, 'exhibitorPageCoupons')}

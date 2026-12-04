@@ -3,6 +3,7 @@
 //返すのは表示に必要な最小項目だけ（所有者uidなどは出さない）。
 import { NextResponse } from 'next/server';
 import { getEvent } from '@/lib/event-store';
+import { appChatVisible } from '@/lib/event-site';
 
 export const dynamic = 'force-dynamic';
 
@@ -45,6 +46,18 @@ export async function GET(
       // SEO 設定（タイトル・ディスクリプション・キーワード）。
       // 保存値をそのまま渡し、null の項目は表示側が自動生成に倒す。
       siteSeo: event.siteSettings.seo,
+      // チャットの出し方（マスター・表示・機能オンオフ）。
+      // 参拝者画面は visible の間だけチャットボタンを出す。
+      // 会話の取得・投稿は /api/events/[eventId]/chat 配下で行う。
+      siteChat: {
+        visible: appChatVisible(event.siteSettings.chat),
+        enabled: event.siteSettings.chat.enabled,
+        displayApp: event.siteSettings.chat.displayApp,
+        inquiryEnabled: event.siteSettings.chat.inquiryEnabled,
+        openEnabled: event.siteSettings.chat.openEnabled,
+        shopMode: event.siteSettings.chat.shopMode,
+        shopOpenEnabled: event.siteSettings.chat.shopOpenEnabled,
+      },
     },
   });
 }

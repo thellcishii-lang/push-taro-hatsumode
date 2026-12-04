@@ -1,0 +1,435 @@
+// lib/event-chat-store.ts
+// チャットの Firestore 読み書き層（Admin SDK）。
+// 検証・変換は lib/event-chat.ts の純粋関数に寄せる。
+import { FieldValue } from 'firebase-admin/firestore';
+import { db } from './firebase-admin';
+import { EVENT_EXHIBITORS_COLLECTION } from './event-coupon';
+import {
+  CHAT_MESSAGES_SUBCOLLECTION,
+  CHAT_POST_RATE_LIMIT_PER_MINUTE,
+  CHAT_RATE_LIMITS_COLLECTION,
+  CHAT_THREAD_LIST_LIMIT,
+  CHAT_THREADS_COLLECTION,
+  OPEN_CHAT_LIST_LIMIT,
+  OPEN_CHAT_MESSAGES_COLLECTION,
+  evaluateChatPostQuota,
+  parseChatMessage,
+  parseChatThread,
+  parseOpenChatMessage,
+  readChatRateState,
+  type ChatMessage,
+  type ChatPairType,
+  type ChatSender,
+  type ChatThread,
+  type OpenChatMessage,
+} from './event-chat';
+
+function threadsRef(eventId: string) {
+  return db
+    .collection('events')
+    .doc(eventId)
+    .collection(CHAT_THREADS_COLLECTION);
+}
+
+function threadRef(eventId: string, threadId: string) {
+  return threadsRef(eventId).doc(threadId);
+}
+
+function messagesRef(eventId: string, threadId: string) {
+  return threadRef(eventId, threadId).collection(
+    CHAT_MESSAGES_SUBCOLLECTION,
+  );
+}
+
+function openMessagesRef(eventId: string) {
+  return db
+    .collection('events')
+    .doc(eventId)
+    .collection(OPEN_CHAT_MESSAGES_COLLECTION);
+}
+
+function byRecency(a: ChatThread, b: ChatThread): number {
+  return (
+    b.lastMessageAt.localeCompare(a.lastMessageAt) ||
+    b.updatedAt.localeCompare(a.updatedAt) ||
+    a.id.localeCompare(b.id)
+  );
+}
+
+// ─── スレッド ───
+
+export async function getChatThread(
+  eventId: string,
+  threadId: string,
+): Promise<ChatThread | null> {
+  const snap = await threadRef(eventId, threadId).get();
+  if (!snap.exists) return null;
+  return parseChatThread(snap.id, snap.data());
+}
+
+/**
+ * 同じ相手ペアの「開いている」スレッドを探す。
+ * 客ペアは (pairType, memberId, exhibitorId)、出店者↔主催者は
+ * (pairType, exhibitorId) で一意になる想定（作成時にここで寄せる）。
+ */
+export async function findOpenThread(
+  eventId: string,
+  target: {
+    pairType: ChatPairType;
+    memberId: string | null;
+    exhibitorId: string | null;
+  },
+): Promise<ChatThread | null> {
+  let query: FirebaseFirestore.Query = threadsRef(eventId)
+    .where('pairType', '==', target.pairType)
+    .where('status', '==', 'open');
+  if (target.memberId) query = query.where('memberId', '==', target.memberId);
+  if (target.exhibitorId) {
+    query = query.where('exhibitorId', '==', target.exhibitorId);
+  }
+  const snap = await query.limit(10).get();
+  const threads = snap.docs
+    .map((doc) => parseChatThread(doc.id, doc.data()))
+    .filter((t): t is ChatThread => t !== null)
+    .filter(
+      (t) =>
+        t.memberId === target.memberId && t.exhibitorId === target.exhibitorId,
+    )
+    .sort(byRecency);
+  return threads[0] ?? null;
+}
+
+export async function createChatThread(
+  eventId: string,
+  target: {
+    pairType: ChatPairType;
+    memberId: string | null;
+    memberName: string;
+    exhibitorId: string | null;
+  },
+): Promise<ChatThread> {
+  const ref = threadsRef(eventId).doc();
+  await ref.set({
+    pairType: target.pairType,
+    memberId: target.memberId,
+    memberName: target.memberName,
+    exhibitorId: target.exhibitorId,
+    status: 'open',
+    lastMessageText: '',
+    lastSender: '',
+    lastMessageAt: FieldValue.serverTimestamp(),
+    unreadForMember: 0,
+    unreadForOrganizer: 0,
+    unreadForExhibitor: 0,
+    createdAt: FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp(),
+  });
+  const created = await getChatThread(eventId, ref.id);
+  if (!created) throw new Error('スレッドの作成に失敗しました');
+  return created;
+}
+
+/** 開いているスレッドがあればそれを、無ければ新規作成して返す。 */
+export async function findOrCreateThread(
+  eventId: string,
+  target: {
+    pairType: ChatPairType;
+    memberId: string | null;
+    memberName: string;
+    exhibitorId: string | null;
+  },
+): Promise<ChatThread> {
+  const existing = await findOpenThread(eventId, target);
+  if (existing) return existing;
+  return createChatThread(eventId, target);
+}
+
+/** 参拝者本人のスレッド一覧（新しい順）。 */
+export async function listThreadsForMember(
+  eventId: string,
+  memberId: string,
+): Promise<ChatThread[]> {
+  const snap = await threadsRef(eventId)
+    .where('memberId', '==', memberId)
+    .limit(200)
+    .get();
+  return snap.docs
+    .map((doc) => parseChatThread(doc.id, doc.data()))
+    .filter((t): t is ChatThread => t !== null)
+    .sort(byRecency)
+    .slice(0, CHAT_THREAD_LIST_LIMIT);
+}
+
+/** 主催者の受信箱（客↔主催者＋出店者↔主催者、新しい順）。 */
+export async function listThreadsForOrganizer(
+  eventId: string,
+): Promise<ChatThread[]> {
+  const snap = await threadsRef(eventId)
+    .orderBy('updatedAt', 'desc')
+    .limit(200)
+    .get();
+  return snap.docs
+    .map((doc) => parseChatThread(doc.id, doc.data()))
+    .filter((t): t is ChatThread => t !== null)
+    .filter(
+      (t) =>
+        t.pairType === 'member-organizer' ||
+        t.pairType === 'exhibitor-organizer',
+    )
+    .sort(byRecency)
+    .slice(0, CHAT_THREAD_LIST_LIMIT);
+}
+
+/** 出店者の受信箱（客↔出店者＋出店者↔主催者、新しい順）。 */
+export async function listThreadsForExhibitor(
+  eventId: string,
+  exhibitorId: string,
+): Promise<ChatThread[]> {
+  const snap = await threadsRef(eventId)
+    .where('exhibitorId', '==', exhibitorId)
+    .limit(200)
+    .get();
+  return snap.docs
+    .map((doc) => parseChatThread(doc.id, doc.data()))
+    .filter((t): t is ChatThread => t !== null)
+    .sort(byRecency)
+    .slice(0, CHAT_THREAD_LIST_LIMIT);
+}
+
+/** AI の返信待ち（客↔主催者で、最後の発言が参拝者、新しい順）。 */
+export async function listThreadsAwaitingAiReply(
+  eventId: string,
+  limit: number,
+): Promise<ChatThread[]> {
+  const threads = await listThreadsForOrganizer(eventId);
+  return threads
+    .filter(
+      (t) =>
+        t.pairType === 'member-organizer' &&
+        t.status === 'open' &&
+        t.lastSender === 'member',
+    )
+    .slice(0, limit);
+}
+
+// ─── 発言 ───
+
+/** 発言を追加し、スレッドの最新発言と未読カウンタを更新する。 */
+export async function appendChatMessage(
+  eventId: string,
+  thread: ChatThread,
+  input: { sender: ChatSender; text: string },
+): Promise<ChatMessage> {
+  const ref = messagesRef(eventId, thread.id).doc();
+  const batch = db.batch();
+  batch.set(ref, {
+    sender: input.sender,
+    text: input.text,
+    createdAt: FieldValue.serverTimestamp(),
+  });
+  const patch: Record<string, unknown> = {
+    lastMessageText: input.text,
+    lastSender: input.sender,
+    lastMessageAt: FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp(),
+  };
+  // 未読は「相手側」のカウンタを増やす
+  if (input.sender === 'member') {
+    if (thread.pairType === 'member-exhibitor') {
+      patch.unreadForExhibitor = FieldValue.increment(1);
+    } else {
+      patch.unreadForOrganizer = FieldValue.increment(1);
+    }
+  } else if (input.sender === 'organizer') {
+    if (thread.pairType === 'exhibitor-organizer') {
+      patch.unreadForExhibitor = FieldValue.increment(1);
+    } else {
+      patch.unreadForMember = FieldValue.increment(1);
+    }
+  } else if (input.sender === 'exhibitor') {
+    if (thread.pairType === 'exhibitor-organizer') {
+      patch.unreadForOrganizer = FieldValue.increment(1);
+    } else {
+      patch.unreadForMember = FieldValue.increment(1);
+    }
+  } else {
+    // 'ai' は客↔主催者への返信のみ
+    patch.unreadForMember = FieldValue.increment(1);
+  }
+  // 参拝者（または AI）が閉じたスレッドに書いたら開き直す
+  if (
+    thread.status === 'closed' &&
+    (input.sender === 'member' || input.sender === 'ai')
+  ) {
+    patch.status = 'open';
+  }
+  batch.update(threadRef(eventId, thread.id), patch);
+  await batch.commit();
+  const snap = await ref.get();
+  const message = parseChatMessage(snap.id, snap.data());
+  if (!message) throw new Error('メッセージの保存に失敗しました');
+  return message;
+}
+
+/** スレッドの発言一覧（古い順）。 */
+export async function listChatMessages(
+  eventId: string,
+  threadId: string,
+  limit: number,
+): Promise<ChatMessage[]> {
+  const snap = await messagesRef(eventId, threadId)
+    .orderBy('createdAt', 'desc')
+    .limit(limit)
+    .get();
+  return snap.docs
+    .map((doc) => parseChatMessage(doc.id, doc.data()))
+    .filter((m): m is ChatMessage => m !== null)
+    .reverse();
+}
+
+/** 既読化: 指定した読み手の未読カウンタを 0 にする。 */
+export async function markThreadRead(
+  eventId: string,
+  threadId: string,
+  reader: 'member' | 'organizer' | 'exhibitor',
+): Promise<void> {
+  const field =
+    reader === 'member'
+      ? 'unreadForMember'
+      : reader === 'organizer'
+        ? 'unreadForOrganizer'
+        : 'unreadForExhibitor';
+  await threadRef(eventId, threadId).update({ [field]: 0 });
+}
+
+/** スレッドの開閉（主催者・出店者が行う）。 */
+export async function setThreadStatus(
+  eventId: string,
+  threadId: string,
+  status: 'open' | 'closed',
+): Promise<void> {
+  await threadRef(eventId, threadId).update({
+    status,
+    updatedAt: FieldValue.serverTimestamp(),
+  });
+}
+
+// ─── オープンチャット ───
+
+export async function postOpenChatMessage(
+  eventId: string,
+  input: { roomId: string; memberId: string; name: string; text: string },
+): Promise<OpenChatMessage> {
+  const ref = openMessagesRef(eventId).doc();
+  await ref.set({
+    roomId: input.roomId,
+    memberId: input.memberId,
+    name: input.name,
+    text: input.text,
+    hidden: false,
+    createdAt: FieldValue.serverTimestamp(),
+  });
+  const snap = await ref.get();
+  const message = parseOpenChatMessage(snap.id, snap.data());
+  if (!message) throw new Error('投稿の保存に失敗しました');
+  return message;
+}
+
+/** ルームの発言一覧（新しい順）。公開用は非表示を除く。 */
+export async function listOpenChatMessages(
+  eventId: string,
+  roomId: string,
+  options?: { includeHidden?: boolean; limit?: number },
+): Promise<OpenChatMessage[]> {
+  const limit = options?.limit ?? OPEN_CHAT_LIST_LIMIT;
+  const snap = await openMessagesRef(eventId)
+    .where('roomId', '==', roomId)
+    .limit(300)
+    .get();
+  const messages = snap.docs
+    .map((doc) => parseOpenChatMessage(doc.id, doc.data()))
+    .filter((m): m is OpenChatMessage => m !== null && m.roomId === roomId)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
+  const visible = options?.includeHidden
+    ? messages
+    : messages.filter((m) => !m.hidden);
+  return visible.slice(0, limit);
+}
+
+/** モデレーション: 発言の表示／非表示を切り替える。 */
+export async function setOpenChatMessageHidden(
+  eventId: string,
+  messageId: string,
+  hidden: boolean,
+): Promise<boolean> {
+  const ref = openMessagesRef(eventId).doc(messageId);
+  const snap = await ref.get();
+  if (!snap.exists) return false;
+  await ref.update({ hidden });
+  return true;
+}
+
+// ─── レート制限 ───
+
+/**
+ * 投稿レート制限を消費する。許可なら true、超過なら
+ * retryAfterSeconds を返す（lib/event-chat.ts の純粋判定を使用）。
+ */
+export async function consumeChatPostQuota(
+  eventId: string,
+  memberId: string,
+): Promise<{ allowed: true } | { allowed: false; retryAfterSeconds: number }> {
+  const ref = db
+    .collection('events')
+    .doc(eventId)
+    .collection(CHAT_RATE_LIMITS_COLLECTION)
+    .doc(memberId);
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const result = evaluateChatPostQuota(
+      readChatRateState(snap.data()),
+      Date.now(),
+      CHAT_POST_RATE_LIMIT_PER_MINUTE,
+    );
+    if (!result.allowed) return result;
+    tx.set(ref, {
+      windowStartMs: result.next.windowStartMs,
+      count: result.next.count,
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+    return { allowed: true as const };
+  });
+}
+
+// ─── 出店者のチャット有効化フラグ（有料モード用） ───
+
+/** 出店者ドキュメントの chatActive フラグを読む。 */
+export async function getExhibitorChatActive(
+  eventId: string,
+  exhibitorId: string,
+): Promise<boolean> {
+  const snap = await db
+    .collection('events')
+    .doc(eventId)
+    .collection(EVENT_EXHIBITORS_COLLECTION)
+    .doc(exhibitorId)
+    .get();
+  return snap.exists && snap.data()?.chatActive === true;
+}
+
+/** 出店者ドキュメントの chatActive フラグを書き換える。 */
+export async function setExhibitorChatActive(
+  eventId: string,
+  exhibitorId: string,
+  active: boolean,
+): Promise<boolean> {
+  const ref = db
+    .collection('events')
+    .doc(eventId)
+    .collection(EVENT_EXHIBITORS_COLLECTION)
+    .doc(exhibitorId);
+  const snap = await ref.get();
+  if (!snap.exists) return false;
+  await ref.update({ chatActive: active });
+  return true;
+}

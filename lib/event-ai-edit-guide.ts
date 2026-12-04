@@ -22,6 +22,9 @@ export function aiEditEndpoints(origin: string, eventId: string) {
     coupons: `${base}/coupons`,
     coupon: `${base}/coupons/{couponId}`,
     push: `${base}/push`,
+    chatThreads: `${base}/chat/threads`,
+    chatThread: `${base}/chat/threads/{threadId}`,
+    chatReply: `${base}/chat/threads/{threadId}/reply`,
   };
 }
 
@@ -62,6 +65,9 @@ export function buildAiEditGuide(origin: string): string {
 | クーポンの取得・作成 | GET / POST ${ep.coupons} |
 | クーポンの変更・公開/非公開 | PUT ${ep.coupon} |
 | プッシュの下書き・予約の取得・作成 | GET / POST ${ep.push} |
+| 問い合わせチャットの返信待ち一覧 | GET ${ep.chatThreads} |
+| 問い合わせチャットの発言一覧 | GET ${ep.chatThread} |
+| 問い合わせチャットへの返信 | POST ${ep.chatReply} |
 
 ## 編集のしかた（対象ごとの注意）
 
@@ -73,6 +79,8 @@ export function buildAiEditGuide(origin: string): string {
 - **お題（theme）**: \`{ "enabled": true/false, "title": "お題の文面" }\`。
 - **クーポン（coupons）**: 作成には \`exhibitorId\` が必要です。現状まとめの \`exhibitors\` から対象の出店者を選んでください。**作成したクーポンは、その場で公開（active）になります**（下の確認ルールを守ってください）。PUT で \`active: false\` にすると非公開にできます。
 - **プッシュ（push）**: POST に \`scheduledAt\`（JST の \`YYYY-MM-DDTHH:MM\`、15分刻み・未来の時刻）を付けると予約配信になり、時刻になると自動で送信されます。付けない場合は「下書き」として保存され、送信されません。**即時送信はできません。**
+
+- **問い合わせチャットの自動返信（chat）**: 主催者が「AI自動返信」をオンにしている場合だけ、返信待ちの問い合わせに自動で返信できます（オフだと返信は 403 になります）。手順は、返信待ち一覧（GET chat/threads）を定期的に取得し、付いてくる context（FAQ・お知らせ・イベント情報）とサイト設定・出店者情報の範囲で答えられるものにだけ、返信（POST chat/threads/{threadId}/reply）してください。**サイトの情報に無いことは推測で答えないでください。答えられないもの・判断が要るもの（返金、個別の事情、苦情など）は返信せずに残してください**（そのまま主催者が管理画面で対応します）。返信は送信者「AI」として記録され、参拝者の画面でも AI の返信と分かるよう表示されます。お金や日時の約束など、サイトに書かれていない約束はしないでください。
 
 ## 必ず守る確認ルール
 
