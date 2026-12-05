@@ -8,8 +8,11 @@
 // - 相手ペアは3つ: 客↔主催者、客↔出店者、出店者↔主催者。
 //   それぞれにオンオフがあり、マスター＋表示（画面を出すか）も
 //   siteSettings.chat（lib/event-site.ts）で切り替える。
-// - 文字だけ（画像なし）。非同期（LINE 形式）で、主催者・出店者が
-//   返信したら参拝者へプッシュ通知する。
+// - 非同期（LINE 形式）で、主催者・出店者が返信したら参拝者へ
+//   プッシュ通知する。当初は文字だけだったが、2026-12-05 の
+//   石井さん指示で画像メッセージ（＋ボタンからカメラ／写真）を追加。
+//   あわせて相手の文には「翻訳」タップでオンデマンド翻訳を表示する
+//   （翻訳結果は発言に言語別キャッシュする）。
 // - 主催者の AI が AI編集キー経由で自動返信できる（送信者は 'ai'
 //   として明示し、画面でも AI 返信と分かるようにする）。
 // - 身元は端末認証の memberId のみ。名前・電話番号は集めない
@@ -25,6 +28,7 @@
 
 import { db, messaging } from './firebase-admin';
 import { isPortalEventMuted } from './portal';
+import { SUPPORTED_LOCALES, type Locale } from './i18n';
 import type { SiteChatSettings } from './event-site';
 
 export const CHAT_THREADS_COLLECTION = 'chatThreads';
@@ -80,6 +84,14 @@ export interface ChatMessage {
   id: string;
   sender: ChatSender;
   text: string;
+  /** 画像メッセージの画像 URL。テキストだけの発言は null。 */
+  imageUrl: string | null;
+  /**
+   * 「翻訳」タップで作られた翻訳のキャッシュ（言語別）。
+   * 書かれた時点では空で、誰かがその言語で翻訳を開いたときに
+   * 1回だけ翻訳して保存する（再翻訳しない）。
+   */
+  translations: Partial<Record<Locale, string>>;
   createdAt: string;
 }
 
@@ -90,6 +102,10 @@ export interface OpenChatMessage {
   memberId: string;
   name: string;
   text: string;
+  /** 画像メッセージの画像 URL。テキストだけの発言は null。 */
+  imageUrl: string | null;
+  /** 翻訳キャッシュ（ChatMessage と同じ作法）。 */
+  translations: Partial<Record<Locale, string>>;
   hidden: boolean;
   createdAt: string;
 }
@@ -129,6 +145,105 @@ export function normalizeChatMessageText(input: unknown): string {
     throw new Error(`メッセージは${MAX_CHAT_MESSAGE_LENGTH}文字までです`);
   }
   return text;
+}
+
+/** 画像 URL の検証（https の文字列だけ。長さ上限つき）。 */
+export function parseChatImageUrl(value: unknown): string | null {
+  if (typeof value !== 'string' || !value) return null;
+  if (!value.startsWith('https://') || value.length > 2048) return null;
+  return value;
+}
+
+/** 翻訳キャッシュの読み取り（対応言語の文字列だけを拾う）。 */
+export function parseChatTranslations(
+  value: unknown,
+): Partial<Record<Locale, string>> {
+  const record = asRecord(value);
+  if (!record) return {};
+  const result: Partial<Record<Locale, string>> = {};
+  for (const locale of SUPPORTED_LOCALES) {
+    const text = record[locale];
+    if (typeof text === 'string' && text) result[locale] = text;
+  }
+  return result;
+}
+
+export interface NormalizedChatMessageInput {
+  text: string;
+  imageUrl: string | null;
+}
+
+/**
+ * 発言の入力検証（画像対応版・純粋関数）。
+ * 本文と画像の少なくとも一方が必要。本文は空でもよい（画像のみ）が、
+ * ある場合は上限まで。画像はアップロード済みの https URL のみ。
+ */
+export function normalizeChatMessageInput(
+  input: unknown,
+): NormalizedChatMessageInput {
+  const record = asRecord(input);
+  if (!record) throw new Error('リクエスト形式が不正です');
+  let text = '';
+  if (record.text !== undefined && record.text !== null && record.text !== '') {
+    text = normalizeChatMessageText(record.text);
+  }
+  let imageUrl: string | null = null;
+  if (record.imageUrl !== undefined && record.imageUrl !== null) {
+    imageUrl = parseChatImageUrl(record.imageUrl);
+    if (!imageUrl) throw new Error('画像の形式が不正です');
+  }
+  if (!text && !imageUrl) {
+    throw new Error('メッセージを入力してください');
+  }
+  return { text, imageUrl };
+}
+
+// ─── チャット画像のアップロード検証 ───
+
+/** チャット画像の上限サイズ（SNS 投稿写真と同じ 5MB）。 */
+export const CHAT_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
+
+const CHAT_IMAGE_TYPES: ReadonlyMap<string, string> = new Map([
+  ['image/jpeg', 'jpg'],
+  ['image/png', 'png'],
+  ['image/webp', 'webp'],
+]);
+
+export type ValidateChatImageResult =
+  | { ok: true; extension: string }
+  | { ok: false; error: string };
+
+/**
+ * チャット画像の検証（純粋関数）。対応形式（jpg/png/webp）と
+ * サイズ上限だけを見る（SNS 投稿写真の検証と同じ形）。
+ */
+export function validateChatImage(input: {
+  contentType: unknown;
+  size: unknown;
+}): ValidateChatImageResult {
+  const extension =
+    typeof input.contentType === 'string'
+      ? CHAT_IMAGE_TYPES.get(input.contentType)
+      : undefined;
+  if (!extension) {
+    return { ok: false, error: '対応していない画像形式です（jpg / png / webp）' };
+  }
+  if (
+    typeof input.size !== 'number' ||
+    !Number.isFinite(input.size) ||
+    input.size <= 0
+  ) {
+    return { ok: false, error: '画像のサイズが不正です' };
+  }
+  if (input.size > CHAT_IMAGE_MAX_BYTES) {
+    return { ok: false, error: '画像は5MBまでです' };
+  }
+  return { ok: true, extension };
+}
+
+/** チャット画像の保存先パス。 */
+export function chatImageStoragePath(eventId: string, fileName: string): string {
+  return `events/${eventId}/chat-images/${fileName}`;
 }
 
 /** 保存時検証: 表示名（任意）。空は空文字のまま（表示側が「参拝者さん」に倒す）。 */
@@ -206,11 +321,15 @@ export function parseChatMessage(
     typeof record.text === 'string'
       ? record.text.trim().slice(0, MAX_CHAT_MESSAGE_LENGTH)
       : '';
-  if (!text) return null;
+  const imageUrl = parseChatImageUrl(record.imageUrl);
+  // 本文も画像も無い発言は壊れたデータとして捨てる
+  if (!text && !imageUrl) return null;
   return {
     id,
     sender: record.sender as ChatSender,
     text,
+    imageUrl,
+    translations: parseChatTranslations(record.translations),
     createdAt: toIso(record.createdAt),
   };
 }
@@ -225,7 +344,8 @@ export function parseOpenChatMessage(
     typeof record.text === 'string'
       ? record.text.trim().slice(0, MAX_CHAT_MESSAGE_LENGTH)
       : '';
-  if (!text) return null;
+  const imageUrl = parseChatImageUrl(record.imageUrl);
+  if (!text && !imageUrl) return null;
   return {
     id,
     roomId: typeof record.roomId === 'string' && record.roomId ? record.roomId : '',
@@ -236,6 +356,8 @@ export function parseOpenChatMessage(
         ? record.name.slice(0, MAX_CHAT_NAME_LENGTH)
         : '',
     text,
+    imageUrl,
+    translations: parseChatTranslations(record.translations),
     hidden: record.hidden === true,
     createdAt: toIso(record.createdAt),
   };

@@ -57,6 +57,7 @@ export default function ExhibitorProfileSection({
   const [exhibitorId, setExhibitorId] = useState('');
   const [description, setDescription] = useState('');
   const [imageUrl, setImageUrl] = useState('');
+  const [chatComment, setChatComment] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -71,6 +72,7 @@ export default function ExhibitorProfileSection({
             kind?: string;
             description?: string;
             imageUrl?: string | null;
+            chatComment?: string;
           }
         | undefined;
       if (exhibitor?.kind === 'shop') {
@@ -78,6 +80,7 @@ export default function ExhibitorProfileSection({
         setExhibitorId(exhibitor.id ?? '');
         setDescription(exhibitor.description ?? '');
         setImageUrl(exhibitor.imageUrl ?? '');
+        setChatComment(exhibitor.chatComment ?? '');
       } else {
         setIsShop(false);
       }
@@ -101,6 +104,7 @@ export default function ExhibitorProfileSection({
         body: JSON.stringify({
           description,
           imageUrl: imageUrl.trim() ? imageUrl.trim() : null,
+          chatComment,
         }),
       });
       setMessage(redeemText(locale, 'profileSaved'));
@@ -133,6 +137,18 @@ export default function ExhibitorProfileSection({
           onChange={(e) => setDescription(e.target.value)}
         />
       </label>
+      <label style={labelStyle}>
+        {redeemText(locale, 'profileChatCommentLabel')}
+        <input
+          style={inputStyle}
+          value={chatComment}
+          maxLength={60}
+          onChange={(e) => setChatComment(e.target.value)}
+        />
+      </label>
+      <p style={{ fontSize: 12.5, color: '#64748b', margin: '6px 0 0' }}>
+        {redeemText(locale, 'profileChatCommentNote')}
+      </p>
       <label style={labelStyle}>
         {redeemText(locale, 'profileImageUrlLabel')}
         <input

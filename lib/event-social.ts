@@ -253,6 +253,58 @@ export async function verifyQueueKeyHash(
   }
 }
 
+// ─── 純粋関数: 写真検証 ───
+
+/** 投稿写真1枚の上限サイズ。 */
+export const SOCIAL_PHOTO_MAX_BYTES = 5 * 1024 * 1024;
+
+/** 受け付ける写真の Content-Type と拡張子の対応。 */
+export const SOCIAL_PHOTO_EXTENSIONS: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+};
+
+export type SocialPhotoValidation =
+  | { ok: true; extension: string }
+  | { ok: false; error: string };
+
+/**
+ * 投稿写真の検証（純粋関数）。jpg/png/webp のみ、1枚5MBまで。
+ * 初詣にはレビュー写真のような既存の写真検証が無いため、町おこしの
+ * lib/event-review.ts の validateReviewPhoto と同じ形でここに置く。
+ * アップロード API が保存前に呼ぶ。
+ * （PR #48 の主催者向け投稿作成と同じ検証。マージ順で重なる場合は
+ * どちらか一方を残せばよい。）
+ */
+export function validateSocialPhoto(input: {
+  contentType: string;
+  size: number;
+}): SocialPhotoValidation {
+  const extension = SOCIAL_PHOTO_EXTENSIONS[input.contentType];
+  if (!extension) {
+    return {
+      ok: false,
+      error: '写真は JPEG / PNG / WebP のいずれかでアップロードしてください',
+    };
+  }
+  if (!Number.isFinite(input.size) || input.size <= 0) {
+    return { ok: false, error: '写真ファイルが空です' };
+  }
+  if (input.size > SOCIAL_PHOTO_MAX_BYTES) {
+    return { ok: false, error: '写真は1枚5MBまでです' };
+  }
+  return { ok: true, extension };
+}
+
+/** 投稿写真の保存先パス。 */
+export function socialPhotoStoragePath(
+  eventId: string,
+  fileName: string,
+): string {
+  return `events/${eventId}/social-photos/${fileName}`;
+}
+
 /**
  * キーが1件も無い場合のタイミング均一化用ダミー。照合時間の差で
  * 「キーが発行されているか」を推測されないようにするためのもので、
@@ -329,6 +381,34 @@ export async function enqueueThemePostForSocial(
     photoUrls: [],
     status: 'queued',
     sourceThemePostId: input.themePostId,
+    authorName: input.authorName,
+    createdAt: FieldValue.serverTimestamp(),
+    postedAt: null,
+    postedUrl: null,
+  });
+  const snap = await ref.get();
+  return mapSocialPost(snap.id, snap.data() ?? {});
+}
+
+/**
+ * チャットのトーク一覧（ハブ）の「SNS投稿」から作るキュー投稿。
+ * 参拝者・出店者が自分の名前で投稿する手動投稿として、投稿待ち
+ * （queued）に入れる。以後の扱いはお題由来・主催者作成の投稿と
+ * 同じ（確認フィルター→主催者の Muse が投稿）。
+ * PR #48 の createSocialPost（主催者作成用）と同じ保存形で、
+ * authorName を持てるようにした参拝者/出店者向け版。
+ */
+export async function createVisitorSocialPost(
+  db: Firestore,
+  eventId: string,
+  input: ParsedSocialPostInput & { authorName: string },
+): Promise<SocialPost> {
+  const ref = postsRef(db, eventId).doc();
+  await ref.set({
+    text: input.text,
+    photoUrls: input.photoUrls,
+    status: 'queued',
+    sourceThemePostId: null,
     authorName: input.authorName,
     createdAt: FieldValue.serverTimestamp(),
     postedAt: null,

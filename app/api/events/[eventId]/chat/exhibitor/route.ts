@@ -4,15 +4,19 @@
 // 認可は出店者セッション（カスタムトークン）のクレームが正本
 // （exhibitor-me と同じ作法）。
 import { NextResponse } from 'next/server';
+import { db } from '@/lib/firebase-admin';
 import { getEvent } from '@/lib/event-store';
 import { requireExhibitorSession } from '@/lib/exhibitor-session';
 import { shopChatAvailable, shopOpenChatAvailable } from '@/lib/event-chat';
 import {
   findOrCreateThread,
   getExhibitorChatActive,
+  listOpenChatMessages,
   listThreadsForExhibitor,
   setExhibitorChatActive,
 } from '@/lib/event-chat-store';
+import { listThemePosts } from '@/lib/event-site-pages';
+import { listSocialPosts } from '@/lib/event-social';
 
 export const dynamic = 'force-dynamic';
 
@@ -36,6 +40,20 @@ export async function GET(
     listThreadsForExhibitor(eventId, exhibitorId),
     getExhibitorChatActive(eventId, exhibitorId),
   ]);
+  const openAvailable = shopOpenChatAvailable(chat, chatActive);
+  // トーク一覧（ハブ）用: 自店オープンチャットの最新発言、お題と
+  // SNS投稿の最新活動（参拝者側サマリーと同じ形で返す）
+  const latestRoomMessage = openAvailable
+    ? (await listOpenChatMessages(eventId, exhibitorId, { limit: 1 }))[0]
+    : undefined;
+  const theme = event.siteSettings.theme;
+  const latestThemePost = theme.enabled
+    ? (await listThemePosts(eventId, { limit: 1 }))[0]
+    : undefined;
+  const snsEnabled = event.siteSettings.snsPostEnabled;
+  const latestSocialPost = snsEnabled
+    ? (await listSocialPosts(db, eventId))[0]
+    : undefined;
   return NextResponse.json({
     chat: {
       enabled: chat.enabled,
@@ -44,9 +62,30 @@ export async function GET(
       shopOpenEnabled: chat.shopOpenEnabled,
       organizerShopEnabled: chat.organizerShopEnabled,
     },
+    exhibitor: {
+      id: exhibitorId,
+      name: session.exhibitor.name,
+      chatComment: session.exhibitor.chatComment,
+      chatActive,
+    },
     chatActive,
     inquiryAvailable: shopChatAvailable(chat, chatActive),
-    openAvailable: shopOpenChatAvailable(chat, chatActive),
+    openAvailable,
+    roomAvailable: openAvailable,
+    roomLastMessageText: latestRoomMessage?.text ?? '',
+    roomLastMessageAt: latestRoomMessage?.createdAt ?? '',
+    organizerComment: chat.organizerComment,
+    siteEnabled: event.siteEnabled,
+    theme: {
+      enabled: theme.enabled,
+      title: theme.title,
+      lastPostText: latestThemePost?.text ?? '',
+      lastPostAt: latestThemePost?.createdAt ?? '',
+    },
+    social: {
+      enabled: snsEnabled,
+      lastPostAt: latestSocialPost?.createdAt ?? '',
+    },
     threads: threads.map((thread) => ({
       id: thread.id,
       pairType: thread.pairType,

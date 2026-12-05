@@ -4,10 +4,13 @@
 // 正規化（有料は金額必須）と表示可否の判定。
 import { describe, expect, it } from 'vitest';
 import {
+  CHAT_IMAGE_MAX_BYTES,
   CHAT_POST_RATE_LIMIT_PER_MINUTE,
   MAX_CHAT_MESSAGE_LENGTH,
+  chatImageStoragePath,
   emptyChatRateState,
   evaluateChatPostQuota,
+  normalizeChatMessageInput,
   normalizeChatMessageText,
   normalizeChatName,
   parseChatMessage,
@@ -16,10 +19,13 @@ import {
   readChatRateState,
   shopChatAvailable,
   shopOpenChatAvailable,
+  validateChatImage,
 } from './event-chat';
 import {
+  MAX_ORGANIZER_COMMENT_LENGTH,
   appChatVisible,
   emptySiteChatSettings,
+  normalizeOrganizerComment,
   normalizeSiteChatSettings,
   parseSiteChatSettings,
   siteChatVisible,
@@ -276,5 +282,131 @@ describe('siteChatVisible / appChatVisible', () => {
     expect(
       siteChatVisible(chatWith({ enabled: true, displaySite: true })),
     ).toBe(false);
+  });
+});
+
+describe('画像メッセージ（parse・入力検証）', () => {
+  it('画像だけの発言も変換できる（本文は空）', () => {
+    expect(
+      parseChatMessage('m1', {
+        sender: 'member',
+        text: '',
+        imageUrl: 'https://example.com/chat-images/a.jpg',
+        createdAt: '2026-12-31T10:00:00.000Z',
+      }),
+    ).toMatchObject({
+      text: '',
+      imageUrl: 'https://example.com/chat-images/a.jpg',
+    });
+  });
+
+  it('https でない画像URLは捨て、本文も無ければ発言ごと捨てる', () => {
+    expect(
+      parseChatMessage('m1', {
+        sender: 'member',
+        text: '',
+        imageUrl: 'http://example.com/a.jpg',
+      }),
+    ).toBeNull();
+  });
+
+  it('翻訳キャッシュは対応言語の文字列だけを拾う', () => {
+    expect(
+      parseChatMessage('m1', {
+        sender: 'organizer',
+        text: 'Hello',
+        translations: { en: 'こんにちは', fr: 'bonjour', ja: 42 },
+      })?.translations,
+    ).toEqual({ en: 'こんにちは' });
+  });
+
+  it('オープンチャットでも画像と翻訳キャッシュを読む', () => {
+    expect(
+      parseOpenChatMessage('o1', {
+        roomId: 'site',
+        memberId: 'm1',
+        name: '参拝者',
+        text: '',
+        imageUrl: 'https://example.com/a.png',
+        translations: { ko: '사진' },
+      }),
+    ).toMatchObject({
+      imageUrl: 'https://example.com/a.png',
+      translations: { ko: '사진' },
+    });
+  });
+
+  it('normalizeChatMessageInput: 本文だけ／画像だけ／両方を受け付ける', () => {
+    expect(normalizeChatMessageInput({ text: ' こんにちは ' })).toEqual({
+      text: 'こんにちは',
+      imageUrl: null,
+    });
+    expect(
+      normalizeChatMessageInput({
+        imageUrl: 'https://example.com/a.jpg',
+      }),
+    ).toEqual({ text: '', imageUrl: 'https://example.com/a.jpg' });
+    expect(() => normalizeChatMessageInput({})).toThrow();
+    expect(() => normalizeChatMessageInput({ text: '  ' })).toThrow();
+    expect(() =>
+      normalizeChatMessageInput({ imageUrl: 'http://example.com/a.jpg' }),
+    ).toThrow();
+  });
+
+  it('validateChatImage: 形式とサイズ上限', () => {
+    expect(validateChatImage({ contentType: 'image/jpeg', size: 100 })).toEqual(
+      { ok: true, extension: 'jpg' },
+    );
+    expect(validateChatImage({ contentType: 'image/gif', size: 100 }).ok).toBe(
+      false,
+    );
+    expect(
+      validateChatImage({
+        contentType: 'image/png',
+        size: CHAT_IMAGE_MAX_BYTES + 1,
+      }).ok,
+    ).toBe(false);
+    expect(validateChatImage({ contentType: 'image/png', size: 0 }).ok).toBe(
+      false,
+    );
+  });
+
+  it('chatImageStoragePath は chat-images 配下', () => {
+    expect(chatImageStoragePath('ev1', 'a.jpg')).toBe(
+      'events/ev1/chat-images/a.jpg',
+    );
+  });
+});
+
+describe('主催者のひとこと（organizerComment）', () => {
+  it('保存時: 前後空白と改行を整え、上限を超えたらエラー', () => {
+    expect(normalizeOrganizerComment('  よろしくお願いします\n')).toBe(
+      'よろしくお願いします',
+    );
+    expect(normalizeOrganizerComment('あ\nい')).toBe('あ い');
+    expect(normalizeOrganizerComment('')).toBe('');
+    expect(() =>
+      normalizeOrganizerComment('あ'.repeat(MAX_ORGANIZER_COMMENT_LENGTH + 1)),
+    ).toThrow();
+    expect(() => normalizeOrganizerComment(42)).toThrow();
+  });
+
+  it('チャット設定の正規化に含まれる', () => {
+    const normalized = normalizeSiteChatSettings({
+      ...emptySiteChatSettings(),
+      organizerComment: ' 初詣のご案内 ',
+    });
+    expect(normalized.organizerComment).toBe('初詣のご案内');
+  });
+
+  it('読み取り時は防御的に切り詰める（壊れた値でも落とさない）', () => {
+    const parsed = parseSiteChatSettings({
+      organizerComment: 'あ'.repeat(MAX_ORGANIZER_COMMENT_LENGTH + 20),
+    });
+    expect(parsed.organizerComment).toHaveLength(MAX_ORGANIZER_COMMENT_LENGTH);
+    expect(parseSiteChatSettings({ organizerComment: 42 }).organizerComment).toBe(
+      '',
+    );
+    expect(emptySiteChatSettings().organizerComment).toBe('');
   });
 });

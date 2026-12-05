@@ -6,9 +6,10 @@ import { memberIdFromRequest } from '@/lib/event-member-auth';
 import { getEvent } from '@/lib/event-store';
 import {
   CHAT_MESSAGE_LIST_LIMIT,
-  normalizeChatMessageText,
+  normalizeChatMessageInput,
   shopChatAvailable,
 } from '@/lib/event-chat';
+import { getExhibitor } from '@/lib/event-coupon';
 import {
   appendChatMessage,
   consumeChatPostQuota,
@@ -42,7 +43,14 @@ export async function GET(
   if (thread.unreadForMember > 0) {
     await markThreadRead(eventId, threadId, 'member');
   }
-  return NextResponse.json({ thread, messages });
+  // 会話画面のヘッダー・相手名表示用に店舗名を付ける
+  const exhibitor = thread.exhibitorId
+    ? await getExhibitor(eventId, thread.exhibitorId)
+    : null;
+  return NextResponse.json({
+    thread: { ...thread, exhibitorName: exhibitor?.name ?? null },
+    messages,
+  });
 }
 
 export async function POST(
@@ -100,9 +108,9 @@ export async function POST(
       { status: 400 },
     );
   }
-  let text: string;
+  let input;
   try {
-    text = normalizeChatMessageText(body.text);
+    input = normalizeChatMessageInput(body);
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : '入力が不正です' },
@@ -123,7 +131,8 @@ export async function POST(
 
   const message = await appendChatMessage(eventId, thread, {
     sender: 'member',
-    text,
+    text: input.text,
+    imageUrl: input.imageUrl,
   });
   return NextResponse.json({ message });
 }

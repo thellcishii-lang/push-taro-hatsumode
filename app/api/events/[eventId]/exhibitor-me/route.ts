@@ -1,14 +1,16 @@
 // app/api/events/[eventId]/exhibitor-me/route.ts
 // 出店者画面用: 出店者セッション（カスタムトークン）の所属出店者を返す。
 // PATCH は出店者本人の表示言語の変更と、出店者ページのプロフィール
-// （紹介文・写真URL）の保存。どちらか片方だけの更新もできる。
+// （紹介文・写真URL）、チャット用ひとことの保存。どれかだけの更新もできる。
 // 認可はトークンのクレーム（eventId / exhibitorId）が正本で、ドキュメントの
 // 存在も確認する。旧方式の Auth アカウント（authUid）照合は廃止した。
 import { NextResponse } from 'next/server';
 import { getRequestAuth } from '@/lib/event-auth';
 import {
   getExhibitor,
+  normalizeExhibitorChatComment,
   normalizeExhibitorProfileInput,
+  updateExhibitorChatComment,
   updateExhibitorLanguage,
   updateExhibitorProfile,
 } from '@/lib/event-coupon';
@@ -82,6 +84,21 @@ export async function PATCH(
     }
     await updateExhibitorLanguage(eventId, exhibitor.id, body.lang);
     updated = { ...updated, lang: body.lang };
+  }
+
+  // チャットのトーク一覧に出す「ひとこと」の保存
+  if (body.chatComment !== undefined) {
+    let chatComment: string;
+    try {
+      chatComment = normalizeExhibitorChatComment(body.chatComment);
+    } catch (e) {
+      return NextResponse.json(
+        { error: e instanceof Error ? e.message : '入力が不正です' },
+        { status: 400 },
+      );
+    }
+    await updateExhibitorChatComment(eventId, exhibitor.id, chatComment);
+    updated = { ...updated, chatComment };
   }
 
   // 出店者ページのプロフィール（紹介文・写真URL）の保存

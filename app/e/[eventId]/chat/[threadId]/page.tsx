@@ -1,47 +1,57 @@
 'use client';
 
 // app/e/[eventId]/chat/[threadId]/page.tsx
-// 参拝者の問い合わせチャット（1対1の会話画面）。LINE風の吹き出しで
-// 自分は右、相手は左。AI の返信は「AI」と分かる表示にする。
-// 更新は数秒おきの再取得（ポーリング）で行う。
-import { useCallback, useEffect, useRef, useState } from 'react';
+// 参拝者の 1:1 会話画面。LINE と同じ並びで、相手の発言は左
+// （アイコン＋名前付き）、自分の発言は右（吹き出しのみ）。
+// ヘッダーには相手の名前を出す。下部は LINE 式の入力欄:
+// 「＋」でカメラ/写真を添付でき、画像メッセージも送れる。
+// 相手の文には「翻訳」タップがあり、押したときだけ自分の言語に
+// 翻訳して原文の下に表示する（結果は発言にキャッシュされる）。
+import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { User, onAuthStateChanged } from 'firebase/auth';
 import { auth } from '@/lib/firebase-client';
 import { ensureVisitorUser } from '@/lib/visitor-session';
-import { useExternalReturnBack } from '@/lib/external-return';
 import { normalizeLocale, type Locale } from '@/lib/i18n';
 import { uiText } from '@/lib/ui-text';
+import {
+  ChatMessages,
+  type ChatMessageItem,
+} from '@/components/ChatMessages';
+import { ChatComposer } from '@/components/ChatComposer';
 import { adContainerStyle } from '@/components/AdsPublic';
 
-interface ChatMessageView {
+interface ChatMessage {
   id: string;
   sender: string;
-  senderName: string;
   text: string;
+  imageUrl: string | null;
+  translations: Partial<Record<Locale, string>>;
   createdAt: string;
 }
 
-interface ThreadView {
+interface ChatThread {
   id: string;
   pairType: string;
+  exhibitorId: string | null;
   exhibitorName: string | null;
+  memberName: string;
   status: string;
 }
 
+const containerStyle: React.CSSProperties = {
+  ...adContainerStyle,
+  backgroundColor: '#f8fafc',
+};
+
 export default function ChatThreadPage() {
   const params = useParams<{ eventId: string; threadId: string }>();
-  const eventId = params.eventId;
-  const threadId = params.threadId;
+  const { eventId, threadId } = params;
   const [locale, setLocale] = useState<Locale>('ja');
   const [user, setUser] = useState<User | null>(null);
-  const [thread, setThread] = useState<ThreadView | null>(null);
-  const [messages, setMessages] = useState<ChatMessageView[]>([]);
-  const [loadFailed, setLoadFailed] = useState(false);
-  const [draft, setDraft] = useState('');
-  const [sending, setSending] = useState(false);
-  const [actionMessage, setActionMessage] = useState('');
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const [thread, setThread] = useState<ChatThread | null>(null);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [message, setMessage] = useState('');
 
   useEffect(() => {
     try {
@@ -53,16 +63,10 @@ export default function ChatThreadPage() {
     return onAuthStateChanged(auth, (u) => setUser(u));
   }, [eventId]);
 
-  // 端末認証の用意は共通ヘルパーに任せる。保存済みセッションの復元を
-  // 待ち、既存セッション（出店者・主催者）があれば絶対に上書きしない
-  // （復元前の user=null を見て匿名サインインすると、出店者セッションを
-  // 別タブごと壊してしまうため、この画面からは直接呼ばない）。
+  // 端末認証の用意（共通ヘルパー。既存セッションは上書きしない）
   useEffect(() => {
     void ensureVisitorUser(auth);
   }, []);
-
-  // 特設サイトから直接入ってきた場合は、戻るリンクをサイトへ戻す
-  const back = useExternalReturnBack(`/e/${eventId}/chat`);
 
   const load = useCallback(async () => {
     if (!user) return;
@@ -74,31 +78,48 @@ export default function ChatThreadPage() {
       );
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setLoadFailed(true);
+        setMessage(uiText(locale, 'chatLoadFailed'));
         return;
       }
-      setThread(data.thread as ThreadView);
-      setMessages(data.messages as ChatMessageView[]);
+      setThread(data.thread as ChatThread);
+      setMessages(
+        [...(data.messages as ChatMessage[])].sort((a, b) =>
+          a.createdAt.localeCompare(b.createdAt),
+        ),
+      );
     } catch {
-      setLoadFailed(true);
+      setMessage(uiText(locale, 'chatLoadFailed'));
     }
-  }, [user, eventId, threadId]);
+  }, [user, eventId, threadId, locale]);
 
   useEffect(() => {
     void load();
-    const timer = setInterval(() => void load(), 5000);
+    const timer = setInterval(() => void load(), 10000);
     return () => clearInterval(timer);
   }, [load]);
 
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages.length]);
+  const uploadImage = async (file: File): Promise<string> => {
+    if (!user) throw new Error('not signed in');
+    const idToken = await user.getIdToken();
+    const form = new FormData();
+    form.append('file', file);
+    const res = await fetch(`/api/events/${eventId}/chat/images`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${idToken}` },
+      body: form,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || typeof data.url !== 'string') {
+      throw new Error('upload failed');
+    }
+    return data.url as string;
+  };
 
-  const send = async () => {
-    const text = draft.trim();
-    if (!user || !text || sending) return;
-    setSending(true);
-    setActionMessage('');
+  const send = async (
+    text: string,
+    imageUrl: string | null,
+  ): Promise<boolean> => {
+    if (!user) return false;
     try {
       const idToken = await user.getIdToken();
       const res = await fetch(
@@ -109,145 +130,148 @@ export default function ChatThreadPage() {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${idToken}`,
           },
-          body: JSON.stringify({ text }),
+          body: JSON.stringify({ text, imageUrl }),
         },
       );
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setActionMessage(
+        setMessage(
           typeof data.error === 'string'
             ? data.error
             : uiText(locale, 'chatSendFailed'),
         );
-        return;
+        return false;
       }
-      setDraft('');
-      await load();
+      setMessage('');
+      setMessages((prev) => [...prev, data.message as ChatMessage]);
+      return true;
     } catch {
-      setActionMessage(uiText(locale, 'chatSendFailed'));
-    } finally {
-      setSending(false);
+      setMessage(uiText(locale, 'chatSendFailed'));
+      return false;
     }
   };
 
-  const closed = thread?.status === 'closed';
-  const title =
-    thread?.pairType === 'member-exhibitor'
-      ? (thread.exhibitorName ?? '')
-      : uiText(locale, 'chatSenderOrganizer');
+  const translate = async (item: ChatMessageItem): Promise<string | null> => {
+    if (!user) return null;
+    try {
+      const idToken = await user.getIdToken();
+      const res = await fetch(`/api/events/${eventId}/chat/translate`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({
+          scope: 'thread',
+          threadId,
+          messageId: item.id,
+          locale,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || typeof data.translated !== 'string') return null;
+      return data.translated as string;
+    } catch {
+      return null;
+    }
+  };
+
+  // ヘッダー・相手名: 主催者スレッドなら主催者、店舗スレッドなら店舗名
+  const counterpartName =
+    thread?.pairType === 'member-organizer'
+      ? uiText(locale, 'chatSenderOrganizer')
+      : (thread?.exhibitorName ?? uiText(locale, 'chatTitle'));
+  const counterpartIcon = thread?.pairType === 'member-organizer' ? '⛩️' : '🏮';
+
+  const items: ChatMessageItem[] = messages.map((m) => ({
+    id: m.id,
+    mine: m.sender === 'member',
+    icon: m.sender === 'ai' ? '🤖' : counterpartIcon,
+    senderName:
+      m.sender === 'organizer'
+        ? uiText(locale, 'chatSenderOrganizer')
+        : m.sender === 'ai'
+          ? 'AI'
+          : m.sender === 'exhibitor'
+            ? (thread?.exhibitorName ?? '')
+            : '',
+    text: m.text,
+    imageUrl: m.imageUrl,
+    translations: m.translations,
+  }));
 
   return (
-    <main style={adContainerStyle}>
-      <p style={{ margin: '0 0 8px' }}>
+    <main style={containerStyle}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <a
-          href={back.href}
-          style={{ fontSize: 14, fontWeight: 700, color: '#475569' }}
+          href={`/e/${eventId}/chat`}
+          style={{
+            fontSize: 18,
+            fontWeight: 700,
+            color: '#0f172a',
+            textDecoration: 'none',
+            padding: '2px 4px 2px 0',
+          }}
         >
-          ← {uiText(locale, back.external ? 'chatBackToEvent' : 'chatTitle')}
+          ←
         </a>
-      </p>
-      <h1 style={{ fontSize: 19, fontWeight: 800, margin: '0 0 12px' }}>
-        {title}
-      </h1>
-
-      {loadFailed && (
-        <p style={{ fontSize: 14, color: '#b91c1c' }}>
-          {uiText(locale, 'chatLoadFailed')}
-        </p>
-      )}
-
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {messages.map((message) => {
-          const mine = message.sender === 'member';
-          const senderLabel =
-            message.sender === 'ai'
-              ? `🤖 ${uiText(locale, 'chatSenderAi')}`
-              : message.sender === 'organizer'
-                ? uiText(locale, 'chatSenderOrganizer')
-                : message.senderName || '';
-          return (
-            <div
-              key={message.id}
-              style={{
-                alignSelf: mine ? 'flex-end' : 'flex-start',
-                maxWidth: '82%',
-              }}
-            >
-              {!mine && senderLabel && (
-                <div
-                  style={{ fontSize: 11.5, color: '#64748b', marginBottom: 2 }}
-                >
-                  {senderLabel}
-                </div>
-              )}
-              <div
-                style={{
-                  backgroundColor: mine ? '#19b8a6' : '#ffffff',
-                  color: mine ? '#ffffff' : '#0f172a',
-                  borderRadius: 14,
-                  padding: '8px 12px',
-                  fontSize: 14.5,
-                  whiteSpace: 'pre-wrap',
-                  wordBreak: 'break-word',
-                  boxShadow: '0 1px 2px rgba(15,23,42,0.08)',
-                }}
-              >
-                {message.text}
-              </div>
-            </div>
-          );
-        })}
-        <div ref={bottomRef} />
+        <h1
+          style={{
+            fontSize: 17,
+            fontWeight: 800,
+            margin: 0,
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          <span aria-hidden style={{ marginRight: 6 }}>
+            {counterpartIcon}
+          </span>
+          {counterpartName}
+        </h1>
       </div>
 
-      {closed ? (
-        <p style={{ fontSize: 13.5, color: '#64748b', marginTop: 16 }}>
-          {uiText(locale, 'chatClosedNote')}
-        </p>
-      ) : (
-        <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
-          <input
-            type="text"
-            value={draft}
-            maxLength={1000}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') void send();
-            }}
-            placeholder={uiText(locale, 'chatMessagePlaceholder')}
-            style={{
-              flex: 1,
-              padding: '10px 12px',
-              fontSize: 14.5,
-              borderRadius: 999,
-              border: '1px solid #cbd5e1',
-              boxSizing: 'border-box',
-            }}
-          />
-          <button
-            type="button"
-            disabled={sending || !draft.trim()}
-            onClick={() => void send()}
-            style={{
-              padding: '10px 18px',
-              fontSize: 14.5,
-              fontWeight: 800,
-              borderRadius: 999,
-              border: 'none',
-              backgroundColor: '#19b8a6',
-              color: '#ffffff',
-              cursor: 'pointer',
-            }}
-          >
-            {uiText(locale, 'chatSend')}
-          </button>
-        </div>
-      )}
-      {actionMessage && (
-        <p style={{ fontSize: 13.5, color: '#b91c1c', marginTop: 10 }}>
-          {actionMessage}
+      <div style={{ marginTop: 16 }}>
+        <ChatMessages
+          locale={locale}
+          dict="ui"
+          tone="light"
+          messages={items}
+          onTranslate={translate}
+        />
+      </div>
+      {messages.length === 0 && (
+        <p style={{ fontSize: 13.5, color: '#64748b', marginTop: 12 }}>
+          {uiText(locale, 'chatNoThreads')}
         </p>
       )}
+
+      <div
+        style={{
+          position: 'sticky',
+          bottom: 0,
+          backgroundColor: '#f8fafc',
+          padding: '10px 0 4px',
+          marginTop: 16,
+        }}
+      >
+        <ChatComposer
+          locale={locale}
+          dict="ui"
+          tone="light"
+          placeholder={uiText(locale, 'chatMessagePlaceholder')}
+          sendLabel={uiText(locale, 'chatSend')}
+          disabled={thread?.status !== 'open'}
+          onSend={send}
+          uploadImage={uploadImage}
+        />
+        {message && (
+          <p style={{ fontSize: 13, color: '#b91c1c', margin: '8px 0 0' }}>
+            {message}
+          </p>
+        )}
+      </div>
     </main>
   );
 }

@@ -1,12 +1,18 @@
 'use client';
 
 // app/e/[eventId]/theme/page.tsx
-// お題への投稿の一覧（公開ページ）。来場者トップのお題セクションは
-// 最新の数件だけなので、ここで全件（新しい順）を見せる。
-// 認証なしで閲覧できる。お題がオフのときはその旨を表示する。
-// 投稿の内容は参拝者の原文のまま、画面の固定文だけ4言語辞書で出す。
+// お題ルーム。お題への投稿の一覧（公開ページ）と投稿フォーム。
+// 来場者トップのお題セクションは最新の数件だけなので、ここで
+// 全件（新しい順）を見せる。閲覧は認証なしでできる。
+// 投稿には端末認証とイベント登録が必要（出店者セッションでも
+// 投稿でき、その場合は店舗名で投稿される）。
+// お題がオフのときはその旨を表示する。
+// 投稿の内容は原文のまま、画面の固定文だけ4言語辞書で出す。
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
+import { User, onAuthStateChanged } from 'firebase/auth';
+import { auth } from '@/lib/firebase-client';
+import { ensureVisitorUser } from '@/lib/visitor-session';
 import { normalizeLocale, type Locale } from '@/lib/i18n';
 import { uiText } from '@/lib/ui-text';
 import { adContainerStyle } from '@/components/AdsPublic';
@@ -27,6 +33,67 @@ export default function ThemePostsPage() {
   const [themeEnabled, setThemeEnabled] = useState<boolean | null>(null);
   const [posts, setPosts] = useState<ThemePostItem[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [user, setUser] = useState<User | null>(null);
+  const [postName, setPostName] = useState('');
+  const [postText, setPostText] = useState('');
+  const [posting, setPosting] = useState(false);
+  const [postMessage, setPostMessage] = useState('');
+
+  useEffect(() => {
+    try {
+      const storedName = window.localStorage.getItem(
+        `event-chat-name:${eventId}`,
+      );
+      if (storedName) setPostName(storedName);
+    } catch {
+      // 読めなくても続行する
+    }
+    return onAuthStateChanged(auth, (u) => setUser(u));
+  }, [eventId]);
+
+  // 端末認証の用意（共通ヘルパー。既存セッションは上書きしない）
+  useEffect(() => {
+    void ensureVisitorUser(auth);
+  }, []);
+
+  const submitPost = async () => {
+    if (!user || posting || !postText.trim()) return;
+    setPosting(true);
+    setPostMessage('');
+    try {
+      const idToken = await user.getIdToken();
+      const res = await fetch(`/api/events/${eventId}/site/theme`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({ name: postName, text: postText.trim() }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setPostMessage(
+          typeof data.error === 'string'
+            ? data.error
+            : uiText(locale, 'chatSendFailed'),
+        );
+        return;
+      }
+      try {
+        window.localStorage.setItem(`event-chat-name:${eventId}`, postName);
+      } catch {
+        // 保存できなくても続行する
+      }
+      setPostText('');
+      if (data.post) {
+        setPosts((prev) => [data.post as ThemePostItem, ...(prev ?? [])]);
+      }
+    } catch {
+      setPostMessage(uiText(locale, 'chatSendFailed'));
+    } finally {
+      setPosting(false);
+    }
+  };
 
   useEffect(() => {
     let stored: string | null = null;
@@ -101,6 +168,82 @@ export default function ThemePostsPage() {
           {uiText(locale, 'themePostsEmpty')}
         </p>
       )}
+      {themeEnabled === true && (
+        <div
+          style={{
+            backgroundColor: '#ffffff',
+            borderRadius: 12,
+            padding: '12px 14px',
+            marginTop: 14,
+          }}
+        >
+          <label
+            style={{ display: 'block', fontSize: 12.5, color: '#64748b' }}
+          >
+            {uiText(locale, 'themePostNamePlaceholder')}
+            <input
+              type="text"
+              value={postName}
+              maxLength={20}
+              onChange={(e) => setPostName(e.target.value)}
+              style={{
+                display: 'block',
+                width: '100%',
+                marginTop: 4,
+                padding: '8px 10px',
+                fontSize: 14,
+                borderRadius: 10,
+                border: '1px solid #cbd5e1',
+                boxSizing: 'border-box',
+              }}
+            />
+          </label>
+          <textarea
+            value={postText}
+            maxLength={1000}
+            onChange={(e) => setPostText(e.target.value)}
+            placeholder={uiText(locale, 'themePostPlaceholder')}
+            rows={3}
+            style={{
+              display: 'block',
+              width: '100%',
+              marginTop: 10,
+              padding: '9px 10px',
+              fontSize: 14.5,
+              borderRadius: 10,
+              border: '1px solid #cbd5e1',
+              boxSizing: 'border-box',
+              resize: 'vertical',
+            }}
+          />
+          <button
+            type="button"
+            disabled={posting || !postText.trim()}
+            onClick={() => void submitPost()}
+            style={{
+              marginTop: 10,
+              width: '100%',
+              padding: '10px 14px',
+              fontSize: 14.5,
+              fontWeight: 800,
+              borderRadius: 999,
+              border: 'none',
+              backgroundColor: '#19b8a6',
+              color: '#ffffff',
+              cursor: 'pointer',
+              opacity: posting || !postText.trim() ? 0.5 : 1,
+            }}
+          >
+            {uiText(locale, 'themePostButton')}
+          </button>
+          {postMessage && (
+            <p style={{ fontSize: 13, color: '#b91c1c', margin: '8px 0 0' }}>
+              {postMessage}
+            </p>
+          )}
+        </div>
+      )}
+
       {themeEnabled === true &&
         posts?.map((post) => (
           <div

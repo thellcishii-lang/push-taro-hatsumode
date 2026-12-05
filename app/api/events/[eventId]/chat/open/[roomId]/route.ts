@@ -11,7 +11,7 @@ import { getExhibitor } from '@/lib/event-coupon';
 import type { SiteChatSettings } from '@/lib/event-site';
 import {
   SITE_OPEN_ROOM_ID,
-  normalizeChatMessageText,
+  normalizeChatMessageInput,
   normalizeChatName,
   shopOpenChatAvailable,
 } from '@/lib/event-chat';
@@ -57,13 +57,24 @@ export async function GET(
       { status: 403 },
     );
   }
+  // 自分の発言を判別するため、トークンがあれば任意で memberId を引く
+  // （無くても・壊れていても公開取得としては続行する）。
+  const optionalAuth = await memberIdFromRequest(request);
+  const viewerMemberId = 'memberId' in optionalAuth ? optionalAuth.memberId : null;
+  const exhibitor =
+    roomId === SITE_OPEN_ROOM_ID ? null : await getExhibitor(eventId, roomId);
   const messages = await listOpenChatMessages(eventId, roomId);
   return NextResponse.json({
     roomId,
+    exhibitorName: exhibitor?.name ?? null,
     messages: messages.map((message) => ({
       id: message.id,
       name: message.name,
+      senderName: message.name,
       text: message.text,
+      imageUrl: message.imageUrl,
+      translations: message.translations,
+      mine: viewerMemberId !== null && message.memberId === viewerMemberId,
       createdAt: message.createdAt,
     })),
   });
@@ -119,10 +130,10 @@ export async function POST(
       { status: 400 },
     );
   }
-  let text: string;
+  let input;
   let name: string;
   try {
-    text = normalizeChatMessageText(body.text);
+    input = normalizeChatMessageInput(body);
     name = normalizeChatName(body.name);
   } catch (error) {
     return NextResponse.json(
@@ -146,13 +157,18 @@ export async function POST(
     roomId,
     memberId: auth.memberId,
     name,
-    text,
+    text: input.text,
+    imageUrl: input.imageUrl,
   });
   return NextResponse.json({
     message: {
       id: message.id,
       name: message.name,
+      senderName: message.name,
       text: message.text,
+      imageUrl: message.imageUrl,
+      translations: message.translations,
+      mine: true,
       createdAt: message.createdAt,
     },
   });
