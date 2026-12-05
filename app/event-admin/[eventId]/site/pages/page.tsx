@@ -25,7 +25,7 @@ import { AdminShell } from '@/components/AdminShell';
 import { CapWarningBanner } from '@/components/CapWarningBanner';
 import { AdminNav } from '../../AdminNav';
 import { BlockEditor } from '../BlockEditor';
-import { ThemeColorWheel } from '../ThemeColorWheel';
+import { ThemeColorPopup } from '../ThemeColorPopup';
 import { LegalSection } from '../LegalSection';
 import { SeoSection } from '../SeoSection';
 import {
@@ -96,32 +96,8 @@ const badgeStyle = (color: string): React.CSSProperties => ({
 
 const THEME_COLOR_HEX_PATTERN = /^#[0-9a-fA-F]{6}$/;
 
-/**
- * テーマカラーのプリセット（神社・お寺のページに合う色味）。
- * 先頭の朱がサイト既定色（初詣の赤）。表示ラベルは16進コードを使う。
- */
-const SITE_THEME_COLOR_PRESETS = [
-  '#d93a2b', // 朱（サイト既定）
-  '#2f4a67', // 藍
-  '#24365e', // 紺
-  '#2e5d43', // 深緑
-  '#6f7d3c', // 抹茶
-  '#d9a62e', // からし
-  '#83406a', // 梅紫
-  '#3a3a3a', // 炭
-] as const;
-
-/**
- * ホイール横の名前付きプリセット（サイトビルダーのカラーパレットに
- * 合わせた色味）。ホイールで回す前の当たりを付けるための色。
- */
-const SITE_THEME_COLOR_NAMED_PRESETS = [
-  { key: 'siteThemeColorPresetBrown', hex: '#8a5a2b' },
-  { key: 'siteThemeColorPresetGreen', hex: '#5f7a38' },
-  { key: 'siteThemeColorPresetNavy', hex: '#1f3a5f' },
-  { key: 'siteThemeColorPresetWine', hex: '#7a2233' },
-  { key: 'siteThemeColorPresetLavender', hex: '#8a7fc4' },
-] as const;
+// テーマカラーのプリセット類は、プレビューに重ねる浮動パネル
+// （../ThemeColorPopup）側に置く。
 
 /** プレビュー（本家 push-taro.com）との postMessage 契約。 */
 const PREVIEW_ORIGIN = 'https://push-taro.com';
@@ -146,6 +122,10 @@ export default function EventSitePagesAdminPage() {
   const [savedThemeColor, setSavedThemeColor] = useState<string | null>(null);
   const previewRef = useRef<HTMLIFrameElement | null>(null);
   const themeColorRef = useRef<string | null>(null);
+  /** プレビュー欄（テーマカラーの浮動パネルの可動範囲と重ね先）。 */
+  const previewSectionRef = useRef<HTMLElement | null>(null);
+  /** テーマカラーの浮動パネルの開閉。位置はパネル側の state に持つ。 */
+  const [colorPopupOpen, setColorPopupOpen] = useState(false);
   const [loadMessage, setLoadMessage] = useState('');
   const [message, setMessage] = useState('');
   const [structureMessage, setStructureMessage] = useState('');
@@ -354,6 +334,15 @@ export default function EventSitePagesAdminPage() {
     // 形式が整うまでは themeColor を変えない（入力途中の文字列で壊さない）
   };
 
+  /** 下部の要約欄から、プレビュー位置まで戻って浮動パネルを開く。 */
+  const openColorPopup = () => {
+    setColorPopupOpen(true);
+    previewSectionRef.current?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'start',
+    });
+  };
+
   const siteUrl = `https://push-taro.com/hatsumode/site/${eventId}`;
 
   return (
@@ -392,7 +381,47 @@ export default function EventSitePagesAdminPage() {
       <p style={{ fontSize: 13, color: '#475569', marginTop: 2 }}>
         {adminText(locale, 'sitePreviewNote')}
       </p>
-      <section style={{ ...siteCardStyle, padding: '16px 20px', marginTop: 8 }}>
+      <section
+        ref={previewSectionRef}
+        style={{
+          ...siteCardStyle,
+          padding: '16px 20px',
+          marginTop: 8,
+          position: 'relative',
+        }}
+      >
+        {settings && (
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'flex-end',
+              marginBottom: 10,
+            }}
+          >
+            <button
+              type="button"
+              aria-expanded={colorPopupOpen}
+              onClick={() => setColorPopupOpen((open) => !open)}
+              style={{
+                ...smallButtonStyle,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 7,
+              }}
+            >
+              <span
+                style={{
+                  width: 14,
+                  height: 14,
+                  borderRadius: '50%',
+                  backgroundColor: settings.themeColor ?? '#d93a2b',
+                  border: '1px solid rgba(15, 23, 42, 0.25)',
+                }}
+              />
+              {adminText(locale, 'siteThemeColorLabel')}
+            </button>
+          </div>
+        )}
         <iframe
           ref={previewRef}
           src={siteUrl}
@@ -421,6 +450,18 @@ export default function EventSitePagesAdminPage() {
             {adminText(locale, 'siteOpenSiteButton')}
           </a>
         </p>
+        {settings && colorPopupOpen && (
+          <ThemeColorPopup
+            locale={locale}
+            color={settings.themeColor}
+            savedColor={savedThemeColor}
+            hexValue={themeColorHex}
+            onHexChange={handleThemeColorHexChange}
+            onApply={applyThemeColor}
+            onClose={() => setColorPopupOpen(false)}
+            boundsRef={previewSectionRef}
+          />
+        )}
       </section>
 
       <h2 style={sectionTitleStyle}>
@@ -584,142 +625,33 @@ export default function EventSitePagesAdminPage() {
             <div
               style={{
                 display: 'flex',
-                gap: 20,
+                alignItems: 'center',
+                gap: 12,
                 flexWrap: 'wrap',
-                alignItems: 'flex-start',
-                marginBottom: 18,
               }}
             >
-              <ThemeColorWheel
-                color={settings.themeColor}
-                locale={locale}
-                onPick={applyThemeColor}
+              <span
+                style={{
+                  width: 28,
+                  height: 28,
+                  borderRadius: '50%',
+                  backgroundColor: settings.themeColor ?? '#d93a2b',
+                  border: '1px solid rgba(15, 23, 42, 0.25)',
+                  flexShrink: 0,
+                }}
               />
-              <div style={{ flex: 1, minWidth: 200 }}>
-                <p style={{ fontSize: 13, color: '#475569', marginTop: 2 }}>
-                  {adminText(locale, 'siteThemeColorWheelNote')}
-                </p>
-                <div
-                  style={{
-                    display: 'flex',
-                    gap: 8,
-                    flexWrap: 'wrap',
-                    marginTop: 10,
-                  }}
-                >
-                  {SITE_THEME_COLOR_NAMED_PRESETS.map((preset) => (
-                    <button
-                      key={preset.hex}
-                      type="button"
-                      onClick={() => applyThemeColor(preset.hex)}
-                      style={{
-                        ...smallButtonStyle,
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 7,
-                      }}
-                    >
-                      <span
-                        style={{
-                          width: 14,
-                          height: 14,
-                          borderRadius: '50%',
-                          backgroundColor: preset.hex,
-                          border: '1px solid rgba(15, 23, 42, 0.25)',
-                        }}
-                      />
-                      {adminText(locale, preset.key)}
-                    </button>
-                  ))}
-                </div>
-                {settings.themeColor !== savedThemeColor && (
-                  <div style={{ marginTop: 12 }}>
-                    <button
-                      type="button"
-                      style={smallButtonStyle}
-                      onClick={() => applyThemeColor(savedThemeColor)}
-                    >
-                      {adminText(locale, 'siteThemeColorRestoreButton')}
-                    </button>
-                  </div>
-                )}
-              </div>
+              <span style={{ fontSize: 14, fontWeight: 700 }}>
+                {settings.themeColor ??
+                  adminText(locale, 'siteThemeColorUnset')}
+              </span>
+              <button
+                type="button"
+                style={smallButtonStyle}
+                onClick={openColorPopup}
+              >
+                {adminText(locale, 'siteThemeColorEditOnPreview')}
+              </button>
             </div>
-            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-              {SITE_THEME_COLOR_PRESETS.map((preset) => {
-                const selected = settings.themeColor === preset;
-                return (
-                  <button
-                    key={preset}
-                    type="button"
-                    title={preset}
-                    aria-pressed={selected}
-                    onClick={() => applyThemeColor(preset)}
-                    style={{
-                      width: 44,
-                      height: 44,
-                      borderRadius: '50%',
-                      backgroundColor: preset,
-                      border: selected
-                        ? '3px solid #0f172a'
-                        : '1px solid rgba(15, 23, 42, 0.25)',
-                      boxShadow: selected
-                        ? '0 0 0 2px #ffffff inset'
-                        : undefined,
-                      cursor: 'pointer',
-                      padding: 0,
-                    }}
-                  />
-                );
-              })}
-            </div>
-            <div
-              style={{
-                display: 'flex',
-                gap: 10,
-                alignItems: 'flex-end',
-                flexWrap: 'wrap',
-                marginTop: 16,
-              }}
-            >
-              <label style={{ ...siteLabelStyle, marginBottom: 0 }}>
-                #RRGGBB
-                <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                  <input
-                    style={{ ...siteInputStyle, width: 150 }}
-                    value={themeColorHex}
-                    placeholder="#d93a2b"
-                    onChange={(e) => handleThemeColorHexChange(e.target.value)}
-                  />
-                  <input
-                    type="color"
-                    value={settings.themeColor ?? '#d93a2b'}
-                    onChange={(e) => applyThemeColor(e.target.value)}
-                    style={{
-                      width: 48,
-                      height: 44,
-                      padding: 2,
-                      border: '1px solid #cbd5e1',
-                      borderRadius: 10,
-                      backgroundColor: '#ffffff',
-                      cursor: 'pointer',
-                    }}
-                  />
-                </span>
-              </label>
-              {settings.themeColor && (
-                <button
-                  type="button"
-                  style={smallButtonStyle}
-                  onClick={() => applyThemeColor(null)}
-                >
-                  {adminText(locale, 'siteThemeColorResetButton')}
-                </button>
-              )}
-            </div>
-            <p style={{ fontSize: 13, color: '#475569', marginTop: 12 }}>
-              {settings.themeColor ?? adminText(locale, 'siteThemeColorUnset')}
-            </p>
           </section>
 
           <h2 style={sectionTitleStyle}>
