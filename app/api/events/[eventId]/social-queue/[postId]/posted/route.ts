@@ -1,15 +1,14 @@
 // app/api/events/[eventId]/social-queue/[postId]/posted/route.ts
 // Muse 用の完了 API。SNS への投稿が済んだ投稿を「投稿済み」に
 // 遷移させる。既に投稿済みでも成功を返す（冪等）。
-// 認証は連携キー（ヘッダ X-Queue-Key）。キーが無い・失効・不一致は 401。
+// 認証は連携キー（ヘッダ X-Queue-Key）または AI編集キー
+// （ヘッダ X-AI-Key）のどちらか（接続の一本化、2026-12-05）。
+// キーが無い・失効・不一致は 401。
 // リクエスト本文は任意: { postedUrl?: string }（投稿の URL）。
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/firebase-admin';
-import {
-  markPostPosted,
-  parsePostedUrl,
-  verifyQueueKey,
-} from '@/lib/event-social';
+import { markPostPosted, parsePostedUrl } from '@/lib/event-social';
+import { verifySocialQueueAccess } from '@/lib/event-social-access';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,9 +18,11 @@ export async function POST(
 ) {
   const { eventId, postId } = await params;
 
-  const presented = request.headers.get('X-Queue-Key');
-  const verified = await verifyQueueKey(db, eventId, presented);
-  if (!verified) {
+  const access = await verifySocialQueueAccess(db, eventId, {
+    queueKey: request.headers.get('X-Queue-Key'),
+    aiKey: request.headers.get('X-AI-Key'),
+  });
+  if (!access) {
     return NextResponse.json(
       { error: '連携キーが無効です' },
       { status: 401 },

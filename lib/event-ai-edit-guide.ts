@@ -8,7 +8,8 @@
 
 /** AI側 API のエンドポイント一覧を origin とイベントIDから組み立てる。 */
 export function aiEditEndpoints(origin: string, eventId: string) {
-  const base = `${origin.replace(/\/+$/, '')}/api/ai/v1/events/${encodeURIComponent(eventId)}`;
+  const root = origin.replace(/\/+$/, '');
+  const base = `${root}/api/ai/v1/events/${encodeURIComponent(eventId)}`;
   return {
     summary: base,
     siteSettings: `${base}/site-settings`,
@@ -25,6 +26,8 @@ export function aiEditEndpoints(origin: string, eventId: string) {
     chatThreads: `${base}/chat/threads`,
     chatThread: `${base}/chat/threads/{threadId}`,
     chatReply: `${base}/chat/threads/{threadId}/reply`,
+    socialQueue: `${root}/api/events/${encodeURIComponent(eventId)}/social-queue`,
+    socialPosted: `${root}/api/events/${encodeURIComponent(eventId)}/social-queue/{postId}/posted`,
   };
 }
 
@@ -68,6 +71,8 @@ export function buildAiEditGuide(origin: string): string {
 | 問い合わせチャットの返信待ち一覧 | GET ${ep.chatThreads} |
 | 問い合わせチャットの発言一覧 | GET ${ep.chatThread} |
 | 問い合わせチャットへの返信 | POST ${ep.chatReply} |
+| SNS投稿キューの確認 | GET ${ep.socialQueue} |
+| SNS投稿の完了報告 | POST ${ep.socialPosted} |
 
 ## 編集のしかた（対象ごとの注意）
 
@@ -81,6 +86,7 @@ export function buildAiEditGuide(origin: string): string {
 - **プッシュ（push）**: POST に \`scheduledAt\`（JST の \`YYYY-MM-DDTHH:MM\`、15分刻み・未来の時刻）を付けると予約配信になり、時刻になると自動で送信されます。付けない場合は「下書き」として保存され、送信されません。**即時送信はできません。**
 
 - **問い合わせチャットの自動返信（chat）**: 主催者が「AI自動返信」をオンにしている場合だけ、返信待ちの問い合わせに自動で返信できます（オフだと返信は 403 になります）。手順は、返信待ち一覧（GET chat/threads）を定期的に取得し、付いてくる context（FAQ・お知らせ・イベント情報）とサイト設定・出店者情報の範囲で答えられるものにだけ、返信（POST chat/threads/{threadId}/reply）してください。**サイトの情報に無いことは推測で答えないでください。答えられないもの・判断が要るもの（返金、個別の事情、苦情など）は返信せずに残してください**（そのまま主催者が管理画面で対応します）。返信は送信者「AI」として記録され、参拝者の画面でも AI の返信と分かるよう表示されます。お金や日時の約束など、サイトに書かれていない約束はしないでください。
+- **SNS投稿キュー（social-queue）**: 特設サイトの「お題」への投稿を Threads / Instagram に出す半自動の仕組みです。AI編集キーでも確認できます（SNS専用の連携キーは不要です）。GET ${ep.socialQueue} のレスポンスには、投稿待ちの一覧・確認フィルター（filters）・進め方（instructions）が入っています。**instructions に従ってください**（フィルターに触れる投稿は投稿せず主催者の確認に残す、投稿したら完了報告 POST ${ep.socialPosted} を呼ぶ）。確認の間隔（朝・昼・夜の定期確認）は、主催者と相談して設定してください。
 
 ## 必ず守る確認ルール
 
