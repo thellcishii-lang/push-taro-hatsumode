@@ -10,11 +10,14 @@
 //   （lib/event-social.ts）と同一の scrypt 形式で、ハッシュ化・照合は
 //   そちらの純粋関数をそのまま使う。
 // - AI が行った変更はすべて aiEditLogs に記録し、管理画面で見られる。
+// - イベントIDは主催者が知らなくてよい（2026-12-05 追加）: AI はキー
+//   だけで GET /api/ai/v1/events を叩き、キーの検索用ハッシュ
+//   （keyLookupHash）から所属イベントを特定してから編集に入る。
 // - キー単位のレート制限（1分60回・1日2,000回。叩き台の提案値）を超えたら
 //   429。カウンタはキーのドキュメントに持つ（実用的な簡易実装）。
 // - aiEditKeys / aiEditLogs はリセット・終了削除の対象外
 //   （電話番号を含まない台帳。SNS キューキーと同じ扱い）。
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { FieldValue, type Firestore } from 'firebase-admin/firestore';
 import {
   hashQueueKey,
@@ -69,6 +72,17 @@ export function generateAiEditKeyMaterial(): AiEditKeyMaterial {
     keyId: `aikey_${randomBytes(9).toString('hex')}`,
     key: randomBytes(32).toString('base64url'),
   };
+}
+
+/**
+ * キーの「検索用ハッシュ」（純粋関数）。キーだけから所属イベントを
+ * 特定する発見エンドポイント（GET /api/ai/v1/events）の検索キー。
+ * キー本体は 256bit のランダム値なので、無塩の SHA-256 でも総当たりは
+ * 現実的でなく、検索用に使える。本照合は従来どおり scrypt
+ * （keyHash）が担い、これはあくまで候補を1件に絞るための索引。
+ */
+export function aiEditKeyLookupHash(key: string): string {
+  return createHash('sha256').update(key, 'utf8').digest('hex');
 }
 
 export type ParseAiEditKeyLabelResult =
@@ -292,6 +306,9 @@ export async function issueAiEditKey(
   const keyHash = await hashQueueKey(material.key);
   await keysRef(db, eventId).doc(material.keyId).set({
     keyHash,
+    // キー単体からイベントを引くための検索用ハッシュ（発見用）。
+    // これが無い旧キーは発見エンドポイントでは引けない（再発行が必要）。
+    keyLookupHash: aiEditKeyLookupHash(material.key),
     label,
     createdAt: FieldValue.serverTimestamp(),
     lastUsedAt: null,
@@ -377,6 +394,53 @@ export async function verifyAiEditKey(
   for (const doc of candidates) {
     if (await verifyQueueKeyHash(key, doc.data().keyHash as string)) {
       return {
+        keyId: doc.id,
+        label: typeof doc.data().label === 'string' ? doc.data().label : '',
+      };
+    }
+  }
+  return null;
+}
+
+export interface ResolvedAiEditKey {
+  eventId: string;
+  keyId: string;
+  label: string;
+}
+
+/**
+ * キー単体から所属イベントを特定する（発見エンドポイント用）。
+ * 主催者がイベントIDを知らなくてよいよう、AI はキーだけで接続し、
+ * まずこの関数で自分のイベントを引く（2026-12-05 石井さんの E2E 決定）。
+ * 検索用ハッシュ（keyLookupHash）でコレクショングループ検索して候補を
+ * 絞り、本照合は従来どおり scrypt で行う。失効済みは候補から外す。
+ * 検索用ハッシュを持たない旧キー（この変更前に発行されたキー）は
+ * 引けないため、主催者に再発行してもらう前提。
+ */
+export async function findAiEditKeyEvent(
+  db: Firestore,
+  presented: string | null | undefined,
+): Promise<ResolvedAiEditKey | null> {
+  const key = typeof presented === 'string' ? presented.trim() : '';
+  if (!key) return null;
+  const snap = await db
+    .collectionGroup(EVENT_AI_EDIT_KEYS_COLLECTION)
+    .where('keyLookupHash', '==', aiEditKeyLookupHash(key))
+    .get();
+  const candidates = snap.docs.filter((doc) => {
+    const data = doc.data();
+    return !data.revokedAt && typeof data.keyHash === 'string' && data.keyHash;
+  });
+  if (candidates.length === 0) {
+    await verifyQueueKeyHash(key, DUMMY_AI_EDIT_KEY_HASH);
+    return null;
+  }
+  for (const doc of candidates) {
+    if (await verifyQueueKeyHash(key, doc.data().keyHash as string)) {
+      const eventRef = doc.ref.parent.parent;
+      if (!eventRef) continue;
+      return {
+        eventId: eventRef.id,
         keyId: doc.id,
         label: typeof doc.data().label === 'string' ? doc.data().label : '',
       };
