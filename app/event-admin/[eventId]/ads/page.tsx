@@ -18,6 +18,7 @@ import {
   signOut,
 } from 'firebase/auth';
 import { auth } from '@/lib/firebase-client';
+import { AdminPasswordReset } from '@/components/AdminPasswordReset';
 import type { Locale } from '@/lib/i18n';
 import { AdminLanguageSelect, useAdminLocale } from '@/components/AdminLocale';
 import {
@@ -412,6 +413,7 @@ export default function EventAdsAdminPage() {
             </span>
           </button>
           {message && <p style={{ color: '#b91c1c', marginTop: 12, fontSize: 14 }}>{message}</p>}
+          <AdminPasswordReset locale={locale} email={email} />
         </section>
       </main>
     );

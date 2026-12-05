@@ -40,6 +40,7 @@ import {
   updatePassword,
 } from 'firebase/auth';
 import { auth } from '@/lib/firebase-client';
+import { AdminPasswordReset } from '@/components/AdminPasswordReset';
 import PasswordInput from '@/components/PasswordInput';
 import { AdminLanguageSelect, useAdminLocale } from '@/components/AdminLocale';
 import { CapWarningBanner } from '@/components/CapWarningBanner';
@@ -542,6 +543,7 @@ export default function EventAdminPage() {
             </span>
           </button>
           {message && <p style={{ color: '#b91c1c', marginTop: 12, fontSize: 14 }}>{message}</p>}
+          <AdminPasswordReset locale={locale} email={email} />
         </section>
       </main>
     );
