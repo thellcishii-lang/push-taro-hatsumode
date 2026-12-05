@@ -1,9 +1,12 @@
 'use client';
 
 // app/e/[eventId]/chat/page.tsx
-// 参拝者のチャット画面（入口）。自分の問い合わせスレッド一覧と
-// 未読数、新規問い合わせの開始（主催者／出店者）、オープンチャット
-// （サイト全体／出店者ごと）への入口を出す。
+// 参拝者のチャット入口 = トーク一覧（ハブ）。LINE のトーク一覧と
+// 同じ形で、主催者・各出店者・全体（オープンチャット）・お題・
+// SNS投稿を行に並べ、新着（最新の発言/投稿）が上に来る。
+// 行は「アイコン＋名前＋ひとこと」、右端に最終活動時刻と未読数。
+// 背景は黒（ダーク）で統一する。
+// 上部には戻る導線と特設サイト入口（アプリ内ビューアで開く）。
 // 身元は端末認証のみ。表示名は任意入力（端末にだけ保存する）。
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
@@ -13,13 +16,18 @@ import { ensureVisitorUser } from '@/lib/visitor-session';
 import { useExternalReturnBack } from '@/lib/external-return';
 import { normalizeLocale, type Locale } from '@/lib/i18n';
 import { uiText } from '@/lib/ui-text';
+import { formatHubTime, sortHubRows, type HubRow } from '@/lib/chat-hub';
+import { SiteViewer } from '@/components/SiteViewer';
 import { adContainerStyle } from '@/components/AdsPublic';
 
 interface ChatShop {
   exhibitorId: string;
   name: string;
+  comment: string;
   inquiryAvailable: boolean;
   openAvailable: boolean;
+  openLastMessageText: string;
+  openLastMessageAt: string;
 }
 
 interface ChatThreadView {
@@ -45,17 +53,27 @@ interface ChatSummary {
   threads: ChatThreadView[];
   totalUnread: number;
   shops: ChatShop[];
-  siteRoom: { roomId: string; available: boolean };
+  siteRoom: {
+    roomId: string;
+    available: boolean;
+    lastMessageText: string;
+    lastMessageAt: string;
+  };
+  organizerComment: string;
+  siteEnabled: boolean;
+  theme: {
+    enabled: boolean;
+    title: string;
+    lastPostText: string;
+    lastPostAt: string;
+  };
+  social: { enabled: boolean; lastPostAt: string };
 }
 
-const cardStyle: React.CSSProperties = {
-  backgroundColor: '#ffffff',
-  borderRadius: 12,
-  padding: '12px 14px',
-  marginTop: 10,
-  display: 'block',
-  textDecoration: 'none',
-  color: '#0f172a',
+const hubContainerStyle: React.CSSProperties = {
+  ...adContainerStyle,
+  backgroundColor: '#0a0a0a',
+  color: '#f5f5f5',
 };
 
 export default function ChatHomePage() {
@@ -67,6 +85,7 @@ export default function ChatHomePage() {
   const [loadFailed, setLoadFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [actionMessage, setActionMessage] = useState('');
+  const [siteOpen, setSiteOpen] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -152,36 +171,225 @@ export default function ChatHomePage() {
     }
   };
 
+  // トーク一覧の行を組み立てる（並びは sortHubRows が新着順に揃える）
+  const buildRows = (data: ChatSummary): HubRow[] => {
+    const rows: HubRow[] = [];
+    const organizerThread = data.threads.find(
+      (t) => t.pairType === 'member-organizer',
+    );
+    if (data.chat.inquiryEnabled) {
+      rows.push({
+        key: 'organizer',
+        kind: 'organizer',
+        name: uiText(locale, 'chatSenderOrganizer'),
+        comment: data.organizerComment,
+        icon: '⛩️',
+        preview: organizerThread?.lastMessageText ?? '',
+        lastActivityAt: organizerThread?.lastMessageAt || null,
+        unread: organizerThread?.unread ?? 0,
+        defaultOrder: 0,
+      });
+    }
+    data.shops.forEach((shop, index) => {
+      const thread = data.threads.find(
+        (t) =>
+          t.pairType === 'member-exhibitor' &&
+          t.exhibitorId === shop.exhibitorId,
+      );
+      if (shop.inquiryAvailable) {
+        rows.push({
+          key: `shop-inquiry:${shop.exhibitorId}`,
+          kind: 'shop-inquiry',
+          name: shop.name,
+          comment: shop.comment,
+          icon: '🏮',
+          preview: thread?.lastMessageText ?? '',
+          lastActivityAt: thread?.lastMessageAt || null,
+          unread: thread?.unread ?? 0,
+          defaultOrder: 10 + index,
+        });
+      }
+      if (shop.openAvailable) {
+        rows.push({
+          key: `shop-open:${shop.exhibitorId}`,
+          kind: 'shop-open',
+          name: `${shop.name}｜${uiText(locale, 'chatOpenShopTitle')}`,
+          comment: shop.comment,
+          icon: '🏮',
+          preview: shop.openLastMessageText,
+          lastActivityAt: shop.openLastMessageAt || null,
+          unread: 0,
+          defaultOrder: 20 + index,
+        });
+      }
+    });
+    if (data.siteRoom.available) {
+      rows.push({
+        key: 'open',
+        kind: 'open',
+        name: uiText(locale, 'hubOpenRow'),
+        comment: '',
+        icon: '💬',
+        preview: data.siteRoom.lastMessageText,
+        lastActivityAt: data.siteRoom.lastMessageAt || null,
+        unread: 0,
+        defaultOrder: 30,
+      });
+    }
+    if (data.theme.enabled) {
+      rows.push({
+        key: 'theme',
+        kind: 'theme',
+        name: uiText(locale, 'hubThemeRow'),
+        comment: data.theme.title,
+        icon: '📝',
+        preview: data.theme.lastPostText,
+        lastActivityAt: data.theme.lastPostAt || null,
+        unread: 0,
+        defaultOrder: 40,
+      });
+    }
+    if (data.social.enabled) {
+      rows.push({
+        key: 'sns',
+        kind: 'sns',
+        name: uiText(locale, 'hubSnsRow'),
+        comment: '',
+        icon: '📣',
+        preview: '',
+        lastActivityAt: data.social.lastPostAt || null,
+        unread: 0,
+        defaultOrder: 50,
+      });
+    }
+    return sortHubRows(rows);
+  };
+
+  const rowHref = (row: HubRow, data: ChatSummary): string | null => {
+    if (row.kind === 'organizer') {
+      const thread = data.threads.find(
+        (t) => t.pairType === 'member-organizer',
+      );
+      return thread ? `/e/${eventId}/chat/${thread.id}` : null;
+    }
+    if (row.kind === 'shop-inquiry') {
+      const exhibitorId = row.key.split(':')[1];
+      const thread = data.threads.find(
+        (t) =>
+          t.pairType === 'member-exhibitor' && t.exhibitorId === exhibitorId,
+      );
+      return thread ? `/e/${eventId}/chat/${thread.id}` : null;
+    }
+    if (row.kind === 'shop-open') {
+      return `/e/${eventId}/chat/open/${row.key.split(':')[1]}`;
+    }
+    if (row.kind === 'open') return `/e/${eventId}/chat/open/${data.siteRoom.roomId}`;
+    if (row.kind === 'theme') return `/e/${eventId}/theme`;
+    if (row.kind === 'sns') return `/e/${eventId}/chat/sns`;
+    return null;
+  };
+
+  const handleRowStart = (row: HubRow) => {
+    if (row.kind === 'organizer') {
+      void startThread({ pairType: 'member-organizer' });
+    } else if (row.kind === 'shop-inquiry') {
+      void startThread({
+        pairType: 'member-exhibitor',
+        exhibitorId: row.key.split(':')[1],
+      });
+    }
+  };
+
+  const rows = summary ? buildRows(summary) : [];
+  const nothingAvailable =
+    summary !== null && rows.length === 0;
+
   return (
-    <main style={adContainerStyle}>
-      <h1 style={{ fontSize: 22, fontWeight: 800, margin: 0 }}>
-        💬 {uiText(locale, 'chatTitle')}
-      </h1>
+    <main style={hubContainerStyle}>
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 10,
+        }}
+      >
+        <a
+          href={back.href}
+          aria-label={uiText(locale, 'chatBackToEvent')}
+          style={{
+            fontSize: 20,
+            fontWeight: 700,
+            color: '#f5f5f5',
+            textDecoration: 'none',
+            padding: '2px 6px 2px 0',
+          }}
+        >
+          ←
+        </a>
+        <h1 style={{ fontSize: 20, fontWeight: 800, margin: 0, flex: 1 }}>
+          {uiText(locale, 'chatTitle')}
+          {summary && summary.totalUnread > 0 && (
+            <span
+              style={{
+                marginLeft: 8,
+                backgroundColor: '#dc2626',
+                color: '#fff',
+                fontSize: 12,
+                fontWeight: 800,
+                borderRadius: 999,
+                padding: '2px 8px',
+                verticalAlign: 'middle',
+              }}
+            >
+              {summary.totalUnread}
+            </span>
+          )}
+        </h1>
+        {summary?.siteEnabled && (
+          <button
+            type="button"
+            onClick={() => setSiteOpen(true)}
+            style={{
+              padding: '7px 12px',
+              fontSize: 12.5,
+              fontWeight: 700,
+              borderRadius: 999,
+              border: '1px solid #404040',
+              backgroundColor: '#171717',
+              color: '#f5f5f5',
+              cursor: 'pointer',
+              flexShrink: 0,
+            }}
+          >
+            🌐 {uiText(locale, 'siteViewButton')}
+          </button>
+        )}
+      </div>
 
       {summary === null && !loadFailed && (
-        <p style={{ fontSize: 14, color: '#64748b', marginTop: 16 }}>
+        <p style={{ fontSize: 14, color: '#a3a3a3', marginTop: 16 }}>
           {uiText(locale, 'loading')}
         </p>
       )}
       {loadFailed && (
-        <p style={{ fontSize: 14, color: '#b91c1c', marginTop: 16 }}>
+        <p style={{ fontSize: 14, color: '#f87171', marginTop: 16 }}>
           {uiText(locale, 'chatLoadFailed')}
         </p>
       )}
-      {summary !== null && !summary.visible && (
-        <p style={{ fontSize: 14, color: '#64748b', marginTop: 16 }}>
+      {nothingAvailable && (
+        <p style={{ fontSize: 14, color: '#a3a3a3', marginTop: 16 }}>
           {uiText(locale, 'chatUnavailable')}
         </p>
       )}
 
-      {summary?.visible && (
+      {summary !== null && rows.length > 0 && (
         <>
           <label
             style={{
               display: 'block',
               fontSize: 12.5,
-              color: '#64748b',
-              marginTop: 16,
+              color: '#a3a3a3',
+              marginTop: 14,
             }}
           >
             {uiText(locale, 'chatNamePlaceholder')}
@@ -196,181 +404,165 @@ export default function ChatHomePage() {
                 padding: '9px 10px',
                 fontSize: 14,
                 borderRadius: 10,
-                border: '1px solid #cbd5e1',
+                border: '1px solid #404040',
+                backgroundColor: '#171717',
+                color: '#f5f5f5',
                 boxSizing: 'border-box',
               }}
             />
           </label>
 
-          <h2 style={{ fontSize: 16, fontWeight: 800, marginTop: 22 }}>
-            {uiText(locale, 'chatMyThreads')}
-            {summary.totalUnread > 0 && (
-              <span
-                style={{
-                  marginLeft: 8,
-                  backgroundColor: '#dc2626',
-                  color: '#fff',
-                  fontSize: 12,
-                  fontWeight: 800,
-                  borderRadius: 999,
-                  padding: '2px 8px',
-                }}
-              >
-                {summary.totalUnread}
-              </span>
-            )}
-          </h2>
-
-          {summary.chat.inquiryEnabled && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void startThread({ pairType: 'member-organizer' })}
-              style={{
-                ...cardStyle,
-                width: '100%',
-                textAlign: 'left',
-                border: '1px solid #e2e8f0',
-                fontSize: 15,
-                fontWeight: 700,
-                cursor: 'pointer',
-              }}
-            >
-              ✉️ {uiText(locale, 'chatInquiryToOrganizer')}
-            </button>
-          )}
-
-          {summary.threads.length === 0 && (
-            <p style={{ fontSize: 14, color: '#64748b', marginTop: 10 }}>
-              {uiText(locale, 'chatNoThreads')}
-            </p>
-          )}
-          {summary.threads.map((thread) => (
-            <a
-              key={thread.id}
-              href={`/e/${eventId}/chat/${thread.id}`}
-              style={cardStyle}
-            >
-              <span style={{ fontSize: 14.5, fontWeight: 700 }}>
-                {thread.pairType === 'member-exhibitor'
-                  ? (thread.exhibitorName ?? '')
-                  : uiText(locale, 'chatSenderOrganizer')}
-                {thread.unread > 0 && (
+          <div style={{ marginTop: 10 }}>
+            {rows.map((row) => {
+              const href = rowHref(row, summary);
+              const time = formatHubTime(
+                row.lastActivityAt,
+                new Date(),
+                uiText(locale, 'hubYesterday'),
+              );
+              const content = (
+                <>
+                  <span
+                    aria-hidden
+                    style={{
+                      flexShrink: 0,
+                      width: 48,
+                      height: 48,
+                      borderRadius: '50%',
+                      backgroundColor: '#262626',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      fontSize: 23,
+                    }}
+                  >
+                    {row.icon}
+                  </span>
+                  <span style={{ flex: 1, minWidth: 0 }}>
+                    <span
+                      style={{
+                        display: 'block',
+                        fontSize: 15,
+                        fontWeight: 700,
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {row.name}
+                    </span>
+                    {row.comment && (
+                      <span
+                        style={{
+                          display: 'block',
+                          fontSize: 12.5,
+                          color: '#7dd3c8',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                          marginTop: 1,
+                        }}
+                      >
+                        {row.comment}
+                      </span>
+                    )}
+                    {row.preview && (
+                      <span
+                        style={{
+                          display: 'block',
+                          fontSize: 12.5,
+                          color: '#a3a3a3',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                          marginTop: 1,
+                        }}
+                      >
+                        {row.preview}
+                      </span>
+                    )}
+                  </span>
                   <span
                     style={{
-                      marginLeft: 8,
-                      backgroundColor: '#dc2626',
-                      color: '#fff',
-                      fontSize: 11.5,
-                      fontWeight: 800,
-                      borderRadius: 999,
-                      padding: '1px 7px',
+                      flexShrink: 0,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'flex-end',
+                      gap: 4,
                     }}
                   >
-                    {thread.unread}
+                    {time && (
+                      <span style={{ fontSize: 11.5, color: '#a3a3a3' }}>
+                        {time}
+                      </span>
+                    )}
+                    {row.unread > 0 && (
+                      <span
+                        style={{
+                          backgroundColor: '#dc2626',
+                          color: '#fff',
+                          fontSize: 11.5,
+                          fontWeight: 800,
+                          borderRadius: 999,
+                          padding: '1px 7px',
+                        }}
+                      >
+                        {row.unread}
+                      </span>
+                    )}
                   </span>
-                )}
-              </span>
-              {thread.lastMessageText && (
-                <span
-                  style={{
-                    display: 'block',
-                    fontSize: 13,
-                    color: '#64748b',
-                    marginTop: 4,
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  {thread.lastMessageText}
-                </span>
-              )}
-            </a>
-          ))}
-
-          {summary.shops.some((shop) => shop.inquiryAvailable) && (
-            <>
-              <h2 style={{ fontSize: 16, fontWeight: 800, marginTop: 22 }}>
-                {uiText(locale, 'chatInquiryToShop')}
-              </h2>
-              {summary.shops
-                .filter((shop) => shop.inquiryAvailable)
-                .map((shop) => (
-                  <button
-                    key={shop.exhibitorId}
-                    type="button"
-                    disabled={busy}
-                    onClick={() =>
-                      void startThread({
-                        pairType: 'member-exhibitor',
-                        exhibitorId: shop.exhibitorId,
-                      })
-                    }
-                    style={{
-                      ...cardStyle,
-                      width: '100%',
-                      textAlign: 'left',
-                      border: '1px solid #e2e8f0',
-                      fontSize: 15,
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    🏮 {shop.name}
-                  </button>
-                ))}
-            </>
-          )}
-
-          {(summary.siteRoom.available ||
-            summary.shops.some((shop) => shop.openAvailable)) && (
-            <>
-              <h2 style={{ fontSize: 16, fontWeight: 800, marginTop: 22 }}>
-                {uiText(locale, 'chatOpenSiteTitle')}
-              </h2>
-              {summary.siteRoom.available && (
-                <a
-                  href={`/e/${eventId}/chat/open/${summary.siteRoom.roomId}`}
-                  style={cardStyle}
-                >
-                  <span style={{ fontSize: 15, fontWeight: 700 }}>
-                    💬 {uiText(locale, 'chatOpenSiteTitle')}
-                  </span>
+                </>
+              );
+              const rowStyle: React.CSSProperties = {
+                display: 'flex',
+                alignItems: 'center',
+                gap: 12,
+                width: '100%',
+                padding: '10px 4px',
+                borderBottom: '1px solid #262626',
+                textDecoration: 'none',
+                color: '#f5f5f5',
+                background: 'none',
+                borderTop: 'none',
+                borderLeft: 'none',
+                borderRight: 'none',
+                textAlign: 'left',
+                cursor: 'pointer',
+                boxSizing: 'border-box',
+              };
+              return href ? (
+                <a key={row.key} href={href} style={rowStyle}>
+                  {content}
                 </a>
-              )}
-              {summary.shops
-                .filter((shop) => shop.openAvailable)
-                .map((shop) => (
-                  <a
-                    key={shop.exhibitorId}
-                    href={`/e/${eventId}/chat/open/${shop.exhibitorId}`}
-                    style={cardStyle}
-                  >
-                    <span style={{ fontSize: 15, fontWeight: 700 }}>
-                      🏮 {shop.name}｜{uiText(locale, 'chatOpenShopTitle')}
-                    </span>
-                  </a>
-                ))}
-            </>
-          )}
+              ) : (
+                <button
+                  key={row.key}
+                  type="button"
+                  disabled={busy}
+                  onClick={() => handleRowStart(row)}
+                  style={rowStyle}
+                >
+                  {content}
+                </button>
+              );
+            })}
+          </div>
 
           {actionMessage && (
-            <p style={{ fontSize: 13.5, color: '#b91c1c', marginTop: 12 }}>
+            <p style={{ fontSize: 13.5, color: '#f87171', marginTop: 12 }}>
               {actionMessage}
             </p>
           )}
         </>
       )}
 
-      <p style={{ marginTop: 24 }}>
-        <a
-          href={back.href}
-          style={{ fontSize: 14, fontWeight: 700, color: '#475569' }}
-        >
-          ← {uiText(locale, 'chatBackToEvent')}
-        </a>
-      </p>
+      {siteOpen && (
+        <SiteViewer
+          eventId={eventId}
+          locale={locale}
+          onClose={() => setSiteOpen(false)}
+        />
+      )}
     </main>
   );
 }

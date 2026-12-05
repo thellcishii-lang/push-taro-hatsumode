@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   localeFromGoogleLanguage,
   translateIntoLocales,
+  translateIntoLocale,
   type TranslateDeps,
 } from './translate';
 
@@ -116,5 +117,46 @@ describe('translateIntoLocales', () => {
       },
     };
     await expect(translateIntoLocales('こんにちは', broken)).resolves.toEqual({});
+  });
+});
+
+describe('translateIntoLocale（1言語・オンデマンド翻訳）', () => {
+  it('対象言語だけを訳して返す', async () => {
+    await expect(
+      translateIntoLocale(
+        'こんにちは',
+        'en',
+        deps(
+          fakeFetch(() => ({
+            translatedText: 'Hello',
+            detectedSourceLanguage: 'ja',
+          })),
+        ),
+      ),
+    ).resolves.toBe('Hello');
+  });
+
+  it('原文の言語が対象と同じなら原文を返す', async () => {
+    await expect(
+      translateIntoLocale(
+        'Hello',
+        'en',
+        deps(
+          fakeFetch(() => ({
+            translatedText: 'Hello',
+            detectedSourceLanguage: 'en',
+          })),
+        ),
+      ),
+    ).resolves.toBe('Hello');
+  });
+
+  it('失敗時は null（例外を投げない）', async () => {
+    await expect(
+      translateIntoLocale('こんにちは', 'en', deps(fakeFetch(() => null))),
+    ).resolves.toBeNull();
+    await expect(
+      translateIntoLocale('   ', 'en', deps(fakeFetch(() => null))),
+    ).resolves.toBeNull();
   });
 });

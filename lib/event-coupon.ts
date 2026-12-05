@@ -43,6 +43,9 @@ export function parseExhibitorKind(value: unknown): ExhibitorKind {
 /** 出店者ページの紹介文の最大文字数。 */
 export const MAX_EXHIBITOR_DESCRIPTION_LENGTH = 300;
 
+/** 出店者の「ひとこと」（チャットのトーク一覧に出す1行）の最大文字数。 */
+export const MAX_EXHIBITOR_CHAT_COMMENT_LENGTH = 60;
+
 export interface EventExhibitor {
   id: string;
   /** アカウントの種類（出店者／広告主）。旧ドキュメントは 'shop' */
@@ -50,6 +53,12 @@ export interface EventExhibitor {
   name: string;
   /** 出店者ページに載せる紹介文。未設定（旧ドキュメント）は空文字。 */
   description: string;
+  /**
+   * チャットのトーク一覧で自店の行に出す「ひとこと」
+   * （LINE のステータスメッセージ相当）。出店者本人が消込画面の
+   * プロフィールで書く。未設定（旧ドキュメント）は空文字。
+   */
+  chatComment: string;
   /** 出店者ページの写真（URL 貼り付けのみ）。未設定は null。 */
   imageUrl: string | null;
   /** 消込ログイン用メールアドレス。旧ドキュメント（Auth 方式時代）は null */
@@ -80,6 +89,13 @@ function mapExhibitor(
     name: String(data.name ?? ''),
     description:
       typeof data.description === 'string' ? data.description : '',
+    chatComment:
+      typeof data.chatComment === 'string'
+        ? data.chatComment
+            .trim()
+            .replace(/\s*\n\s*/g, ' ')
+            .slice(0, MAX_EXHIBITOR_CHAT_COMMENT_LENGTH)
+        : '',
     imageUrl:
       typeof data.imageUrl === 'string' && data.imageUrl
         ? data.imageUrl
@@ -213,6 +229,36 @@ export function normalizeExhibitorProfileInput(input: {
   return { description, imageUrl };
 }
 
+/**
+ * 出店者の「ひとこと」の入力を検証する（純粋関数・テスト対象）。
+ * 前後の空白と改行を除き、上限を超えたらエラー。未指定は空文字。
+ */
+export function normalizeExhibitorChatComment(input: unknown): string {
+  if (input === undefined || input === null) return '';
+  if (typeof input !== 'string') {
+    throw new Error('ひとことの形式が不正です');
+  }
+  const comment = input.trim().replace(/\s*\n\s*/g, ' ');
+  if (comment.length > MAX_EXHIBITOR_CHAT_COMMENT_LENGTH) {
+    throw new Error(
+      `ひとことは${MAX_EXHIBITOR_CHAT_COMMENT_LENGTH}文字以内で入力してください`,
+    );
+  }
+  return comment;
+}
+
+/** 出店者の「ひとこと」を保存する。 */
+export async function updateExhibitorChatComment(
+  eventId: string,
+  exhibitorId: string,
+  chatComment: string,
+): Promise<void> {
+  await eventRef(eventId)
+    .collection(EVENT_EXHIBITORS_COLLECTION)
+    .doc(exhibitorId)
+    .update({ chatComment });
+}
+
 /** 出店者ページのプロフィール（紹介文・写真URL）を保存する。 */
 export async function updateExhibitorProfile(
   eventId: string,
@@ -290,6 +336,7 @@ export async function createExhibitor(
     kind: input.kind ?? 'shop',
     name,
     description: '',
+    chatComment: '',
     imageUrl: null,
     email,
     hasAccessCode: false,

@@ -3,12 +3,16 @@
 // - GET: 本家特設サイトと参拝者画面が読む公開用。非表示の投稿は出さない。
 // - POST: 参拝者本人の投稿。認証は他の参拝者 API と同じ作法
 //   （端末認証のトークンから memberId を導き、登録済みの端末だけ許可）。
+//   登録済みでない場合は出店者セッションでも投稿できる（表示名は
+//   店舗名で固定）。チャットのトーク一覧からお題へ入る導線のため。
 //   投稿できるのは、お題が有効で、イベントが開催中（終了していない）
 //   の間だけ。投稿は即時公開され、主催者が後から非表示にできる。
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/firebase-admin';
 import { EVENT_SUBCOLLECTIONS, jstDateString } from '@/lib/event';
 import { memberIdFromRequest } from '@/lib/event-member-auth';
+import { getRequestAuth } from '@/lib/event-auth';
+import { getExhibitor } from '@/lib/event-coupon';
 import { getEvent } from '@/lib/event-store';
 import {
   normalizeThemePostInput,
@@ -94,11 +98,27 @@ export async function POST(
     .collection(EVENT_SUBCOLLECTIONS.subscribers)
     .doc(auth.memberId)
     .get();
+
+  // 投稿者の確定: 登録済みの参拝者が基本。出店者セッションの場合は
+  // 出店者本人として投稿できる（チャットのトーク一覧からもお題に
+  // 投稿できるようにするため）。その場合の表示名は店舗名で固定し、
+  // 投稿者IDは参拝者と衝突しない形にする。
+  let authorId = auth.memberId;
+  let exhibitorName: string | null = null;
   if (!subscriberSnap.exists) {
-    return NextResponse.json(
-      { error: 'このイベントに登録していません' },
-      { status: 403 },
-    );
+    const requestAuth = await getRequestAuth(request);
+    const exhibitor =
+      requestAuth?.exhibitor && requestAuth.exhibitor.eventId === eventId
+        ? await getExhibitor(eventId, requestAuth.exhibitor.exhibitorId)
+        : null;
+    if (!exhibitor) {
+      return NextResponse.json(
+        { error: 'このイベントに登録していません' },
+        { status: 403 },
+      );
+    }
+    authorId = `exhibitor:${exhibitor.id}`;
+    exhibitorName = exhibitor.name;
   }
 
   let body: unknown;
@@ -120,8 +140,9 @@ export async function POST(
       { status: 400 },
     );
   }
+  if (exhibitorName) input = { ...input, name: exhibitorName };
 
-  const post = await createThemePost(eventId, auth.memberId, input);
+  const post = await createThemePost(eventId, authorId, input);
 
   // SNS 投稿キューが有効なイベントでは、投稿をそのままキューに入れる。
   // キュー投入の失敗で参拝者の投稿自体を失敗にはしない（ベストエフォート）。

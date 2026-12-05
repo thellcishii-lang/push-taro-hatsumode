@@ -3,6 +3,7 @@
 // 検証・変換は lib/event-chat.ts の純粋関数に寄せる。
 import { FieldValue } from 'firebase-admin/firestore';
 import { db } from './firebase-admin';
+import type { Locale } from './i18n';
 import { EVENT_EXHIBITORS_COLLECTION } from './event-coupon';
 import {
   CHAT_MESSAGES_SUBCOLLECTION,
@@ -218,17 +219,19 @@ export async function listThreadsAwaitingAiReply(
 export async function appendChatMessage(
   eventId: string,
   thread: ChatThread,
-  input: { sender: ChatSender; text: string },
+  input: { sender: ChatSender; text: string; imageUrl?: string | null },
 ): Promise<ChatMessage> {
   const ref = messagesRef(eventId, thread.id).doc();
   const batch = db.batch();
   batch.set(ref, {
     sender: input.sender,
     text: input.text,
+    imageUrl: input.imageUrl ?? null,
     createdAt: FieldValue.serverTimestamp(),
   });
   const patch: Record<string, unknown> = {
-    lastMessageText: input.text,
+    // 画像だけの発言は一覧プレビューに写真マークを出す
+    lastMessageText: input.text || (input.imageUrl ? '📷' : ''),
     lastSender: input.sender,
     lastMessageAt: FieldValue.serverTimestamp(),
     updatedAt: FieldValue.serverTimestamp(),
@@ -287,6 +290,46 @@ export async function listChatMessages(
     .reverse();
 }
 
+/** スレッドの発言を1件だけ取得する（翻訳キャッシュの確認用）。 */
+export async function getThreadMessage(
+  eventId: string,
+  threadId: string,
+  messageId: string,
+): Promise<ChatMessage | null> {
+  const snap = await messagesRef(eventId, threadId).doc(messageId).get();
+  if (!snap.exists) return null;
+  return parseChatMessage(snap.id, snap.data());
+}
+
+/** オープンチャットの発言を1件だけ取得する（翻訳キャッシュの確認用）。 */
+export async function getOpenChatMessageById(
+  eventId: string,
+  messageId: string,
+): Promise<OpenChatMessage | null> {
+  const snap = await openMessagesRef(eventId).doc(messageId).get();
+  if (!snap.exists) return null;
+  return parseOpenChatMessage(snap.id, snap.data());
+}
+
+/**
+ * 翻訳結果を発言に言語別キャッシュとして保存する。
+ * 次回からは再翻訳せずこの値を返す（「翻訳」タップのオンデマンド方式）。
+ */
+export async function cacheMessageTranslation(
+  eventId: string,
+  target:
+    | { scope: 'thread'; threadId: string; messageId: string }
+    | { scope: 'open'; messageId: string },
+  locale: Locale,
+  translation: string,
+): Promise<void> {
+  const ref =
+    target.scope === 'thread'
+      ? messagesRef(eventId, target.threadId).doc(target.messageId)
+      : openMessagesRef(eventId).doc(target.messageId);
+  await ref.update({ [`translations.${locale}`]: translation });
+}
+
 /** 既読化: 指定した読み手の未読カウンタを 0 にする。 */
 export async function markThreadRead(
   eventId: string,
@@ -318,7 +361,13 @@ export async function setThreadStatus(
 
 export async function postOpenChatMessage(
   eventId: string,
-  input: { roomId: string; memberId: string; name: string; text: string },
+  input: {
+    roomId: string;
+    memberId: string;
+    name: string;
+    text: string;
+    imageUrl?: string | null;
+  },
 ): Promise<OpenChatMessage> {
   const ref = openMessagesRef(eventId).doc();
   await ref.set({
@@ -326,6 +375,7 @@ export async function postOpenChatMessage(
     memberId: input.memberId,
     name: input.name,
     text: input.text,
+    imageUrl: input.imageUrl ?? null,
     hidden: false,
     createdAt: FieldValue.serverTimestamp(),
   });

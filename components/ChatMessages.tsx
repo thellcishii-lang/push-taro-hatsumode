@@ -1,0 +1,258 @@
+'use client';
+
+// components/ChatMessages.tsx
+// チャットの会話（トーク）表示の共通部品。LINE と同じ並び:
+// - 自分の発言は右、相手の発言は左
+// - アイコン＋名前は相手の発言にだけ付ける（自分は吹き出しのみ）
+// - 相手の文には「翻訳」タップがあり、押すと閲覧者の言語への
+//   翻訳が原文の下に出る（自動表示はしない）。翻訳結果は発言に
+//   キャッシュされるため、2回目以降は通信しない。
+// 参拝者・出店者・主催者の各会話画面がこの部品に揃える。
+import { useState } from 'react';
+import type { Locale } from '@/lib/i18n';
+import {
+  adminText,
+  redeemText,
+  uiText,
+  type AdminTextKey,
+  type RedeemTextKey,
+  type UiTextKey,
+} from '@/lib/ui-text';
+
+export type ChatTextDict = 'ui' | 'redeem' | 'admin';
+
+export interface ChatMessageItem {
+  id: string;
+  mine: boolean;
+  /** 相手のアイコン（絵文字）。自分の発言では使わない。 */
+  icon: string;
+  /** 相手の名前。自分の発言では使わない。 */
+  senderName: string;
+  text: string;
+  imageUrl: string | null;
+  translations: Partial<Record<Locale, string>>;
+}
+
+type TranslateState =
+  | { status: 'idle' }
+  | { status: 'busy' }
+  | { status: 'shown'; text: string }
+  | { status: 'failed' };
+
+function dictText(
+  dict: ChatTextDict,
+  locale: Locale,
+  key: 'chatTranslate' | 'chatTranslating' | 'chatTranslateFailed',
+): string {
+  if (dict === 'redeem') return redeemText(locale, key as RedeemTextKey);
+  if (dict === 'admin') return adminText(locale, key as AdminTextKey);
+  return uiText(locale, key as UiTextKey);
+}
+
+export function ChatMessages({
+  locale,
+  dict,
+  tone,
+  messages,
+  onTranslate,
+}: {
+  locale: Locale;
+  dict: ChatTextDict;
+  tone: 'light' | 'dark';
+  messages: ChatMessageItem[];
+  /** 翻訳APIを叩く。成功したら翻訳文、失敗したら null。 */
+  onTranslate: (message: ChatMessageItem) => Promise<string | null>;
+}) {
+  const [states, setStates] = useState<Record<string, TranslateState>>({});
+  const dark = tone === 'dark';
+
+  const handleTranslate = async (message: ChatMessageItem) => {
+    const current = states[message.id];
+    if (current?.status === 'busy' || current?.status === 'shown') return;
+    // キャッシュ済みなら通信せずそのまま出す
+    const cached = message.translations[locale];
+    if (cached) {
+      setStates((prev) => ({
+        ...prev,
+        [message.id]: { status: 'shown', text: cached },
+      }));
+      return;
+    }
+    setStates((prev) => ({ ...prev, [message.id]: { status: 'busy' } }));
+    const translated = await onTranslate(message).catch(() => null);
+    setStates((prev) => ({
+      ...prev,
+      [message.id]: translated
+        ? { status: 'shown', text: translated }
+        : { status: 'failed' },
+    }));
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      {messages.map((message) => {
+        const state = states[message.id] ?? { status: 'idle' as const };
+        if (message.mine) {
+          return (
+            <div
+              key={message.id}
+              style={{ alignSelf: 'flex-end', maxWidth: '82%' }}
+            >
+              {message.imageUrl && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={message.imageUrl}
+                  alt=""
+                  style={{
+                    display: 'block',
+                    maxWidth: 220,
+                    width: '100%',
+                    borderRadius: 14,
+                    marginBottom: message.text ? 6 : 0,
+                  }}
+                />
+              )}
+              {message.text && (
+                <div
+                  style={{
+                    backgroundColor: '#19b8a6',
+                    color: '#ffffff',
+                    borderRadius: 14,
+                    padding: '8px 12px',
+                    fontSize: 14.5,
+                    whiteSpace: 'pre-wrap',
+                    wordBreak: 'break-word',
+                  }}
+                >
+                  {message.text}
+                </div>
+              )}
+            </div>
+          );
+        }
+        return (
+          <div
+            key={message.id}
+            style={{
+              alignSelf: 'flex-start',
+              maxWidth: '85%',
+              display: 'flex',
+              gap: 8,
+            }}
+          >
+            <span
+              aria-hidden
+              style={{
+                flexShrink: 0,
+                width: 34,
+                height: 34,
+                borderRadius: '50%',
+                backgroundColor: dark ? '#262626' : '#e2e8f0',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: 17,
+              }}
+            >
+              {message.icon}
+            </span>
+            <div style={{ minWidth: 0 }}>
+              {message.senderName && (
+                <div
+                  style={{
+                    fontSize: 11.5,
+                    color: dark ? '#a3a3a3' : '#64748b',
+                    marginBottom: 2,
+                  }}
+                >
+                  {message.senderName}
+                </div>
+              )}
+              {message.imageUrl && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={message.imageUrl}
+                  alt=""
+                  style={{
+                    display: 'block',
+                    maxWidth: 220,
+                    width: '100%',
+                    borderRadius: 14,
+                    marginBottom: message.text ? 6 : 0,
+                  }}
+                />
+              )}
+              {message.text && (
+                <div
+                  style={{
+                    backgroundColor: dark ? '#262626' : '#ffffff',
+                    color: dark ? '#f5f5f5' : '#0f172a',
+                    borderRadius: 14,
+                    padding: '8px 12px',
+                    fontSize: 14.5,
+                    whiteSpace: 'pre-wrap',
+                    wordBreak: 'break-word',
+                    boxShadow: dark
+                      ? 'none'
+                      : '0 1px 2px rgba(15,23,42,0.08)',
+                  }}
+                >
+                  {message.text}
+                </div>
+              )}
+              {message.text && state.status !== 'shown' && (
+                <button
+                  type="button"
+                  disabled={state.status === 'busy'}
+                  onClick={() => void handleTranslate(message)}
+                  style={{
+                    marginTop: 4,
+                    padding: 0,
+                    border: 'none',
+                    background: 'none',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    color: dark ? '#7dd3c8' : '#0f766e',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {state.status === 'busy'
+                    ? dictText(dict, locale, 'chatTranslating')
+                    : dictText(dict, locale, 'chatTranslate')}
+                </button>
+              )}
+              {state.status === 'shown' && (
+                <div
+                  style={{
+                    marginTop: 4,
+                    fontSize: 13.5,
+                    lineHeight: 1.6,
+                    color: dark ? '#d4d4d4' : '#334155',
+                    backgroundColor: dark ? '#1a1a1a' : '#f8fafc',
+                    borderRadius: 10,
+                    padding: '6px 10px',
+                    whiteSpace: 'pre-wrap',
+                    wordBreak: 'break-word',
+                  }}
+                >
+                  {state.text}
+                </div>
+              )}
+              {state.status === 'failed' && (
+                <p
+                  style={{
+                    fontSize: 12,
+                    color: '#b91c1c',
+                    margin: '4px 0 0',
+                  }}
+                >
+                  {dictText(dict, locale, 'chatTranslateFailed')}
+                </p>
+              )}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}

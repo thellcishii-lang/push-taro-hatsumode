@@ -16,6 +16,12 @@ import {
   adminPageTitleStyle,
 } from '@/components/AdminBrand';
 import { adminText } from '@/lib/ui-text';
+import type { Locale } from '@/lib/i18n';
+import {
+  ChatMessages,
+  type ChatMessageItem,
+} from '@/components/ChatMessages';
+import { ChatComposer } from '@/components/ChatComposer';
 import { AdminShell } from '@/components/AdminShell';
 import { CapWarningBanner } from '@/components/CapWarningBanner';
 import { AdminNav } from '../AdminNav';
@@ -44,6 +50,8 @@ interface MessageItem {
   sender: string;
   senderName: string;
   text: string;
+  imageUrl: string | null;
+  translations: Partial<Record<Locale, string>>;
   createdAt: string;
 }
 
@@ -82,7 +90,6 @@ export default function EventChatAdminPage() {
   const [exhibitors, setExhibitors] = useState<ExhibitorItem[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [messages, setMessages] = useState<MessageItem[]>([]);
-  const [draft, setDraft] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [newShopId, setNewShopId] = useState('');
@@ -183,9 +190,11 @@ export default function EventChatAdminPage() {
     return thread.memberName || adminText(locale, 'chatThreadFromCustomer');
   };
 
-  const sendReply = async () => {
-    const text = draft.trim();
-    if (!selectedId || !text || busy) return;
+  const sendReply = async (
+    text: string,
+    imageUrl: string | null,
+  ): Promise<boolean> => {
+    if (!selectedId || busy) return false;
     setBusy(true);
     setError('');
     try {
@@ -194,19 +203,58 @@ export default function EventChatAdminPage() {
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text }),
+          body: JSON.stringify({ text, imageUrl }),
         },
       );
       if (data.error) {
         setError(String(data.error));
-        return;
+        return false;
       }
-      setDraft('');
       await Promise.all([loadMessages(), loadThreads()]);
+      return true;
     } catch {
       setError(adminText(locale, 'saveFailed'));
+      return false;
     } finally {
       setBusy(false);
+    }
+  };
+
+  const uploadImage = async (file: File): Promise<string> => {
+    if (!user) throw new Error('login required');
+    const idToken = await user.getIdToken();
+    const form = new FormData();
+    form.append('file', file);
+    const res = await fetch(`/api/events/${eventId}/chat/images`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${idToken}` },
+      body: form,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || typeof data.url !== 'string') {
+      throw new Error('upload failed');
+    }
+    return data.url as string;
+  };
+
+  const translateMessage = async (
+    item: ChatMessageItem,
+  ): Promise<string | null> => {
+    if (!selectedId) return null;
+    try {
+      const data = await callApi(`/api/events/${eventId}/chat/translate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          scope: 'thread',
+          threadId: selectedId,
+          messageId: item.id,
+          locale,
+        }),
+      });
+      return typeof data.translated === 'string' ? data.translated : null;
+    } catch {
+      return null;
     }
   };
 
@@ -470,93 +518,56 @@ export default function EventChatAdminPage() {
                 </div>
                 <div
                   style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 8,
                     marginTop: 14,
                     maxHeight: 480,
                     overflowY: 'auto',
                   }}
                 >
-                  {messages.map((message) => {
-                    const mine =
-                      message.sender === 'organizer' ||
-                      (selectedThread.pairType === 'member-exhibitor' &&
-                        message.sender === 'exhibitor');
-                    return (
-                      <div
-                        key={message.id}
-                        style={{
-                          alignSelf: mine ? 'flex-end' : 'flex-start',
-                          maxWidth: '82%',
-                        }}
-                      >
-                        {!mine && (
-                          <div
-                            style={{
-                              fontSize: 11.5,
-                              color: '#64748b',
-                              marginBottom: 2,
-                            }}
-                          >
-                            {message.sender === 'ai'
-                              ? `🤖 ${adminText(locale, 'chatSenderAiLabel')}`
-                              : message.senderName}
-                          </div>
-                        )}
-                        <div
-                          style={{
-                            backgroundColor: mine ? '#19b8a6' : '#f1f5f9',
-                            color: mine ? '#ffffff' : '#0f172a',
-                            borderRadius: 14,
-                            padding: '8px 12px',
-                            fontSize: 14,
-                            whiteSpace: 'pre-wrap',
-                            wordBreak: 'break-word',
-                          }}
-                        >
-                          {message.text}
-                        </div>
-                      </div>
-                    );
-                  })}
+                  <ChatMessages
+                    locale={locale}
+                    dict="admin"
+                    tone="light"
+                    messages={messages.map((message) => {
+                      const mine =
+                        message.sender === 'organizer' ||
+                        (selectedThread.pairType === 'member-exhibitor' &&
+                          message.sender === 'exhibitor');
+                      return {
+                        id: message.id,
+                        mine,
+                        icon:
+                          message.sender === 'ai'
+                            ? '🤖'
+                            : message.sender === 'exhibitor'
+                              ? '🏮'
+                              : '👤',
+                        senderName:
+                          message.sender === 'ai'
+                            ? adminText(locale, 'chatSenderAiLabel')
+                            : message.sender === 'exhibitor'
+                              ? (selectedThread.exhibitorName ?? '')
+                              : message.senderName ||
+                                selectedThread.memberName,
+                        text: message.text,
+                        imageUrl: message.imageUrl,
+                        translations: message.translations,
+                      } satisfies ChatMessageItem;
+                    })}
+                    onTranslate={translateMessage}
+                  />
                 </div>
                 {selectedThread.pairType !== 'member-exhibitor' && (
-                  <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
-                    <input
-                      type="text"
-                      value={draft}
-                      maxLength={1000}
-                      onChange={(e) => setDraft(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') void sendReply();
-                      }}
+                  <div style={{ marginTop: 14 }}>
+                    <ChatComposer
+                      locale={locale}
+                      dict="admin"
+                      tone="light"
                       placeholder={adminText(locale, 'chatReplyPlaceholder')}
-                      style={{
-                        flex: 1,
-                        padding: '10px 12px',
-                        fontSize: 14,
-                        borderRadius: 999,
-                        border: '1px solid #cbd5e1',
-                      }}
+                      sendLabel={adminText(locale, 'chatReplySend')}
+                      disabled={busy}
+                      onSend={sendReply}
+                      uploadImage={uploadImage}
                     />
-                    <button
-                      type="button"
-                      disabled={busy || !draft.trim()}
-                      onClick={() => void sendReply()}
-                      style={{
-                        padding: '10px 18px',
-                        fontSize: 14,
-                        fontWeight: 800,
-                        borderRadius: 999,
-                        border: 'none',
-                        backgroundColor: '#19b8a6',
-                        color: '#ffffff',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      {adminText(locale, 'chatReplySend')}
-                    </button>
                   </div>
                 )}
                 {selectedThread.pairType === 'member-exhibitor' && (
