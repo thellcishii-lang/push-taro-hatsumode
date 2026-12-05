@@ -3,8 +3,8 @@
 // app/event-admin/[eventId]/ai/page.tsx
 // Push-taro 初詣 主催者向けの「AI設定」画面（サイドバー⑪）。
 // AI 連携だけを集めた専用画面: AI編集キーの発行・失効と編集履歴
-// （AiEditSection の流用）、AIでサイト作成の案内、AI向け接続ガイド
-// （/ai-edit-guide）へのボタンを置く。
+// （AiEditSection の流用）を置く。接続ガイド（/ai-edit-guide）は
+// AI が自分で読みに行くものなので、人の目向けの導線は置かない。
 // キーの保存先・検証は従来どおり（lib/event-ai-edit.ts）。
 import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
@@ -20,7 +20,6 @@ import { AiEditSection } from '../settings/AiEditSection';
 import {
   SiteLoginForm,
   siteContainerStyle,
-  sitePrimaryButtonStyle,
   useSiteCallApi,
 } from '../site/site-admin-common';
 
@@ -70,11 +69,6 @@ export default function EventAiSettingsPage() {
     return <SiteLoginForm locale={locale} onLocaleChange={setLocale} />;
   }
 
-  const guideUrl =
-    typeof window !== 'undefined'
-      ? `${window.location.origin}/ai-edit-guide`
-      : '/ai-edit-guide';
-
   return (
     <AdminShell
       locale={locale}
@@ -96,27 +90,6 @@ export default function EventAiSettingsPage() {
       <CapWarningBanner locale={locale} />
       <p style={{ fontSize: 13, color: '#475569', marginTop: 6 }}>
         {adminText(locale, 'aiSettingsIntro')}
-      </p>
-
-      <h2 style={sectionTitleStyle}>
-        {adminText(locale, 'siteAiCreateTitle')}
-      </h2>
-      <p style={{ fontSize: 13, color: '#475569', marginTop: 2 }}>
-        {adminText(locale, 'siteAiCreateNote')}
-      </p>
-      <p style={{ marginTop: 14 }}>
-        <a
-          href={guideUrl}
-          target="_blank"
-          rel="noreferrer"
-          style={{
-            ...sitePrimaryButtonStyle,
-            display: 'inline-block',
-            textDecoration: 'none',
-          }}
-        >
-          {adminText(locale, 'siteAiGuideButton')}
-        </a>
       </p>
 
       <h2 style={sectionTitleStyle}>{adminText(locale, 'aiEditTitle')}</h2>
