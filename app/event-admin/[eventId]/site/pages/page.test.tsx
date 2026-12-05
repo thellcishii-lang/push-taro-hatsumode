@@ -134,6 +134,61 @@ describe('site admin screens render', () => {
     expect(container.textContent).toContain('高麗神社');
   });
 
+  it('テーマカラーの浮動パネルが開閉でき、色が反映される', async () => {
+    const { default: Page } = await import('./page');
+    const { container } = await renderPage(React.createElement(Page));
+
+    // 初期状態ではパネルは出ていない。要約欄には現在の色が出る。
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+    expect(container.textContent).toContain('#8e2a32');
+
+    // プレビュー横の「テーマカラー」ボタンでパネルを開く。
+    const toggle = [...container.querySelectorAll('button[aria-expanded]')].find(
+      (b) => b.textContent?.includes('テーマカラー'),
+    );
+    expect(toggle).toBeDefined();
+    await act(async () => {
+      toggle!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    const dialog = container.querySelector('[role="dialog"]');
+    expect(dialog).not.toBeNull();
+    expect(dialog!.textContent).toContain('ホイールを回すと');
+
+    // 名前付きプリセット（ワインレッド）を押すと色が変わる。
+    const wine = [...dialog!.querySelectorAll('button')].find((b) =>
+      b.textContent?.includes('ワインレッド'),
+    );
+    expect(wine).toBeDefined();
+    await act(async () => {
+      wine!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    expect(dialog!.textContent).toContain('#7a2233');
+
+    // ヘッダーのドラッグで落ちない（jsdom は寸法が 0 なので位置は 0 に制限される）。
+    const header = dialog!.firstElementChild as HTMLElement;
+    if (typeof header.setPointerCapture !== 'function') {
+      (header as any).setPointerCapture = () => {};
+    }
+    await act(async () => {
+      header.dispatchEvent(
+        new MouseEvent('pointerdown', { bubbles: true, clientX: 10, clientY: 10 }),
+      );
+      header.dispatchEvent(
+        new MouseEvent('pointermove', { bubbles: true, clientX: 30, clientY: 30 }),
+      );
+      header.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }));
+    });
+    expect(container.querySelector('[role="dialog"]')).not.toBeNull();
+
+    // 閉じるボタンでパネルが消える。
+    const close = dialog!.querySelector('button[aria-label="閉じる"]');
+    expect(close).not.toBeNull();
+    await act(async () => {
+      close!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+  });
+
   it('特設サイト設定TOP (site) renders with real-ish data', async () => {
     const { default: Page } = await import('../page');
     const { container } = await renderPage(React.createElement(Page));
