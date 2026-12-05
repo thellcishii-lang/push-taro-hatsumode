@@ -41,6 +41,8 @@ interface Exhibitor {
   id: string;
   name: string;
   lang: string;
+  /** アカウントの種類（'shop' = 出店者 / 'advertiser' = 広告主）。exhibitor-me が返す。 */
+  kind?: string;
 }
 
 interface OwnCoupon {
@@ -661,6 +663,44 @@ export default function ExhibitorRedeemPage() {
               >
                 🌐 {uiText(locale, 'siteViewButton')}
               </button>
+            </p>
+          )}
+
+          {exhibitor.kind === 'shop' && (
+            <p
+              style={{
+                marginTop: 10,
+                display: 'flex',
+                gap: 18,
+                flexWrap: 'wrap',
+              }}
+            >
+              <a
+                href={`/e/${eventId}/exhibitors/${exhibitor.id}`}
+                target="_blank"
+                rel="noreferrer"
+                style={{
+                  display: 'inline-block',
+                  fontSize: 14,
+                  fontWeight: 800,
+                  color: VIOLET,
+                  textDecoration: 'none',
+                }}
+              >
+                🏠 {redeemText(locale, 'profileViewPage')}
+              </a>
+              <a
+                href="#exhibitor-profile"
+                style={{
+                  display: 'inline-block',
+                  fontSize: 14,
+                  fontWeight: 800,
+                  color: VIOLET,
+                  textDecoration: 'none',
+                }}
+              >
+                ✏️ {redeemText(locale, 'profileEditLink')}
+              </a>
             </p>
           )}
 

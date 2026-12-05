@@ -7,6 +7,8 @@
 // （PATCH /api/events/[eventId]/exhibitor-me）。
 // 参拝者向けのお店ページ（/e/[eventId]/exhibitors/[exhibitorId]）に
 // そのまま出る。広告主（kind 'advertiser'）には出さない。
+// 消込ページ上部の「お店ページを編集」リンクのアンカー先になるよう、
+// セクションには id="exhibitor-profile" を付けている。
 // 固定文は lib/ui-text.ts の REDEEM_TEXT（出店者の言語で出す）。
 import { useCallback, useEffect, useState } from 'react';
 import type { Locale } from '@/lib/i18n';
@@ -116,7 +118,7 @@ export default function ExhibitorProfileSection({
   };
 
   return (
-    <section style={cardStyle}>
+    <section id="exhibitor-profile" style={{ ...cardStyle, scrollMarginTop: 16 }}>
       <h2 style={{ fontSize: 17, fontWeight: 800, margin: 0 }}>
         {redeemText(locale, 'profileSectionTitle')}
       </h2>

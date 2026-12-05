@@ -620,6 +620,31 @@ export default function EventCouponAdminPage() {
                         ? adminText(locale, 'exhibitorHasPassword')
                         : adminText(locale, 'exhibitorNoPassword')}
                     </span>
+                    {exhibitor.kind === 'shop' && (
+                      <a
+                        href={`/e/${eventId}/exhibitors/${exhibitor.id}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        onClick={(e) => {
+                          // 行タップの絞り込みに伝播させない。
+                          e.stopPropagation();
+                        }}
+                        style={{
+                          padding: '5px 12px',
+                          fontSize: 12.5,
+                          fontWeight: 600,
+                          borderRadius: 999,
+                          border: '1px solid #D9D4EC',
+                          backgroundColor: '#ffffff',
+                          color: VIOLET,
+                          cursor: 'pointer',
+                          whiteSpace: 'nowrap',
+                          textDecoration: 'none',
+                        }}
+                      >
+                        {adminText(locale, 'exhibitorViewPageButton')}
+                      </a>
+                    )}
                     <button
                       onClick={(e) => {
                         // 行タップの絞り込みに伝播させない（従来どおり再発行だけを行う）。
