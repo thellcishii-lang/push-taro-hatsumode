@@ -223,6 +223,11 @@ export interface SitePage {
   id: string;
   title: string;
   topImageUrl: string | null;
+  /**
+   * 特設サイトのトップ紹介セクションで画像を置く側。
+   * 導入前に作られたページには項目自体が無く、'left'（左）に倒す。
+   */
+  introImageSide: 'left' | 'right';
   blocks: SiteBlock[];
   published: boolean;
   sortOrder: number;
@@ -1379,6 +1384,7 @@ export function sitePhaseFor(
 export interface SitePageInput {
   title: string;
   topImageUrl: string | null;
+  introImageSide: 'left' | 'right';
   blocks: SiteBlock[];
   published: boolean;
   sortOrder: number;
@@ -1399,6 +1405,13 @@ export function normalizeSitePageInput(input: unknown): SitePageInput {
   if (record.topImageUrl !== undefined && record.topImageUrl !== null && record.topImageUrl !== '') {
     topImageUrl = normalizeImageUrl(record.topImageUrl, 'トップ画像URL');
   }
+  let introImageSide: 'left' | 'right' = 'left';
+  if (record.introImageSide !== undefined && record.introImageSide !== null) {
+    if (record.introImageSide !== 'left' && record.introImageSide !== 'right') {
+      throw new Error('画像の配置が不正です');
+    }
+    introImageSide = record.introImageSide;
+  }
   if (record.published !== undefined && typeof record.published !== 'boolean') {
     throw new Error('公開設定の形式が不正です');
   }
@@ -1417,6 +1430,7 @@ export function normalizeSitePageInput(input: unknown): SitePageInput {
   return {
     title,
     topImageUrl,
+    introImageSide,
     blocks: normalizeSiteBlocks(record.blocks),
     published: record.published === true,
     sortOrder,
@@ -1445,6 +1459,7 @@ export function parseSitePage(
       typeof data?.topImageUrl === 'string' && isHttpsUrl(data.topImageUrl.trim())
         ? data.topImageUrl.trim()
         : null,
+    introImageSide: data?.introImageSide === 'right' ? 'right' : 'left',
     blocks: parseSiteBlocks(data?.blocks),
     published: data?.published === true,
     sortOrder:

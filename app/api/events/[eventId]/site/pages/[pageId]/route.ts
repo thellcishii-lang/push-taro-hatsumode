@@ -31,6 +31,8 @@ export async function GET(
       id: page.id,
       title: page.title,
       topImageUrl: page.topImageUrl,
+      // トップの紹介セクションで画像を置く側（本家が読む）。
+      introImageSide: page.introImageSide,
       blocks: page.blocks,
     },
   });
