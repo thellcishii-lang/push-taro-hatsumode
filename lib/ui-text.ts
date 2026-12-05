@@ -1343,6 +1343,12 @@ export const REDEEM_TEXT = {
     zh: '查看店铺页面',
     ko: '가게 페이지 보기',
   },
+  profileEditLink: {
+    ja: 'お店ページを編集',
+    en: 'Edit shop page',
+    zh: '编辑店铺页面',
+    ko: '가게 페이지 편집',
+  },
   adSectionTitle: {
     ja: '広告',
     en: 'Ad',
@@ -3026,6 +3032,12 @@ export const ADMIN_TEXT = {
     en: 'Edit',
     zh: '编辑',
     ko: '편집',
+  },
+  exhibitorViewPageButton: {
+    ja: 'ページを見る',
+    en: 'View page',
+    zh: '查看页面',
+    ko: '페이지 보기',
   },
   exhibitorDeleteButton: {
     ja: '削除',
