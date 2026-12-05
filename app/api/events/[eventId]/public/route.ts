@@ -26,6 +26,8 @@ export async function GET(
       defaultLocale: event.defaultLocale,
       // 入場用QRの取り込みが有効かどうか（参拝者画面の表示制御に使う）
       admissionQrEnabled: event.admissionQrEnabled,
+      // 特設サイトが有効かどうか（参拝者画面の特設サイト入口の表示制御に使う）
+      siteEnabled: event.siteEnabled,
       // おみくじ・ガチャを使うかどうか（参拝者画面の表示制御に使う）
       omikujiEnabled: event.omikujiEnabled,
       gachaEnabled: event.gachaEnabled,

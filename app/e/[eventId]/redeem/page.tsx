@@ -35,6 +35,7 @@ import { redeemText, uiText } from '@/lib/ui-text';
 import PasswordInput from '@/components/PasswordInput';
 import ExhibitorAdSection from '@/components/ExhibitorAdSection';
 import ExhibitorProfileSection from '@/components/ExhibitorProfileSection';
+import { SiteViewer } from '@/components/SiteViewer';
 
 interface Exhibitor {
   id: string;
@@ -172,6 +173,9 @@ export default function ExhibitorRedeemPage() {
   const [result, setResult] = useState<RedeemResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [scanning, setScanning] = useState(false);
+  // 特設サイト入口の表示判定（exhibitor-me の応答で決まる）とビューアの開閉
+  const [siteEnabled, setSiteEnabled] = useState(false);
+  const [siteOpen, setSiteOpen] = useState(false);
   const scannerRef = useRef<Html5Qrcode | null>(null);
 
   useEffect(() => {
@@ -222,6 +226,7 @@ export default function ExhibitorRedeemPage() {
       try {
         const me = await callApi(`/api/events/${eventId}/exhibitor-me`);
         setExhibitor(me.exhibitor);
+        setSiteEnabled(me.siteEnabled === true);
         // 出店者レコードの言語（個人の選択）が画面の初期言語になる
         if (me.exhibitor?.lang) setLocale(normalizeLocale(me.exhibitor.lang));
         setExhibitorError('');
@@ -639,6 +644,26 @@ export default function ExhibitorRedeemPage() {
             </a>
           </p>
 
+          {siteEnabled && (
+            <p style={{ marginTop: 10 }}>
+              <button
+                type="button"
+                onClick={() => setSiteOpen(true)}
+                style={{
+                  padding: 0,
+                  background: 'none',
+                  border: 'none',
+                  fontSize: 14,
+                  fontWeight: 800,
+                  color: VIOLET,
+                  cursor: 'pointer',
+                }}
+              >
+                🌐 {uiText(locale, 'siteViewButton')}
+              </button>
+            </p>
+          )}
+
           <section style={{ ...cardStyle, padding: 16, marginTop: 14 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
               <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24">
@@ -864,6 +889,14 @@ export default function ExhibitorRedeemPage() {
           <ExhibitorProfileSection eventId={eventId} locale={locale} callApi={callApi} />
           <ExhibitorAdSection eventId={eventId} locale={locale} callApi={callApi} />
         </>
+      )}
+
+      {siteOpen && (
+        <SiteViewer
+          eventId={eventId}
+          locale={locale}
+          onClose={() => setSiteOpen(false)}
+        />
       )}
     </main>
   );
