@@ -45,6 +45,11 @@ service firebase.storage {
     match /events/{eventId}/social-photos/{fileName} {
       allow read: if true;
     }
+    // チャットの画像メッセージ: 書き込みはサーバー（Admin SDK）経由
+    // のみで、表示のために読み取りだけ公開する。
+    match /events/{eventId}/chat-images/{fileName} {
+      allow read: if true;
+    }
     // マルチテナント（ポータル）のアイコン画像: 本人だけが自分の場所へ
     // アップロードでき、表示は公開（ポータルのアイコンとして使うため）。
     match /portalIcons/{uid}/{fileName} {

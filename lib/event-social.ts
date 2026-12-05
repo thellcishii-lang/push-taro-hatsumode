@@ -416,6 +416,34 @@ export async function createSocialPost(
   return mapSocialPost(snap.id, snap.data() ?? {});
 }
 
+/**
+ * チャットのトーク一覧（ハブ）の「SNS投稿」から作るキュー投稿。
+ * 参拝者・出店者が自分の名前で投稿する手動投稿として、投稿待ち
+ * （queued）に入れる。以後の扱いはお題由来・主催者作成の投稿と
+ * 同じ（確認フィルター→主催者の Muse が投稿）。
+ * PR #48 の createSocialPost（主催者作成用）と同じ保存形で、
+ * authorName を持てるようにした参拝者/出店者向け版。
+ */
+export async function createVisitorSocialPost(
+  db: Firestore,
+  eventId: string,
+  input: ParsedSocialPostInput & { authorName: string },
+): Promise<SocialPost> {
+  const ref = postsRef(db, eventId).doc();
+  await ref.set({
+    text: input.text,
+    photoUrls: input.photoUrls,
+    status: 'queued',
+    sourceThemePostId: null,
+    authorName: input.authorName,
+    createdAt: FieldValue.serverTimestamp(),
+    postedAt: null,
+    postedUrl: null,
+  });
+  const snap = await ref.get();
+  return mapSocialPost(snap.id, snap.data() ?? {});
+}
+
 /** 特設サイトの SNS 枠が公開 API で返す投稿の最大件数（新しい順）。 */
 export const MAX_PUBLIC_SOCIAL_POSTS = 50;
 

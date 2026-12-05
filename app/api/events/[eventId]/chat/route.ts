@@ -20,8 +20,11 @@ import {
 } from '@/lib/event-chat';
 import {
   getExhibitorChatActive,
+  listOpenChatMessages,
   listThreadsForMember,
 } from '@/lib/event-chat-store';
+import { listThemePosts } from '@/lib/event-site-pages';
+import { listSocialPosts } from '@/lib/event-social';
 
 export const dynamic = 'force-dynamic';
 
@@ -55,14 +58,38 @@ export async function GET(
           chat.shopMode === 'paid'
             ? await getExhibitorChatActive(eventId, exhibitor.id)
             : false;
+        const openAvailable = shopOpenChatAvailable(chat, active);
+        // トーク一覧の「新着順」に使う、その店のオープンチャットの最新発言
+        const latestOpen = openAvailable
+          ? (await listOpenChatMessages(eventId, exhibitor.id, { limit: 1 }))[0]
+          : undefined;
         return {
           exhibitorId: exhibitor.id,
           name: exhibitor.name,
+          comment: exhibitor.chatComment,
           inquiryAvailable: shopChatAvailable(chat, active),
-          openAvailable: shopOpenChatAvailable(chat, active),
+          openAvailable,
+          openLastMessageText: latestOpen?.text ?? '',
+          openLastMessageAt: latestOpen?.createdAt ?? '',
         };
       }),
   );
+
+  // トーク一覧（ハブ）用の追加情報: 全体ルームの最新発言、お題と
+  // SNS投稿の最新活動。ハブは行を最新活動順に並べるため、ここで
+  // まとめて返す（行の出し分けは各機能のオンオフに従う）。
+  const siteRoomAvailable = chat.enabled && chat.openEnabled;
+  const latestSiteOpen = siteRoomAvailable
+    ? (await listOpenChatMessages(eventId, SITE_OPEN_ROOM_ID, { limit: 1 }))[0]
+    : undefined;
+  const theme = event.siteSettings.theme;
+  const latestThemePost = theme.enabled
+    ? (await listThemePosts(eventId, { limit: 1 }))[0]
+    : undefined;
+  const snsEnabled = event.siteSettings.snsPostEnabled;
+  const latestSocialPost = snsEnabled
+    ? (await listSocialPosts(db, eventId))[0]
+    : undefined;
 
   const exhibitorNames = new Map(exhibitors.map((e) => [e.id, e.name]));
   const threadViews = threads.map((thread) => ({
@@ -102,7 +129,23 @@ export async function GET(
     shops,
     siteRoom: {
       roomId: SITE_OPEN_ROOM_ID,
-      available: chat.enabled && chat.openEnabled,
+      available: siteRoomAvailable,
+      lastMessageText: latestSiteOpen?.text ?? '',
+      lastMessageAt: latestSiteOpen?.createdAt ?? '',
+    },
+    // トーク一覧（ハブ）用: 主催者のひとこと、特設サイトの有無、
+    // お題と SNS投稿の状態と最新活動
+    organizerComment: chat.organizerComment,
+    siteEnabled: event.siteEnabled,
+    theme: {
+      enabled: theme.enabled,
+      title: theme.title,
+      lastPostText: latestThemePost?.text ?? '',
+      lastPostAt: latestThemePost?.createdAt ?? '',
+    },
+    social: {
+      enabled: snsEnabled,
+      lastPostAt: latestSocialPost?.createdAt ?? '',
     },
   });
 }

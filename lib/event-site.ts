@@ -1554,6 +1554,42 @@ export interface SiteChatSettings {
   organizerShopEnabled: boolean;
   /** 主催者の AI による自動返信を許可する（AI編集キー経由） */
   aiAutoReply: boolean;
+  /**
+   * 主催者の「ひとこと」（LINE のステータスメッセージ相当）。
+   * チャットのトーク一覧で主催者の行に出す。主催者が管理画面の
+   * チャット設定で書く。未設定（旧ドキュメント）は空文字。
+   */
+  organizerComment: string;
+}
+
+/** 主催者のひとことの最大文字数（トーク一覧の1行に収まる長さ）。 */
+export const MAX_ORGANIZER_COMMENT_LENGTH = 60;
+
+/**
+ * ひとことの保存時検証（純粋関数）。前後の空白と改行を除き、
+ * 上限を超えたらエラー。未指定は空文字。
+ */
+export function normalizeOrganizerComment(input: unknown): string {
+  if (input === undefined || input === null) return '';
+  if (typeof input !== 'string') {
+    throw new Error('ひとことの形式が不正です');
+  }
+  const comment = input.trim().replace(/\s*\n\s*/g, ' ');
+  if (comment.length > MAX_ORGANIZER_COMMENT_LENGTH) {
+    throw new Error(
+      `ひとことは${MAX_ORGANIZER_COMMENT_LENGTH}文字以内で入力してください`,
+    );
+  }
+  return comment;
+}
+
+/** 読み取り用: ひとこと。壊れた値は空文字に倒す。 */
+export function parseOrganizerComment(value: unknown): string {
+  if (typeof value !== 'string') return '';
+  return value
+    .trim()
+    .replace(/\s*\n\s*/g, ' ')
+    .slice(0, MAX_ORGANIZER_COMMENT_LENGTH);
 }
 
 /** 有料チャットの金額の下限・上限（円）。店舗課金の金額範囲に合わせる。 */
@@ -1573,6 +1609,7 @@ export function emptySiteChatSettings(): SiteChatSettings {
     shopOpenEnabled: false,
     organizerShopEnabled: false,
     aiAutoReply: false,
+    organizerComment: '',
   };
 }
 
@@ -1636,6 +1673,7 @@ export function normalizeSiteChatSettings(input: unknown): SiteChatSettings {
       '出店者とのチャット',
     ),
     aiAutoReply: bool(record.aiAutoReply, 'AI自動返信'),
+    organizerComment: normalizeOrganizerComment(record.organizerComment),
   };
 }
 
@@ -1657,6 +1695,7 @@ export function parseSiteChatSettings(value: unknown): SiteChatSettings {
     shopOpenEnabled: record.shopOpenEnabled === true,
     organizerShopEnabled: record.organizerShopEnabled === true,
     aiAutoReply: record.aiAutoReply === true,
+    organizerComment: parseOrganizerComment(record.organizerComment),
   };
 }
 

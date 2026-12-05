@@ -6,7 +6,7 @@ import { NextResponse } from 'next/server';
 import { getChatThread } from '@/lib/event-chat-store';
 import {
   CHAT_MESSAGE_LIST_LIMIT,
-  normalizeChatMessageText,
+  normalizeChatMessageInput,
   notifyMemberOfChatReply,
 } from '@/lib/event-chat';
 import {
@@ -78,9 +78,9 @@ export async function POST(
       { status: 400 },
     );
   }
-  let text: string;
+  let input;
   try {
-    text = normalizeChatMessageText(body.text);
+    input = normalizeChatMessageInput(body);
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : '入力が不正です' },
@@ -90,12 +90,13 @@ export async function POST(
 
   const message = await appendChatMessage(eventId, thread, {
     sender: 'exhibitor',
-    text,
+    text: input.text,
+    imageUrl: input.imageUrl,
   });
   if (thread.memberId) {
     await notifyMemberOfChatReply(eventId, thread.memberId, {
       title: `${session.exhibitor.name}｜チャットに返信がありました`,
-      body: text.slice(0, 80),
+      body: (input.text || '📷').slice(0, 80),
     });
   }
   return NextResponse.json({ message });

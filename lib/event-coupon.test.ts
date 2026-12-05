@@ -4,11 +4,13 @@ import {
   EventClaim,
   EventCoupon,
   EventExhibitor,
+  MAX_EXHIBITOR_CHAT_COMMENT_LENGTH,
   claimIdFor,
   evaluateRedemption,
   filterCoupons,
   isCouponCapReached,
   memberIdForDevice,
+  normalizeExhibitorChatComment,
   normalizeExhibitorProfileInput,
   tallyClaimsByCoupon,
   visibleCatalogCoupons,
@@ -141,6 +143,7 @@ describe('visibleCatalogCoupons（課金停止中の出店者をカタログか�
     kind: 'shop',
     name: `出店者${id}`,
     description: '',
+    chatComment: '',
     imageUrl: null,
     email: `${id}@example.com`,
     hasAccessCode: true,
@@ -212,5 +215,24 @@ describe('normalizeExhibitorProfileInput（お店ページのプロフィール�
       normalizeExhibitorProfileInput({ description: 'あ'.repeat(300) })
         .description,
     ).toHaveLength(300);
+  });
+});
+
+describe('normalizeExhibitorChatComment（出店者のひとこと）', () => {
+  it('前後空白と改行を整える', () => {
+    expect(normalizeExhibitorChatComment('  本日も出店中です\n')).toBe(
+      '本日も出店中です',
+    );
+    expect(normalizeExhibitorChatComment('')).toBe('');
+    expect(normalizeExhibitorChatComment(undefined)).toBe('');
+  });
+
+  it('上限を超えたらエラー、非文字列はエラー', () => {
+    expect(() =>
+      normalizeExhibitorChatComment(
+        'あ'.repeat(MAX_EXHIBITOR_CHAT_COMMENT_LENGTH + 1),
+      ),
+    ).toThrow();
+    expect(() => normalizeExhibitorChatComment(42)).toThrow();
   });
 });

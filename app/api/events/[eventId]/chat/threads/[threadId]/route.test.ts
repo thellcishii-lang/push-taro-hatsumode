@@ -175,7 +175,7 @@ describe('POST（投稿）', () => {
     expect(mocks.appendChatMessage).toHaveBeenCalledWith(
       EVENT_ID,
       expect.objectContaining({ id: THREAD_ID }),
-      { sender: 'member', text: '質問です' },
+      { sender: 'member', text: '質問です', imageUrl: null },
     );
   });
 

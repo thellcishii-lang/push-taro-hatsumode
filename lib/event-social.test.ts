@@ -261,3 +261,35 @@ describe('連携キーのハッシュ', () => {
     expect(await verifyQueueKeyHash('', hash)).toBe(false);
   });
 });
+
+describe('validateSocialPhoto（投稿写真の検証）', () => {
+  it('jpg/png/webp を受け付け、拡張子を返す', () => {
+    expect(validateSocialPhoto({ contentType: 'image/jpeg', size: 100 })).toEqual(
+      { ok: true, extension: 'jpg' },
+    );
+    expect(validateSocialPhoto({ contentType: 'image/webp', size: 100 })).toEqual(
+      { ok: true, extension: 'webp' },
+    );
+  });
+
+  it('対応外の形式・空ファイル・上限超えを拒否する', () => {
+    expect(validateSocialPhoto({ contentType: 'image/gif', size: 100 }).ok).toBe(
+      false,
+    );
+    expect(validateSocialPhoto({ contentType: 'image/png', size: 0 }).ok).toBe(
+      false,
+    );
+    expect(
+      validateSocialPhoto({
+        contentType: 'image/png',
+        size: SOCIAL_PHOTO_MAX_BYTES + 1,
+      }).ok,
+    ).toBe(false);
+  });
+
+  it('socialPhotoStoragePath は social-photos 配下', () => {
+    expect(socialPhotoStoragePath('ev1', 'a.jpg')).toBe(
+      'events/ev1/social-photos/a.jpg',
+    );
+  });
+});

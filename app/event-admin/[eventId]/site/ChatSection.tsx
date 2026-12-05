@@ -372,6 +372,33 @@ export function ChatSection({
         onChange={(next) => patch({ aiAutoReply: next })}
       />
 
+      <div style={{ padding: '12px 0', borderBottom: '1px solid #f1f5f9' }}>
+        <label
+          style={{ display: 'block', fontSize: 14, fontWeight: 700 }}
+        >
+          {adminText(locale, 'chatOrganizerCommentLabel')}
+          <input
+            type="text"
+            value={chat.organizerComment}
+            maxLength={60}
+            onChange={(e) => patch({ organizerComment: e.target.value })}
+            style={{
+              display: 'block',
+              width: '100%',
+              marginTop: 6,
+              padding: '9px 10px',
+              fontSize: 14,
+              borderRadius: 10,
+              border: '1px solid #cbd5e1',
+              boxSizing: 'border-box',
+            }}
+          />
+        </label>
+        <p style={{ fontSize: 12.5, color: '#64748b', margin: '6px 0 0' }}>
+          {adminText(locale, 'chatOrganizerCommentNote')}
+        </p>
+      </div>
+
       <div style={{ marginTop: 16 }}>
         <button
           type="button"
