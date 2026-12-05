@@ -6,8 +6,9 @@
 // 更新は数秒おきの再取得（ポーリング）で行う。
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
-import { User, onAuthStateChanged, signInAnonymously } from 'firebase/auth';
+import { User, onAuthStateChanged } from 'firebase/auth';
 import { auth } from '@/lib/firebase-client';
+import { ensureVisitorUser } from '@/lib/visitor-session';
 import { normalizeLocale, type Locale } from '@/lib/i18n';
 import { uiText } from '@/lib/ui-text';
 import { adContainerStyle } from '@/components/AdsPublic';
@@ -51,13 +52,13 @@ export default function ChatThreadPage() {
     return onAuthStateChanged(auth, (u) => setUser(u));
   }, [eventId]);
 
+  // 端末認証の用意は共通ヘルパーに任せる。保存済みセッションの復元を
+  // 待ち、既存セッション（出店者・主催者）があれば絶対に上書きしない
+  // （復元前の user=null を見て匿名サインインすると、出店者セッションを
+  // 別タブごと壊してしまうため、この画面からは直接呼ばない）。
   useEffect(() => {
-    if (!user) {
-      signInAnonymously(auth).catch(() => {
-        // 失敗しても画面は止めない
-      });
-    }
-  }, [user]);
+    void ensureVisitorUser(auth);
+  }, []);
 
   const load = useCallback(async () => {
     if (!user) return;

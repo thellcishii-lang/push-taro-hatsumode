@@ -8,6 +8,8 @@
 // 4言語辞書で出す。
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
+import { onAuthStateChanged } from 'firebase/auth';
+import { auth } from '@/lib/firebase-client';
 import { normalizeLocale, type Locale } from '@/lib/i18n';
 import { uiText } from '@/lib/ui-text';
 import { adCardStyle, adContainerStyle } from '@/components/AdsPublic';
@@ -39,6 +41,36 @@ export default function ExhibitorPage() {
     openAvailable: boolean;
   } | null>(null);
   const [loaded, setLoaded] = useState(false);
+  // この端末のセッションが、この店の出店者本人なら true。
+  // 出店者が自店ページの確認から消込画面へ戻れる導線を出すために使う
+  // （お店ページのリンクは来場者向けの画面にしか行けないため）。
+  const [ownShop, setOwnShop] = useState(false);
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (u) => {
+      if (!u) {
+        setOwnShop(false);
+        return;
+      }
+      (async () => {
+        try {
+          const idToken = await u.getIdToken();
+          const res = await fetch(`/api/events/${eventId}/exhibitor-me`, {
+            headers: { Authorization: `Bearer ${idToken}` },
+          });
+          if (!res.ok) {
+            setOwnShop(false);
+            return;
+          }
+          const data = await res.json().catch(() => ({}));
+          setOwnShop(data.exhibitor?.id === exhibitorId);
+        } catch {
+          setOwnShop(false);
+        }
+      })();
+    });
+    return unsub;
+  }, [eventId, exhibitorId]);
 
   useEffect(() => {
     let stored: string | null = null;
@@ -92,6 +124,27 @@ export default function ExhibitorPage() {
       <p style={{ fontSize: 13, fontWeight: 700, color: '#64748b', margin: 0 }}>
         {eventName}
       </p>
+
+      {ownShop && (
+        <p style={{ margin: '12px 0 0' }}>
+          <a
+            href={`/e/${eventId}/redeem`}
+            style={{
+              display: 'block',
+              textAlign: 'center',
+              backgroundColor: '#B3352B',
+              color: '#ffffff',
+              fontSize: 15,
+              fontWeight: 800,
+              borderRadius: 12,
+              padding: '12px 16px',
+              textDecoration: 'none',
+            }}
+          >
+            {uiText(locale, 'backToExhibitor')}
+          </a>
+        </p>
+      )}
 
       {!loaded && (
         <p style={{ fontSize: 14, color: '#64748b', marginTop: 16 }}>

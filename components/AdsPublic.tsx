@@ -14,6 +14,7 @@ import {
   signInAnonymously,
 } from 'firebase/auth';
 import { auth } from '@/lib/firebase-client';
+import { ensureVisitorUser } from '@/lib/visitor-session';
 import { normalizeLocale, type Locale } from '@/lib/i18n';
 import { uiText } from '@/lib/ui-text';
 
@@ -182,7 +183,10 @@ export function CouponClaimButton({
   const handleClaim = async () => {
     setState('busy');
     try {
-      const current = user ?? (await signInAnonymously(auth)).user;
+      // 復元待ち込みの共通ヘルパーで用意する（出店者・主催者など既存の
+      // セッションがある端末では、それを壊さずそのまま使う）。
+      const current = user ?? (await ensureVisitorUser(auth));
+      if (!current) throw new Error('no user');
       const idToken = await current.getIdToken();
       const statusRes = await fetch(
         `/api/events/${eventId}/registration-status`,

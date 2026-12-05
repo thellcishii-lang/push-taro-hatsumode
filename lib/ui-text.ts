@@ -805,6 +805,12 @@ export const UI_TEXT = {
     zh: '返回活动页面',
     ko: '이벤트 페이지로 돌아가기',
   },
+  backToExhibitor: {
+    ja: '出店者画面に戻る',
+    en: 'Back to the exhibitor screen',
+    zh: '返回参展商页面',
+    ko: '출점자 화면으로 돌아가기',
+  },
   advertiserPageAds: {
     ja: '掲載中の広告',
     en: 'Published ad',
@@ -4672,22 +4678,10 @@ export const ADMIN_TEXT = {
     ko: '테마 색상 휠',
   },
   siteThemeColorWheelNote: {
-    ja: 'ホイールを回すと、後ろのプレビューにその場で反映されます。保存するまで確定しません。',
-    en: 'Turn the wheel and the preview behind updates live. Nothing is final until you save.',
-    zh: '转动色轮，身后的预览会即时变化。保存前不会正式生效。',
-    ko: '휠을 돌리면 뒤의 미리보기에 바로 반영됩니다. 저장하기 전까지는 확정되지 않습니다.',
-  },
-  siteThemeColorPopupClose: {
-    ja: '閉じる',
-    en: 'Close',
-    zh: '关闭',
-    ko: '닫기',
-  },
-  siteThemeColorEditOnPreview: {
-    ja: 'プレビューを見ながら変更',
-    en: 'Edit over the preview',
-    zh: '看着预览修改',
-    ko: '미리보기를 보면서 변경',
+    ja: 'ホイールを回すと、上のプレビューにその場で反映されます。保存するまで確定しません。',
+    en: 'Turn the wheel and the preview above updates live. Nothing is final until you save.',
+    zh: '转动色轮，上方预览会即时变化。保存前不会正式生效。',
+    ko: '휠을 돌리면 위 미리보기에 바로 반영됩니다. 저장하기 전까지는 확정되지 않습니다.',
   },
   siteThemeColorRestoreButton: {
     ja: '元の色に戻す',
