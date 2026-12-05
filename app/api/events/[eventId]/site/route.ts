@@ -12,6 +12,11 @@ import { jstDateString } from '@/lib/event';
 import { sitePhaseFor, siteChatVisible } from '@/lib/event-site';
 import { listSitePages, listThemePosts } from '@/lib/event-site-pages';
 import { listPublicSocialPosts } from '@/lib/event-social';
+import {
+  MAX_PUBLIC_OPEN_CHAT_MESSAGES,
+  SITE_OPEN_ROOM_ID,
+} from '@/lib/event-chat';
+import { listOpenChatMessages } from '@/lib/event-chat-store';
 
 export const dynamic = 'force-dynamic';
 
@@ -38,6 +43,20 @@ export async function GET(
     : [];
   const publicSocialPosts = settings.snsPostEnabled
     ? await listPublicSocialPosts(db, eventId)
+    : [];
+  // オープンチャット枠（トップでお題と並べる表示用）。
+  // サイト全体ルーム（'site'）の発言だけを出す。出店者ルームの
+  // 発言はここには混ぜない。
+  // 有効判定はアプリ側ルームの利用可否（マスター＋オープンチャット）
+  // に、特設サイトの表示トグル（displaySite）を重ねたもの:
+  // サイトに出さない設定なら発言そのものを公開データに載せない。
+  const chat = settings.chat;
+  const openChatEnabled =
+    chat.enabled && chat.displaySite && chat.openEnabled;
+  const openChatMessages = openChatEnabled
+    ? await listOpenChatMessages(eventId, SITE_OPEN_ROOM_ID, {
+        limit: MAX_PUBLIC_OPEN_CHAT_MESSAGES,
+      })
     : [];
   return NextResponse.json({
     event: {
@@ -109,6 +128,28 @@ export async function GET(
         photoUrls: post.photoUrls,
         createdAt: post.createdAt,
         postedUrl: post.postedUrl,
+      })),
+    },
+    // オープンチャット枠の表示データ（トップでお題と並べる表示用）。
+    // SNS 投稿はこの枠から外れ、別欄で出す前提（2026-12-05 の
+    // レイアウト変更）。契約の詳細は PR 本文を参照。
+    // - enabled: サイト全体のオープンチャットをサイトに出せるか
+    //   （チャットのマスター＋特設サイト表示＋オープンチャット機能）。
+    // - messages: サイト全体ルームの発言（非表示を除く・新しい順・
+    //   最大50件）。{ id, name, text, photoUrls, createdAt } で、
+    //   name は投稿時の表示名（空なら本家側が「参拝者さん」に倒す）。
+    //   photoUrls は画像つき発言のときだけ中身が入る（現行の
+    //   オープンチャットは文字だけなので通常は空配列）。
+    //   memberId など身元に繋がる項目は出さない。
+    //   enabled が false のときは空配列で、発言は取得もしない。
+    openChat: {
+      enabled: openChatEnabled,
+      messages: openChatMessages.map((message) => ({
+        id: message.id,
+        name: message.name,
+        text: message.text,
+        photoUrls: message.photoUrls,
+        createdAt: message.createdAt,
       })),
     },
     // 法務情報（利用規約・プライバシーポリシー・FAQ・特商法）。
