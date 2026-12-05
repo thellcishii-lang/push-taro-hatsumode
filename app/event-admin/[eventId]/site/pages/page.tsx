@@ -297,6 +297,34 @@ export default function EventSitePagesAdminPage() {
     }
   };
 
+  // --- プレビューへのライブ色送信 ---
+  // テーマカラーが変わるたびにプレビュー iframe へ色を送り、サイト側が
+  // 保存時と同じ生成で配色を組み直す。保存するまでは表示だけの上書き。
+  // 注意: フックは認証の早期リターンより前に置くこと（後ろに置くと
+  // ログイン状態が切り替わった再描画でフック数が変わり落ちる）。
+  const sendPreviewColor = useCallback(() => {
+    previewRef.current?.contentWindow?.postMessage(
+      { type: PREVIEW_COLOR_MESSAGE_TYPE, color: themeColorRef.current },
+      PREVIEW_ORIGIN,
+    );
+  }, []);
+
+  useEffect(() => {
+    themeColorRef.current = settings?.themeColor ?? null;
+    sendPreviewColor();
+  }, [settings?.themeColor, sendPreviewColor]);
+
+  // サイト側の準備完了（push-taro:preview-ready）を受けて現在の色を送る。
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== PREVIEW_ORIGIN) return;
+      const data = event.data as { type?: unknown } | null;
+      if (data?.type === PREVIEW_READY_MESSAGE_TYPE) sendPreviewColor();
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [sendPreviewColor]);
+
   if (!authReady) {
     return <main style={siteContainerStyle}>{uiText(locale, 'loading')}</main>;
   }
@@ -325,32 +353,6 @@ export default function EventSitePagesAdminPage() {
     }
     // 形式が整うまでは themeColor を変えない（入力途中の文字列で壊さない）
   };
-
-  // --- プレビューへのライブ色送信 ---
-  // テーマカラーが変わるたびにプレビュー iframe へ色を送り、サイト側が
-  // 保存時と同じ生成で配色を組み直す。保存するまでは表示だけの上書き。
-  const sendPreviewColor = useCallback(() => {
-    previewRef.current?.contentWindow?.postMessage(
-      { type: PREVIEW_COLOR_MESSAGE_TYPE, color: themeColorRef.current },
-      PREVIEW_ORIGIN,
-    );
-  }, []);
-
-  useEffect(() => {
-    themeColorRef.current = settings?.themeColor ?? null;
-    sendPreviewColor();
-  }, [settings?.themeColor, sendPreviewColor]);
-
-  // サイト側の準備完了（push-taro:preview-ready）を受けて現在の色を送る。
-  useEffect(() => {
-    const onMessage = (event: MessageEvent) => {
-      if (event.origin !== PREVIEW_ORIGIN) return;
-      const data = event.data as { type?: unknown } | null;
-      if (data?.type === PREVIEW_READY_MESSAGE_TYPE) sendPreviewColor();
-    };
-    window.addEventListener('message', onMessage);
-    return () => window.removeEventListener('message', onMessage);
-  }, [sendPreviewColor]);
 
   const siteUrl = `https://push-taro.com/hatsumode/site/${eventId}`;
 
