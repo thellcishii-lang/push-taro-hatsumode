@@ -83,7 +83,7 @@ export function buildAiEditGuide(origin: string): string {
 - **SEO設定（site-settings の \`seo\` 項目）**: 特設サイトの検索向け文面です。\`{ "title", "description", "keywords" }\` の3項目で、上限はタイトル60文字・ディスクリプション160文字・キーワード200文字です。各項目が \`null\` の場合は、イベント名・住所・開催期間から自動生成された文面が使われます（自動のままが基本です）。主催者から指定があった項目だけ文字列で送り、自動に戻したい項目は \`null\` にしてください。
 - **お知らせ（notices）**: 特設サイトに残る告知です（プッシュとは別物）。1件は \`{ "date": "2026-12-31", "text": "本文" }\` の形。最大10件・本文は120文字まで。id は並び順の番号（0始まり）で、PUT の変更に使います。
 - **行事（schedule）**: \`{ "title", "date": "YYYY-MM-DD", "startTime": "HH:MM", "endTime": "HH:MM"（任意）, "place", "note" }\`。PUT は送った項目だけ差し替えます。特設サイトのタイムテーブルには、この行事予定が日付ごとにそのまま表示されます（タイムテーブル用に別途登録する必要はありません）。サイト設定の \`timetable\` 項目は旧仕様で、現在は使われていません（送ってもサイトには反映されません）。
-- **説明ページ（site-pages）**: \`{ "title", "topImageUrl", "blocks", "published", "sortOrder" }\`。blocks は管理画面と同じ形式（text / heading-text / image / text-image / images-row / link）です。迷ったら先に GET で既存ページの形を確認してください。
+- **説明ページ（site-pages）**: \`{ "title", "topImageUrl", "blocks", "published", "sortOrder", "introImageSide" }\`。blocks は管理画面と同じ形式（text / heading-text / image / text-image / images-row / link）です。\`introImageSide\` は特設サイトのトップ紹介セクションで画像を置く側（\`"left"\` / \`"right"\`、省略時は \`"left"\`）です。迷ったら先に GET で既存ページの形を確認してください。
 - **お題（theme）**: \`{ "enabled": true/false, "title": "お題の文面" }\`。
 - **クーポン（coupons）**: 作成には \`exhibitorId\` が必要です。現状まとめの \`exhibitors\` から対象の出店者を選んでください。**作成したクーポンは、その場で公開（active）になります**（下の確認ルールを守ってください）。PUT で \`active: false\` にすると非公開にできます。
 - **プッシュ（push）**: POST に \`scheduledAt\`（JST の \`YYYY-MM-DDTHH:MM\`、15分刻み・未来の時刻）を付けると予約配信になり、時刻になると自動で送信されます。付けない場合は「下書き」として保存され、送信されません。**即時送信はできません。**

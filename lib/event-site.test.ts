@@ -343,10 +343,43 @@ describe('site page input', () => {
       id: 'p1',
       title: '境内のご案内',
       topImageUrl: null,
+      introImageSide: 'left',
       blocks: [],
       published: false,
       sortOrder: 0,
     });
+  });
+
+  it('introImageSide は未指定で左、右が選べて、それ以外は弾く', () => {
+    expect(normalizeSitePageInput({ title: '由緒' }).introImageSide).toBe(
+      'left',
+    );
+    expect(
+      normalizeSitePageInput({ title: '由緒', introImageSide: 'right' })
+        .introImageSide,
+    ).toBe('right');
+    expect(
+      normalizeSitePageInput({ title: '由緒', introImageSide: 'left' })
+        .introImageSide,
+    ).toBe('left');
+    expect(() =>
+      normalizeSitePageInput({ title: '由緒', introImageSide: 'center' }),
+    ).toThrow();
+    expect(() =>
+      normalizeSitePageInput({ title: '由緒', introImageSide: 1 }),
+    ).toThrow();
+  });
+
+  it('parseSitePage の introImageSide は right 以外を左に倒す', () => {
+    expect(
+      parseSitePage('p1', { title: 'x', introImageSide: 'right' })
+        .introImageSide,
+    ).toBe('right');
+    expect(
+      parseSitePage('p1', { title: 'x', introImageSide: 'center' })
+        .introImageSide,
+    ).toBe('left');
+    expect(parseSitePage('p1', { title: 'x' }).introImageSide).toBe('left');
   });
 });
 

@@ -69,6 +69,7 @@ export async function createSitePage(
   await ref.set({
     title: input.title,
     topImageUrl: input.topImageUrl,
+    introImageSide: input.introImageSide,
     blocks: input.blocks,
     published: input.published,
     sortOrder: input.sortOrder,
@@ -91,6 +92,7 @@ export async function updateSitePage(
   await ref.update({
     title: input.title,
     topImageUrl: input.topImageUrl,
+    introImageSide: input.introImageSide,
     blocks: input.blocks,
     published: input.published,
     sortOrder: input.sortOrder,

@@ -47,6 +47,7 @@ interface SitePageItem {
   id: string;
   title: string;
   topImageUrl: string | null;
+  introImageSide: 'left' | 'right';
   blocks: SiteBlock[];
   published: boolean;
   sortOrder: number;
@@ -55,6 +56,7 @@ interface SitePageItem {
 interface PageDraft {
   title: string;
   topImageUrl: string;
+  introImageSide: 'left' | 'right';
   blocks: SiteBlock[];
   published: boolean;
   sortOrder: number;
@@ -63,6 +65,7 @@ interface PageDraft {
 const emptyDraft = (): PageDraft => ({
   title: '',
   topImageUrl: '',
+  introImageSide: 'left',
   blocks: [],
   published: false,
   sortOrder: 0,
@@ -181,6 +184,7 @@ export default function EventSitePagesAdminPage() {
     setDraft({
       title: page.title,
       topImageUrl: page.topImageUrl ?? '',
+      introImageSide: page.introImageSide === 'right' ? 'right' : 'left',
       blocks: page.blocks,
       published: page.published,
       sortOrder: page.sortOrder,
@@ -202,6 +206,7 @@ export default function EventSitePagesAdminPage() {
       const body = JSON.stringify({
         title: draft.title,
         topImageUrl: draft.topImageUrl.trim() ? draft.topImageUrl : null,
+        introImageSide: draft.introImageSide,
         blocks: draft.blocks,
         published: draft.published,
         sortOrder: draft.sortOrder,
@@ -589,6 +594,25 @@ export default function EventSitePagesAdminPage() {
                   patchDraft({ sortOrder: Number(e.target.value) || 0 })
                 }
               />
+            </label>
+            <label style={{ fontSize: 13, fontWeight: 600 }}>
+              {adminText(locale, 'sitePageIntroImageSideLabel')}
+              <select
+                style={{ ...siteInputStyle, width: 90, display: 'inline-block', marginLeft: 8 }}
+                value={draft.introImageSide}
+                onChange={(e) =>
+                  patchDraft({
+                    introImageSide: e.target.value === 'right' ? 'right' : 'left',
+                  })
+                }
+              >
+                <option value="left">
+                  {adminText(locale, 'blockImageSideLeft')}
+                </option>
+                <option value="right">
+                  {adminText(locale, 'blockImageSideRight')}
+                </option>
+              </select>
             </label>
           </div>
 

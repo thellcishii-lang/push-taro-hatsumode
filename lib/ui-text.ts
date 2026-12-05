@@ -5145,6 +5145,12 @@ export const ADMIN_TEXT = {
     zh: '排序（升序）',
     ko: '순서(오름차순)',
   },
+  sitePageIntroImageSideLabel: {
+    ja: 'トップ紹介の画像の位置',
+    en: 'Intro image position',
+    zh: '顶部介绍的图片位置',
+    ko: '톱 소개 이미지 위치',
+  },
   sitePageEdit: {
     ja: '編集',
     en: 'Edit',
