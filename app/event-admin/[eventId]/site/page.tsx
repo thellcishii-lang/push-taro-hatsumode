@@ -3,7 +3,9 @@
 // app/event-admin/[eventId]/site/page.tsx
 // Push-taro 初詣 主催者向けの特設サイト設定TOP。
 // 特設サイトの「運営」の入り口: 有効化、AI設定への案内、独自ドメイン、
-// チャット、告知、タイムテーブル、お題（設定と投稿モデレーション）を置く。
+// チャット、告知、お題（設定と投稿モデレーション）を置く。
+// タイムテーブルは行事予定（⑥）と共通化したため、ここでは編集しない
+// （特設サイトには行事予定が日付ごとに表示される）。
 // サイトの「構造」（説明ページ・テーマカラー・トップ画像/ブロック・
 // SNS・SEO・法務）は別画面（./pages = サイト編集）に分けた。
 // 保存先はイベントドキュメントの siteEnabled / siteSettings
@@ -35,12 +37,7 @@ import {
   sitePrimaryButtonStyle,
   useSiteCallApi,
 } from './site-admin-common';
-import { MAX_TIMETABLE_ENTRIES } from '@/lib/event-site';
-import type {
-  SiteNotice,
-  SiteSettings,
-  SiteTimetableEntry,
-} from '@/lib/event-site';
+import type { SiteNotice, SiteSettings } from '@/lib/event-site';
 
 interface ThemePostItem {
   id: string;
@@ -328,85 +325,14 @@ export default function EventSiteAdminPage() {
           <p style={{ fontSize: 13, color: '#475569', marginTop: 2 }}>
             {adminText(locale, 'siteTimetableNote')}
           </p>
-          <section style={{ ...siteCardStyle, padding: '16px 20px', marginTop: 8 }}>
-            {settings.timetable.map((entry, i) => (
-              <div
-                key={i}
-                style={{
-                  display: 'flex',
-                  gap: 8,
-                  alignItems: 'flex-end',
-                  flexWrap: 'wrap',
-                  marginTop: i === 0 ? 0 : 10,
-                }}
-              >
-                <label style={{ ...siteLabelStyle, marginBottom: 0 }}>
-                  {adminText(locale, 'siteTimetableTimeLabel')}
-                  <input
-                    style={{ ...siteInputStyle, width: 130 }}
-                    type="time"
-                    value={entry.time}
-                    onChange={(e) => {
-                      const timetable = [...settings.timetable];
-                      timetable[i] = { ...entry, time: e.target.value };
-                      patch({ timetable });
-                    }}
-                  />
-                </label>
-                <label style={{ ...siteLabelStyle, flex: 1, marginBottom: 0, minWidth: 160 }}>
-                  {adminText(locale, 'siteTimetableTitleLabel')}
-                  <input
-                    style={siteInputStyle}
-                    value={entry.title}
-                    onChange={(e) => {
-                      const timetable = [...settings.timetable];
-                      timetable[i] = { ...entry, title: e.target.value };
-                      patch({ timetable });
-                    }}
-                  />
-                </label>
-                <label style={{ ...siteLabelStyle, flex: 1, marginBottom: 0, minWidth: 160 }}>
-                  {adminText(locale, 'siteTimetableEntryNoteLabel')}
-                  <input
-                    style={siteInputStyle}
-                    value={entry.note ?? ''}
-                    onChange={(e) => {
-                      const timetable = [...settings.timetable];
-                      timetable[i] = { ...entry, note: e.target.value };
-                      patch({ timetable });
-                    }}
-                  />
-                </label>
-                <button
-                  type="button"
-                  style={smallButtonStyle}
-                  onClick={() =>
-                    patch({
-                      timetable: settings.timetable.filter((_, j) => j !== i),
-                    })
-                  }
-                >
-                  {adminText(locale, 'siteRemove')}
-                </button>
-              </div>
-            ))}
-            {settings.timetable.length < MAX_TIMETABLE_ENTRIES && (
-              <button
-                type="button"
-                style={{ ...smallButtonStyle, marginTop: 12 }}
-                onClick={() =>
-                  patch({
-                    timetable: [
-                      ...settings.timetable,
-                      { time: '', title: '', note: '' } as SiteTimetableEntry,
-                    ],
-                  })
-                }
-              >
-                {adminText(locale, 'siteAddTimetableEntry')}
-              </button>
-            )}
-          </section>
+          <p style={{ marginTop: 8 }}>
+            <a
+              href={`/event-admin/${eventId}/timetable`}
+              style={entranceLinkStyle}
+            >
+              {adminText(locale, 'navTimetable')}
+            </a>
+          </p>
 
           <h2 style={sectionTitleStyle}>{adminText(locale, 'siteThemeLabel')}</h2>
           <section style={{ ...siteCardStyle, padding: '16px 20px', marginTop: 8 }}>
