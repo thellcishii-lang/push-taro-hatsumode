@@ -105,6 +105,13 @@ const gearIcon = (
   </NavIcon>
 );
 
+const aiIcon = (
+  <NavIcon>
+    <path d="M12 3.5 13.7 8.6 19 10.3 13.7 12 12 17.1 10.3 12 5 10.3 10.3 8.6z" />
+    <path d="M18.6 15.6l.8 2.1 2.1.8-2.1.8-.8 2.1-.8-2.1-2.1-.8 2.1-.8z" />
+  </NavIcon>
+);
+
 const itemBaseStyle: React.CSSProperties = {
   display: 'flex',
   alignItems: 'center',
@@ -203,6 +210,8 @@ export function AdminNav({
         { key: '⑧', href: `/event-admin/${eventId}/site`, label: adminText(locale, 'navSite'), icon: dashboardIcon },
         { key: '⑨', href: `/event-admin/${eventId}/social`, label: adminText(locale, 'navSocial'), icon: pushIcon },
         { key: '⑩', href: `/event-admin/${eventId}/chat`, label: adminText(locale, 'navChat'), icon: pushIcon },
+        // AI設定は既存番号をずらさないよう末尾（⑪）に置く。
+        { key: '⑪', href: `/event-admin/${eventId}/ai`, label: adminText(locale, 'navAiSettings'), icon: aiIcon },
       ]
     : [
         { key: '設定', href: '/event-admin', label: adminText(locale, 'navSettings'), icon: settingsIcon },

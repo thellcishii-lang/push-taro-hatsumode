@@ -102,3 +102,35 @@ export function buildAiEditGuide(origin: string): string {
 - キーはこのイベントにだけ効きます。他のイベントの編集を頼まれたら、そのイベント用のキーを別途受け取ってください。
 `;
 }
+
+/**
+ * 主催者が自分の AI に一度だけ渡す「接続メッセージ」を組み立てる（純粋関数）。
+ * アプリのベースURL・接続ガイドのURL・発行直後のキーを1つの文にまとめ、
+ * 主催者はこれをそのまま AI に貼るだけでよい（別途プロンプトを書いたり、
+ * ガイドを別に渡したりする必要はない）。AI はガイドを自分で読みに行く。
+ * キー（平文）は発行直後だけ差し込める。key が null の場合は
+ * プレースホルダで示し、画面に恒常表示はしない（SNS連携の案内文と同じ作法）。
+ */
+export function buildAiConnectionMessage(input: {
+  origin: string;
+  eventId: string;
+  key: string | null;
+}): string {
+  const root = input.origin.replace(/\/+$/, '');
+  const guideUrl = `${root}/ai-edit-guide`;
+  const base = aiEditEndpoints(root, input.eventId).summary;
+  const keyPart = input.key ?? '＜管理画面で発行したAI編集キー＞';
+  return [
+    '私のイベント（Push-taro 初詣）の特設サイトづくりと編集をお願いします。',
+    '',
+    'まず、次の「AI編集 接続ガイド」を読んで、接続方法とルールを把握してください。',
+    guideUrl,
+    '',
+    '接続に使う情報は次のとおりです。',
+    `- APIのベースURL: ${base}`,
+    `- AI編集キー（すべてのリクエストに、ヘッダ「X-AI-Key: ${keyPart}」を付けてください）`,
+    '',
+    'ガイドを読んだら、まず現状まとめ（ベースURLへの GET）を取得して、イベントの状態を把握してください。',
+    '進め方や内容でわからないことがあれば、私に聞いてください。',
+  ].join('\n');
+}

@@ -1,8 +1,8 @@
 'use client';
 
 // app/event-admin/[eventId]/site/site-admin-common.tsx
-// 特設サイト管理の2画面（設定・説明ページ）で共用するログイン画面と
-// API 呼び出し。作法は広告管理（ads/page.tsx）と同じ。
+// 特設サイト管理まわりの画面（設定TOP・サイト編集・AI設定）で共用する
+// ログイン画面と API 呼び出し。作法は広告管理（ads/page.tsx）と同じ。
 import { useCallback, useState } from 'react';
 import { signInWithEmailAndPassword } from 'firebase/auth';
 import { auth } from '@/lib/firebase-client';

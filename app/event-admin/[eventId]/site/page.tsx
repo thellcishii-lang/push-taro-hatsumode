@@ -1,12 +1,14 @@
 'use client';
 
 // app/event-admin/[eventId]/site/page.tsx
-// Push-taro 初詣 主催者向けの特設サイト設定画面。
-// 特設サイト（本家上の公開ページ）の有効化と表示内容（トップ画像・
-// トップの説明ブロック・告知・タイムテーブル・地図・お題）を編集し、あわせて
-// お題投稿のモデレーション（表示／非表示）を行う。
-// 説明ページの編集は別画面（./pages）。保存先はイベントドキュメントの
-// siteEnabled / siteSettings（lib/event-site.ts）。
+// Push-taro 初詣 主催者向けの特設サイト設定TOP。
+// 特設サイトの「運営」の入り口: 有効化、AI設定への案内、独自ドメイン、
+// チャット、告知、タイムテーブル、お題（設定と投稿モデレーション）を置く。
+// サイトの「構造」（説明ページ・テーマカラー・トップ画像/ブロック・
+// SNS・SEO・法務）は別画面（./pages = サイト編集）に分けた。
+// 保存先はイベントドキュメントの siteEnabled / siteSettings
+// （lib/event-site.ts）。構造側の項目も同じ siteSettings に入っており、
+// この画面は読み込んだ全体をそのまま保存し直す（構造側の値を壊さない）。
 import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { User, onAuthStateChanged, signOut } from 'firebase/auth';
@@ -22,9 +24,6 @@ import { adminText, uiText } from '@/lib/ui-text';
 import { AdminShell } from '@/components/AdminShell';
 import { CapWarningBanner } from '@/components/CapWarningBanner';
 import { AdminNav } from '../AdminNav';
-import { BlockEditor } from './BlockEditor';
-import { LegalSection } from './LegalSection';
-import { SeoSection } from './SeoSection';
 import { CustomDomainSection } from './CustomDomainSection';
 import { ChatSection } from './ChatSection';
 import {
@@ -36,13 +35,8 @@ import {
   sitePrimaryButtonStyle,
   useSiteCallApi,
 } from './site-admin-common';
-import {
-  DEFAULT_SNS_FILTERS,
-  MAX_SNS_FILTERS,
-  MAX_TIMETABLE_ENTRIES,
-} from '@/lib/event-site';
+import { MAX_TIMETABLE_ENTRIES } from '@/lib/event-site';
 import type {
-  SiteBlock,
   SiteNotice,
   SiteSettings,
   SiteTimetableEntry,
@@ -82,22 +76,11 @@ const smallButtonStyle: React.CSSProperties = {
   cursor: 'pointer',
 };
 
-const THEME_COLOR_HEX_PATTERN = /^#[0-9a-fA-F]{6}$/;
-
-/**
- * テーマカラーのプリセット（神社・お寺のページに合う色味）。
- * 先頭の朱がサイト既定色（初詣の赤）。表示ラベルは16進コードを使う。
- */
-const SITE_THEME_COLOR_PRESETS = [
-  '#d93a2b', // 朱（サイト既定）
-  '#2f4a67', // 藍
-  '#24365e', // 紺
-  '#2e5d43', // 深緑
-  '#6f7d3c', // 抹茶
-  '#d9a62e', // からし
-  '#83406a', // 梅紫
-  '#3a3a3a', // 炭
-] as const;
+const entranceLinkStyle: React.CSSProperties = {
+  fontSize: 14,
+  fontWeight: 700,
+  color: '#B3352B',
+};
 
 export default function EventSiteAdminPage() {
   const params = useParams<{ eventId: string }>();
@@ -108,11 +91,7 @@ export default function EventSiteAdminPage() {
   const [eventName, setEventName] = useState('');
   const [siteEnabled, setSiteEnabled] = useState(false);
   const [settings, setSettings] = useState<SiteSettings | null>(null);
-  const [themeColorHex, setThemeColorHex] = useState('');
   const [posts, setPosts] = useState<ThemePostItem[]>([]);
-  const [sitePages, setSitePages] = useState<
-    { id: string; title: string }[]
-  >([]);
   const [loadMessage, setLoadMessage] = useState('');
   const [saveMessage, setSaveMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -131,32 +110,15 @@ export default function EventSiteAdminPage() {
   const loadAll = useCallback(async () => {
     if (!user) return;
     try {
-      const [settingsData, eventData, postsData, pagesData] =
-        await Promise.all([
-          callApi(`/api/events/${eventId}/site-settings`),
-          callApi(`/api/events/${eventId}`).catch(() => null),
-          callApi(`/api/events/${eventId}/site/theme-posts`).catch(() => ({
-            posts: [],
-          })),
-          callApi(`/api/events/${eventId}/site-pages`).catch(() => ({
-            pages: [],
-          })),
-        ]);
+      const [settingsData, eventData, postsData] = await Promise.all([
+        callApi(`/api/events/${eventId}/site-settings`),
+        callApi(`/api/events/${eventId}`).catch(() => null),
+        callApi(`/api/events/${eventId}/site/theme-posts`).catch(() => ({
+          posts: [],
+        })),
+      ]);
       setSiteEnabled(settingsData.siteEnabled === true);
       setSettings(settingsData.siteSettings as SiteSettings);
-      setThemeColorHex(
-        typeof settingsData.siteSettings?.themeColor === 'string'
-          ? settingsData.siteSettings.themeColor
-          : '',
-      );
-      setSitePages(
-        ((pagesData.pages as { id?: unknown; title?: unknown }[]) ?? [])
-          .filter(
-            (p): p is { id: string; title: string } =>
-              typeof p?.id === 'string' && typeof p?.title === 'string',
-          )
-          .map((p) => ({ id: p.id, title: p.title })),
-      );
       if (typeof eventData?.event?.name === 'string') {
         setEventName(eventData.event.name);
       }
@@ -184,11 +146,6 @@ export default function EventSiteAdminPage() {
       });
       setSiteEnabled(data.siteEnabled === true);
       setSettings(data.siteSettings as SiteSettings);
-      setThemeColorHex(
-        typeof data.siteSettings?.themeColor === 'string'
-          ? data.siteSettings.themeColor
-          : '',
-      );
       setSaveMessage(adminText(locale, 'siteSaved'));
     } catch (e) {
       setSaveMessage(
@@ -227,22 +184,6 @@ export default function EventSiteAdminPage() {
   const patch = (partial: Partial<SiteSettings>) =>
     setSettings((prev) => (prev ? { ...prev, ...partial } : prev));
 
-  const applyThemeColor = (value: string | null) => {
-    patch({ themeColor: value });
-    setThemeColorHex(value ?? '');
-  };
-
-  const handleThemeColorHexChange = (raw: string) => {
-    setThemeColorHex(raw);
-    const trimmed = raw.trim();
-    if (!trimmed) {
-      patch({ themeColor: null });
-    } else if (THEME_COLOR_HEX_PATTERN.test(trimmed)) {
-      patch({ themeColor: trimmed.toLowerCase() });
-    }
-    // 形式が整うまでは themeColor を変えない（入力途中の文字列で壊さない）
-  };
-
   return (
     <AdminShell
       locale={locale}
@@ -280,8 +221,16 @@ export default function EventSiteAdminPage() {
             </label>
             <p style={{ marginTop: 14 }}>
               <a
+                href={`/event-admin/${eventId}/ai`}
+                style={entranceLinkStyle}
+              >
+                {adminText(locale, 'siteAiEntranceLink')}
+              </a>
+            </p>
+            <p style={{ marginTop: 10 }}>
+              <a
                 href={`/event-admin/${eventId}/site/pages`}
-                style={{ fontSize: 14, fontWeight: 700, color: '#B3352B' }}
+                style={entranceLinkStyle}
               >
                 {adminText(locale, 'sitePagesLink')}
               </a>
@@ -305,178 +254,6 @@ export default function EventSiteAdminPage() {
             {adminText(locale, 'chatSettingsNote')}
           </p>
           <ChatSection eventId={eventId} locale={locale} callApi={callApi} />
-
-          <h2 style={sectionTitleStyle}>
-            {adminText(locale, 'siteThemeColorLabel')}
-          </h2>
-          <p style={{ fontSize: 13, color: '#475569', marginTop: 2 }}>
-            {adminText(locale, 'siteThemeColorNote')}
-          </p>
-          <section style={{ ...siteCardStyle, padding: '16px 20px', marginTop: 8 }}>
-            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-              {SITE_THEME_COLOR_PRESETS.map((preset) => {
-                const selected = settings.themeColor === preset;
-                return (
-                  <button
-                    key={preset}
-                    type="button"
-                    title={preset}
-                    aria-pressed={selected}
-                    onClick={() => applyThemeColor(preset)}
-                    style={{
-                      width: 44,
-                      height: 44,
-                      borderRadius: '50%',
-                      backgroundColor: preset,
-                      border: selected
-                        ? '3px solid #0f172a'
-                        : '1px solid rgba(15, 23, 42, 0.25)',
-                      boxShadow: selected
-                        ? '0 0 0 2px #ffffff inset'
-                        : undefined,
-                      cursor: 'pointer',
-                      padding: 0,
-                    }}
-                  />
-                );
-              })}
-            </div>
-            <div
-              style={{
-                display: 'flex',
-                gap: 10,
-                alignItems: 'flex-end',
-                flexWrap: 'wrap',
-                marginTop: 16,
-              }}
-            >
-              <label style={{ ...siteLabelStyle, marginBottom: 0 }}>
-                #RRGGBB
-                <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                  <input
-                    style={{ ...siteInputStyle, width: 150 }}
-                    value={themeColorHex}
-                    placeholder="#d93a2b"
-                    onChange={(e) => handleThemeColorHexChange(e.target.value)}
-                  />
-                  <input
-                    type="color"
-                    value={settings.themeColor ?? '#d93a2b'}
-                    onChange={(e) => applyThemeColor(e.target.value)}
-                    style={{
-                      width: 48,
-                      height: 44,
-                      padding: 2,
-                      border: '1px solid #cbd5e1',
-                      borderRadius: 10,
-                      backgroundColor: '#ffffff',
-                      cursor: 'pointer',
-                    }}
-                  />
-                </span>
-              </label>
-              {settings.themeColor && (
-                <button
-                  type="button"
-                  style={smallButtonStyle}
-                  onClick={() => applyThemeColor(null)}
-                >
-                  {adminText(locale, 'siteThemeColorResetButton')}
-                </button>
-              )}
-            </div>
-            <p style={{ fontSize: 13, color: '#475569', marginTop: 12 }}>
-              {settings.themeColor ?? adminText(locale, 'siteThemeColorUnset')}
-            </p>
-          </section>
-
-          <h2 style={sectionTitleStyle}>
-            {adminText(locale, 'siteTopVisualLabel')}
-          </h2>
-          <section style={{ ...siteCardStyle, padding: '16px 20px', marginTop: 8 }}>
-            <label style={{ ...siteLabelStyle, marginBottom: 0 }}>
-              {adminText(locale, 'siteTopVisualModeLabel')}
-              <select
-                style={siteInputStyle}
-                value={settings.topVisual.mode}
-                onChange={(e) =>
-                  patch({
-                    topVisual: {
-                      ...settings.topVisual,
-                      mode: e.target.value === 'scrub' ? 'scrub' : 'single',
-                    },
-                  })
-                }
-              >
-                <option value="single">
-                  {adminText(locale, 'siteTopVisualSingle')}
-                </option>
-                <option value="scrub">
-                  {adminText(locale, 'siteTopVisualScrub')}
-                </option>
-              </select>
-            </label>
-            {settings.topVisual.images.map((url, i) => (
-              <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
-                <label style={{ ...siteLabelStyle, flex: 1, marginBottom: 0 }}>
-                  {adminText(locale, 'siteImageUrlLabel')} {i + 1}
-                  <input
-                    style={siteInputStyle}
-                    value={url}
-                    placeholder="https://"
-                    onChange={(e) => {
-                      const images = [...settings.topVisual.images];
-                      images[i] = e.target.value;
-                      patch({ topVisual: { ...settings.topVisual, images } });
-                    }}
-                  />
-                </label>
-                <button
-                  type="button"
-                  style={smallButtonStyle}
-                  onClick={() =>
-                    patch({
-                      topVisual: {
-                        ...settings.topVisual,
-                        images: settings.topVisual.images.filter(
-                          (_, j) => j !== i,
-                        ),
-                      },
-                    })
-                  }
-                >
-                  {adminText(locale, 'siteRemove')}
-                </button>
-              </div>
-            ))}
-            {settings.topVisual.images.length <
-              (settings.topVisual.mode === 'scrub' ? 7 : 1) && (
-              <button
-                type="button"
-                style={{ ...smallButtonStyle, marginTop: 12 }}
-                onClick={() =>
-                  patch({
-                    topVisual: {
-                      ...settings.topVisual,
-                      images: [...settings.topVisual.images, ''],
-                    },
-                  })
-                }
-              >
-                {adminText(locale, 'siteAddImage')}
-              </button>
-            )}
-          </section>
-
-          <h2 style={sectionTitleStyle}>
-            {adminText(locale, 'siteTopBlocksLabel')}
-          </h2>
-          <BlockEditor
-            blocks={settings.topBlocks}
-            locale={locale}
-            pages={sitePages}
-            onChange={(topBlocks: SiteBlock[]) => patch({ topBlocks })}
-          />
 
           <h2 style={sectionTitleStyle}>{adminText(locale, 'siteNoticesLabel')}</h2>
           <section style={{ ...siteCardStyle, padding: '16px 20px', marginTop: 8 }}>
@@ -658,116 +435,6 @@ export default function EventSiteAdminPage() {
               />
             </label>
           </section>
-
-          <h2 style={sectionTitleStyle}>{adminText(locale, 'siteSnsTitle')}</h2>
-          <section style={{ ...siteCardStyle, padding: '16px 20px', marginTop: 8 }}>
-            <label style={{ ...checkboxLabelStyle, marginTop: 0 }}>
-              <input
-                type="checkbox"
-                checked={settings.snsPostEnabled}
-                onChange={(e) => patch({ snsPostEnabled: e.target.checked })}
-              />
-              {adminText(locale, 'siteSnsEnabledLabel')}
-            </label>
-            <p style={{ fontSize: 12.5, color: '#64748b', lineHeight: 1.7, marginTop: 8 }}>
-              {adminText(locale, 'siteSnsNote')}
-            </p>
-            <span style={{ ...siteLabelStyle, marginTop: 14, marginBottom: 0 }}>
-              {adminText(locale, 'siteSnsFiltersLabel')}
-            </span>
-            {settings.snsFilters.map((filter, index) => (
-              <div
-                key={index}
-                style={{ display: 'flex', gap: 8, alignItems: 'center' }}
-              >
-                <input
-                  style={{ ...siteInputStyle, flex: 1 }}
-                  value={filter}
-                  onChange={(e) =>
-                    patch({
-                      snsFilters: settings.snsFilters.map((f, i) =>
-                        i === index ? e.target.value : f,
-                      ),
-                    })
-                  }
-                />
-                <button
-                  type="button"
-                  style={{ ...smallButtonStyle, marginTop: 6 }}
-                  onClick={() =>
-                    patch({
-                      snsFilters: settings.snsFilters.filter(
-                        (_, i) => i !== index,
-                      ),
-                    })
-                  }
-                >
-                  {adminText(locale, 'siteSnsFilterRemove')}
-                </button>
-              </div>
-            ))}
-            <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
-              {settings.snsFilters.length < MAX_SNS_FILTERS && (
-                <button
-                  type="button"
-                  style={smallButtonStyle}
-                  onClick={() =>
-                    patch({ snsFilters: [...settings.snsFilters, ''] })
-                  }
-                >
-                  {adminText(locale, 'siteSnsFilterAdd')}
-                </button>
-              )}
-              <button
-                type="button"
-                style={smallButtonStyle}
-                onClick={() => patch({ snsFilters: [...DEFAULT_SNS_FILTERS] })}
-              >
-                {adminText(locale, 'siteSnsFiltersReset')}
-              </button>
-            </div>
-          </section>
-
-          <h2 style={sectionTitleStyle}>
-            {adminText(locale, 'siteMapAddressLabel')}
-          </h2>
-          <section style={{ ...siteCardStyle, padding: '16px 20px', marginTop: 8 }}>
-            <label style={{ ...siteLabelStyle, marginBottom: 0 }}>
-              {adminText(locale, 'siteMapAddressLabel')}
-              <input
-                style={siteInputStyle}
-                value={settings.mapAddress}
-                onChange={(e) => patch({ mapAddress: e.target.value })}
-              />
-            </label>
-            <label style={{ ...siteLabelStyle, marginTop: 14, marginBottom: 0 }}>
-              {adminText(locale, 'siteMapNoteLabel')}
-              <input
-                style={siteInputStyle}
-                value={settings.mapNote}
-                onChange={(e) => patch({ mapNote: e.target.value })}
-              />
-            </label>
-          </section>
-
-          <LegalSection
-            eventId={eventId}
-            legal={settings.legal}
-            eventName={eventName}
-            mapAddress={settings.mapAddress}
-            userEmail={user.email}
-            locale={locale}
-            callApi={callApi}
-            onSaved={(legal) => patch({ legal })}
-          />
-
-          <SeoSection
-            eventId={eventId}
-            seo={settings.seo}
-            locale={locale}
-            callApi={callApi}
-            onSaved={(seo) => patch({ seo })}
-          />
 
           <div style={{ marginTop: 24 }}>
             <button
