@@ -371,7 +371,7 @@ describe('theme post input', () => {
   });
 });
 
-describe('SNS投稿キュー設定（snsPostEnabled / snsFilters）', () => {
+describe('SNS AI連携設定（snsPostEnabled / snsFilters）', () => {
   it('未設定はオフ＋既定の確認フィルター3件', () => {
     const settings = parseSiteSettings(undefined);
     expect(settings.snsPostEnabled).toBe(false);

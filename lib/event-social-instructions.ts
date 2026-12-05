@@ -49,7 +49,7 @@ export function buildSocialQueueInstructions(input: {
   return [
     '',
     '',
-    '私のイベントの「SNS投稿キュー」を確認して、たまっている投稿を Threads / Instagram に投稿してください。',
+    '私のイベントの「SNS AI連携」を確認して、たまっている投稿を Threads / Instagram に投稿してください。',
     'このキューには、特設サイトの「お題」に参拝者が投稿した内容が自動で入っています。',
     '',
     '■ 確認のしかた',
