@@ -38,6 +38,13 @@ service firebase.storage {
     match /events/{eventId}/campaign-files/{fileName} {
       allow read: if true;
     }
+    // 投稿写真（events/{eventId}/social-photos/...）:
+    // SNS 投稿キュー用の写真。アップロードは API 経由で Admin SDK が
+    // 行うため、クライアントからの書き込みは許可しない。
+    // 主催者の Muse が投稿に使うため、読み取りは公開する。
+    match /events/{eventId}/social-photos/{fileName} {
+      allow read: if true;
+    }
     // マルチテナント（ポータル）のアイコン画像: 本人だけが自分の場所へ
     // アップロードでき、表示は公開（ポータルのアイコンとして使うため）。
     match /portalIcons/{uid}/{fileName} {

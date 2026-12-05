@@ -2,10 +2,12 @@
 
 // app/event-admin/[eventId]/social/page.tsx
 // Push-taro 初詣 主催者向けの SNS AI連携画面。
-// 「お題」への参拝者の投稿が自動で入ったキューを一覧し（投稿待ち／
-// 投稿済み／見送り）、見送り・削除を行う。実際の SNS 投稿は製品では
-// 行わず、主催者自身の Muse がキュー確認 API を叩いて
-// 朝・昼・夜に半自動で行う。
+// 投稿作成フォーム（本文＋写真最大4枚）から主催者が直接キューに
+// 入れられるほか、「お題」への参拝者の投稿が自動で入ったキューを
+// 一覧し（投稿待ち／投稿済み／見送り）、見送り・削除を行う。
+// 手動作成は snsPostEnabled の対象外（町おこしと同じ。お題の自動
+// 投入だけが対象）。実際の SNS 投稿は製品では行わず、主催者自身の
+// Muse がキュー確認 API を叩いて朝・昼・夜に半自動で行う。
 // 接続は AI設定（AI編集キー）に一本化（2026-12-05）: AI編集キーでも
 // キュー確認ができるため、AI設定で接続済みの場合はこの画面での接続は
 // 不要。この画面の連携キーは、SNS 用にだけ Muse を繋ぐ場合の
@@ -13,7 +15,7 @@
 // AI への指示文はこの画面には表示しない（プロンプトは表に出さない）。
 // 指示文と確認フィルターは、キュー確認 API のレスポンスでサーバー側
 // から AI に渡る。
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { User, onAuthStateChanged, signOut } from 'firebase/auth';
 import { auth } from '@/lib/firebase-client';
@@ -78,6 +80,27 @@ const smallButtonStyle: React.CSSProperties = {
   cursor: 'pointer',
 };
 
+const formLabelStyle: React.CSSProperties = {
+  display: 'block',
+  fontSize: 13,
+  fontWeight: 600,
+  marginBottom: 12,
+};
+
+const textareaStyle: React.CSSProperties = {
+  display: 'block',
+  width: '100%',
+  padding: '11px 12px',
+  marginTop: 6,
+  border: '1px solid #cbd5e1',
+  borderRadius: 12,
+  fontSize: 14,
+  backgroundColor: '#ffffff',
+  boxSizing: 'border-box',
+  minHeight: 110,
+  resize: 'vertical',
+};
+
 const statusBadgeStyle = (status: SocialPostStatus): React.CSSProperties => ({
   fontSize: 11,
   fontWeight: 700,
@@ -107,6 +130,13 @@ export default function EventSocialAdminPage() {
   const [busy, setBusy] = useState(false);
   const [actingPostId, setActingPostId] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [postText, setPostText] = useState('');
+  const [draftPhotoUrls, setDraftPhotoUrls] = useState<string[]>([]);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [creatingPost, setCreatingPost] = useState(false);
+  const [photoMessage, setPhotoMessage] = useState('');
+  const [createMessage, setCreateMessage] = useState('');
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const callApi = useSiteCallApi(user, locale);
 
@@ -155,6 +185,76 @@ export default function EventSocialAdminPage() {
   useEffect(() => {
     if (user) void loadAll();
   }, [user, loadAll]);
+
+  const handlePhotoSelected = async (files: FileList | null) => {
+    if (!files || files.length === 0 || !user) return;
+    setPhotoMessage('');
+    const selected = Array.from(files);
+    if (draftPhotoUrls.length + selected.length > 4) {
+      setPhotoMessage(adminText(locale, 'socialPhotoLimit'));
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+    setUploadingPhoto(true);
+    try {
+      const idToken = await user.getIdToken();
+      const uploaded: string[] = [];
+      for (const file of selected) {
+        const form = new FormData();
+        form.append('file', file);
+        const res = await fetch(`/api/events/${eventId}/social-posts/photo`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${idToken}` },
+          body: form,
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(
+            data.error ?? adminText(locale, 'socialPhotoUploadFailed'),
+          );
+        }
+        uploaded.push(data.url as string);
+      }
+      setDraftPhotoUrls((current) => [...current, ...uploaded].slice(0, 4));
+    } catch (e) {
+      setPhotoMessage(
+        e instanceof Error
+          ? e.message
+          : adminText(locale, 'socialPhotoUploadFailed'),
+      );
+    } finally {
+      setUploadingPhoto(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const handleCreatePost = async () => {
+    setCreatingPost(true);
+    setCreateMessage('');
+    setError('');
+    try {
+      const data = await callApi(`/api/events/${eventId}/social-posts`, {
+        method: 'POST',
+        body: JSON.stringify({ text: postText, photoUrls: draftPhotoUrls }),
+      });
+      if (data.post) {
+        const created = data.post as SocialPostItem;
+        setPosts((current) => [
+          { ...created, destinations: created.destinations ?? [] },
+          ...current,
+        ]);
+      }
+      setPostText('');
+      setDraftPhotoUrls([]);
+      setCreateMessage(adminText(locale, 'socialCreated'));
+    } catch (e) {
+      setCreateMessage(
+        e instanceof Error ? e.message : adminText(locale, 'socialCreateFailed'),
+      );
+    } finally {
+      setCreatingPost(false);
+    }
+  };
 
   const handleSkip = async (post: SocialPostItem) => {
     setActingPostId(post.id);
@@ -296,6 +396,108 @@ export default function EventSocialAdminPage() {
             {adminText(locale, 'socialDisabledNote')}
           </p>
         )}
+
+        <h2 style={sectionTitleStyle}>
+          {adminText(locale, 'socialCreateTitle')}
+        </h2>
+        <section style={{ ...siteCardStyle, padding: '14px 18px', marginTop: 8 }}>
+          <label style={formLabelStyle}>
+            {adminText(locale, 'socialTextLabel')}
+            <textarea
+              style={textareaStyle}
+              value={postText}
+              onChange={(e) => setPostText(e.target.value)}
+              placeholder={adminText(locale, 'socialTextPlaceholder')}
+              maxLength={2200}
+            />
+          </label>
+          <p style={{ fontSize: 13, fontWeight: 600, margin: '4px 0 8px' }}>
+            {adminText(locale, 'socialPhotosLabel')}
+          </p>
+          {draftPhotoUrls.length > 0 && (
+            <div
+              style={{
+                display: 'flex',
+                gap: 8,
+                flexWrap: 'wrap',
+                marginBottom: 10,
+              }}
+            >
+              {draftPhotoUrls.map((url) => (
+                <span
+                  key={url}
+                  style={{ position: 'relative', display: 'inline-block' }}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={url}
+                    alt=""
+                    style={{
+                      width: 84,
+                      height: 84,
+                      objectFit: 'cover',
+                      borderRadius: 10,
+                      border: '1px solid #e2e8f0',
+                      display: 'block',
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDraftPhotoUrls((current) =>
+                        current.filter((item) => item !== url),
+                      )
+                    }
+                    style={{
+                      ...smallButtonStyle,
+                      padding: '2px 8px',
+                      fontSize: 11.5,
+                      marginTop: 4,
+                      width: '100%',
+                    }}
+                  >
+                    {adminText(locale, 'socialPhotoRemoveButton')}
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            multiple
+            hidden
+            onChange={(e) => void handlePhotoSelected(e.target.files)}
+          />
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={uploadingPhoto || draftPhotoUrls.length >= 4}
+            style={smallButtonStyle}
+          >
+            {adminText(locale, 'socialAddPhotoButton')}
+          </button>
+          {photoMessage && <p style={adminErrorTextStyle}>{photoMessage}</p>}
+          <div style={{ marginTop: 16 }}>
+            <button
+              type="button"
+              onClick={() => void handleCreatePost()}
+              disabled={creatingPost || !postText.trim()}
+              style={{
+                ...sitePrimaryButtonStyle,
+                opacity: creatingPost || !postText.trim() ? 0.6 : 1,
+              }}
+            >
+              {adminText(locale, 'socialCreateButton')}
+            </button>
+            {createMessage && (
+              <p style={{ fontSize: 13.5, color: '#334155', marginTop: 10 }}>
+                {createMessage}
+              </p>
+            )}
+          </div>
+        </section>
 
         <h2 style={sectionTitleStyle}>{adminText(locale, 'socialListTitle')}</h2>
         {posts.length === 0 ? (

@@ -2,9 +2,11 @@
 // Push-taro 初詣 の SNS 投稿キュー基盤（events/{eventId} 配下）。
 //
 // 仕様（町おこし・スタンプラリーの投稿キューと同じ半自動モデル）:
-// - 起点は「お題」への参加者投稿。サイト設定 snsPostEnabled が ON の
-//   イベントでは、投稿がそのまま「投稿待ちキュー」（socialPosts、
-//   status='queued'）に入る。
+// - 起点は2つ。(1)「お題」への参加者投稿: サイト設定 snsPostEnabled が
+//   ON のイベントでは、投稿がそのまま「投稿待ちキュー」（socialPosts、
+//   status='queued'）に入る。(2) 主催者の手動作成: 管理画面の投稿作成
+//   フォームから本文＋写真で直接キューに入れられる（町おこし型。
+//   主催者が作ること自体が意思表示のため snsPostEnabled の対象外）。
 // - 実際の SNS 投稿は製品ではなく **主催者自身の Muse** が行う
 //   （製品に Graph API は組まない）。主催者の Muse が朝・昼・夜に
 //   キュー確認 API を叩き、問題のないものを投稿して、完了 API で
@@ -253,6 +255,56 @@ export async function verifyQueueKeyHash(
   }
 }
 
+// ─── 純粋関数: 写真検証 ───
+
+/** 投稿写真1枚の上限サイズ。 */
+export const SOCIAL_PHOTO_MAX_BYTES = 5 * 1024 * 1024;
+
+/** 受け付ける写真の Content-Type と拡張子の対応。 */
+export const SOCIAL_PHOTO_EXTENSIONS: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+};
+
+export type SocialPhotoValidation =
+  | { ok: true; extension: string }
+  | { ok: false; error: string };
+
+/**
+ * 投稿写真の検証（純粋関数）。jpg/png/webp のみ、1枚5MBまで。
+ * 初詣にはレビュー写真のような既存の写真検証が無いため、町おこしの
+ * lib/event-review.ts の validateReviewPhoto と同じ形でここに置く。
+ * アップロード API が保存前に呼ぶ。
+ */
+export function validateSocialPhoto(input: {
+  contentType: string;
+  size: number;
+}): SocialPhotoValidation {
+  const extension = SOCIAL_PHOTO_EXTENSIONS[input.contentType];
+  if (!extension) {
+    return {
+      ok: false,
+      error: '写真は JPEG / PNG / WebP のいずれかでアップロードしてください',
+    };
+  }
+  if (!Number.isFinite(input.size) || input.size <= 0) {
+    return { ok: false, error: '写真ファイルが空です' };
+  }
+  if (input.size > SOCIAL_PHOTO_MAX_BYTES) {
+    return { ok: false, error: '写真は1枚5MBまでです' };
+  }
+  return { ok: true, extension };
+}
+
+/** 投稿写真の保存先パス。 */
+export function socialPhotoStoragePath(
+  eventId: string,
+  fileName: string,
+): string {
+  return `events/${eventId}/social-photos/${fileName}`;
+}
+
 /**
  * キーが1件も無い場合のタイミング均一化用ダミー。照合時間の差で
  * 「キーが発行されているか」を推測されないようにするためのもので、
@@ -336,6 +388,62 @@ export async function enqueueThemePostForSocial(
   });
   const snap = await ref.get();
   return mapSocialPost(snap.id, snap.data() ?? {});
+}
+
+/**
+ * 主催者が手動で投稿を作成してキュー（投稿待ち）に入れる。
+ * お題経由ではないため sourceThemePostId は null、authorName は空文字。
+ * snsPostEnabled はお題の自動投入だけを制御し、手動作成は対象外
+ * （町おこしと同じ。作る操作自体が主催者の意思表示）。
+ */
+export async function createSocialPost(
+  db: Firestore,
+  eventId: string,
+  value: ParsedSocialPostInput,
+): Promise<SocialPost> {
+  const ref = postsRef(db, eventId).doc();
+  await ref.set({
+    text: value.text,
+    photoUrls: value.photoUrls,
+    status: 'queued',
+    sourceThemePostId: null,
+    authorName: '',
+    createdAt: FieldValue.serverTimestamp(),
+    postedAt: null,
+    postedUrl: null,
+  });
+  const snap = await ref.get();
+  return mapSocialPost(snap.id, snap.data() ?? {});
+}
+
+/** 特設サイトの SNS 枠が公開 API で返す投稿の最大件数（新しい順）。 */
+export const MAX_PUBLIC_SOCIAL_POSTS = 50;
+
+/**
+ * 特設サイトの SNS 枠に出す投稿の選別（純粋関数）。
+ * 入力は新しい順（listSocialPosts の出力）前提で、その順を保つ。
+ * 可視ルール:
+ * - 主催者が投稿作成フォームで作った手動投稿だけ（sourceThemePostId
+ *   が null）。お題由来のキュー投稿はサイトのお題枠に出るため、
+ *   SNS 枠には出さない（二重表示の回避）。
+ * - 見送り（skipped）は出さない（主催者が「出さない」と決めたもの）。
+ *   投稿待ち（queued）と投稿済み（posted）は出す。削除済みは
+ *   ドキュメント自体が無いため自然に対象外。
+ */
+export function selectPublicSocialPosts(posts: SocialPost[]): SocialPost[] {
+  return posts
+    .filter(
+      (post) => post.sourceThemePostId === null && post.status !== 'skipped',
+    )
+    .slice(0, MAX_PUBLIC_SOCIAL_POSTS);
+}
+
+/** 特設サイトの SNS 枠用の公開投稿（新しい順）。 */
+export async function listPublicSocialPosts(
+  db: Firestore,
+  eventId: string,
+): Promise<SocialPost[]> {
+  return selectPublicSocialPosts(await listSocialPosts(db, eventId));
 }
 
 /** イベントの全キュー投稿（管理画面用、投稿済み・見送りも含む、新しい順）。 */
