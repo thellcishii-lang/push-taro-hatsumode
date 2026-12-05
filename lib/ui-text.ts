@@ -4804,10 +4804,10 @@ export const ADMIN_TEXT = {
     ko: '타임테이블(당일 일정)',
   },
   siteTimetableNote: {
-    ja: 'サイトのトップに時刻順で表示されます。1件も入力が無ければ、サイトには何も表示されません。未入力の行は保存されません。',
-    en: 'Shown on the site top in time order. If no items are entered, nothing appears on the site. Blank rows are not saved.',
-    zh: '会在网站顶部按时间顺序显示。一件都不输入时，网站上不会显示。未填写的行不会保存。',
-    ko: '사이트 톱에 시간 순으로 표시됩니다. 한 건도 입력하지 않으면 사이트에 표시되지 않습니다. 입력하지 않은 행은 저장되지 않습니다.',
+    ja: '特設サイトのタイムテーブルには、「行事予定」で登録した予定が日付ごとに表示されます。予定の追加・変更は行事予定の画面で行ってください。',
+    en: 'The timetable on the special site shows the entries registered under "Event schedule", grouped by date. Add or edit entries on the Event schedule screen.',
+    zh: '特设网站的时间表会按日期显示在“活动日程”中登记的安排。添加或修改请在活动日程页面进行。',
+    ko: '특설 사이트의 타임테이블에는 "행사 일정"에 등록한 일정이 날짜별로 표시됩니다. 일정의 추가·변경은 행사 일정 화면에서 해 주세요.',
   },
   siteTimetableTimeLabel: {
     ja: '時刻',
