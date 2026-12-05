@@ -67,6 +67,7 @@ import { getEvent } from './event-store';
 import { db } from './firebase-admin';
 import {
   consumeAiEditQuota,
+  findAiEditKeyEvent,
   verifyAiEditKey,
 } from './event-ai-edit';
 import { findOrganizerByOwnerUid, shouldBlockForPasswordChange } from './organizers';
@@ -172,4 +173,57 @@ export async function requireAiEditKey(
     };
   }
   return { keyId: verified.keyId, keyLabel: verified.label, event };
+}
+
+/**
+ * AI編集キー版のガード（発見エンドポイント GET /api/ai/v1/events 用）。
+ * イベントIDをパスに含まない入口: キー単体から所属イベントを特定する
+ * （lib/event-ai-edit.ts の findAiEditKeyEvent）。主催者がイベントIDを
+ * 知らなくてよいための入口で、ゲートは requireAiEditKey と同じ
+ * （キー不一致・失効済み=401、パスワード変更未完了=403、
+ * レート制限超過=429）。
+ */
+export async function requireAiEditKeyDiscovery(
+  request: Request,
+): Promise<
+  | { keyId: string; keyLabel: string; event: EventConfig }
+  | { error: NextResponse }
+> {
+  const presented = request.headers.get('X-AI-Key');
+  const resolved = await findAiEditKeyEvent(db, presented);
+  if (!resolved) {
+    return {
+      error: NextResponse.json(
+        {
+          error:
+            'AI編集キーが正しくありません。キーが失効している可能性があるため、主催者に管理画面でキーの状態を確認してもらってください。',
+        },
+        { status: 401 },
+      ),
+    };
+  }
+  const event = await getEvent(resolved.eventId);
+  if (!event) {
+    return {
+      error: NextResponse.json(
+        { error: 'イベントが見つかりません。' },
+        { status: 404 },
+      ),
+    };
+  }
+  const block = await passwordChangeBlock(event.ownerUid);
+  if (block) return { error: block };
+  const quota = await consumeAiEditQuota(db, resolved.eventId, resolved.keyId);
+  if (!quota.allowed) {
+    return {
+      error: NextResponse.json(
+        {
+          error: `利用回数の上限に達しました。${quota.retryAfterSeconds}秒ほど待ってから再試行してください。`,
+          retryAfterSeconds: quota.retryAfterSeconds,
+        },
+        { status: 429 },
+      ),
+    };
+  }
+  return { keyId: resolved.keyId, keyLabel: resolved.label, event };
 }

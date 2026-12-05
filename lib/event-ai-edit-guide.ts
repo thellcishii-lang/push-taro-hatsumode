@@ -11,6 +11,8 @@ export function aiEditEndpoints(origin: string, eventId: string) {
   const root = origin.replace(/\/+$/, '');
   const base = `${root}/api/ai/v1/events/${encodeURIComponent(eventId)}`;
   return {
+    /** キーだけで自分のイベントを特定する発見エンドポイント（eventId 不要）。 */
+    events: `${root}/api/ai/v1/events`,
     summary: base,
     siteSettings: `${base}/site-settings`,
     notices: `${base}/notices`,
@@ -48,14 +50,15 @@ export function buildAiEditGuide(origin: string): string {
 ## 接続方法
 
 - すべてのリクエストに、ヘッダ \`X-AI-Key: ＜主催者から受け取ったAI編集キー＞\` を付けてください。
-- URL の \`{eventId}\` は、主催者のイベントIDに置き換えてください（主催者に確認してください）。
+- イベントIDは主催者に聞く必要はありません。まず発見エンドポイント（GET ${ep.events}）にキーのヘッダだけでアクセスすると、あなたのキーが使えるイベント（id・名前・状態・期間）が返ります。以後の URL の \`{eventId}\` には、そこで得た id を入れてください。
 - リクエスト・レスポンスは JSON です（このガイドだけはテキストです）。
-- まずは現状まとめ（GET ${ep.summary}）を取得して、イベントの状態と各コンテンツの件数、出店者の一覧を把握してから編集してください。
+- イベントが分かったら、現状まとめ（GET ${ep.summary}）を取得して、イベントの状態と各コンテンツの件数、出店者の一覧を把握してから編集してください。
 
 ## できること（エンドポイント）
 
 | 操作 | メソッドとURL |
 |---|---|
+| あなたのイベントの取得（キーから特定） | GET ${ep.events} |
 | イベントの現状まとめ | GET ${ep.summary} |
 | サイト設定の取得・更新 | GET / PUT ${ep.siteSettings} |
 | お知らせの取得・追加 | GET / POST ${ep.notices} |

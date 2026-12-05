@@ -9,9 +9,11 @@ import { FieldValue, type Firestore } from 'firebase-admin/firestore';
 import {
   AI_EDIT_RATE_LIMIT_PER_DAY,
   AI_EDIT_RATE_LIMIT_PER_MINUTE,
+  aiEditKeyLookupHash,
   consumeAiEditQuota,
   emptyAiEditQuotaState,
   evaluateAiEditQuota,
+  findAiEditKeyEvent,
   generateAiEditKeyMaterial,
   issueAiEditKey,
   jstDayKey,
@@ -23,12 +25,45 @@ import {
   summarizeSiteSettingsDiff,
   verifyAiEditKey,
 } from './event-ai-edit';
+import { hashQueueKey } from './event-social';
 import { emptySiteSettings, type SiteSettings } from './event-site';
 
 // ---- フェイク Firestore（参照チェーンつき） ----
 
 interface DocEntry {
   data: Record<string, unknown>;
+}
+
+// docRef / collectionRef は parent 経由で互いを参照するため、
+// 戻り値の型を明示する（暗黙の循環参照で TS が推論できない）。
+interface FakeDocSnapshot {
+  exists: boolean;
+  id: string;
+  data: () => Record<string, unknown> | undefined;
+}
+interface FakeQueryDoc {
+  id: string;
+  data: () => Record<string, unknown>;
+  ref: FakeDocRef;
+}
+interface FakeDocRef {
+  id: string;
+  path: string;
+  parent: FakeCollectionRef;
+  get: () => Promise<FakeDocSnapshot>;
+  set: (data: Record<string, unknown>) => Promise<void>;
+  update: (data: Record<string, unknown>) => Promise<void>;
+  collection: (name: string) => FakeCollectionRef;
+}
+interface FakeCollectionRef {
+  parent: FakeDocRef | null;
+  doc: (id?: string) => FakeDocRef;
+  get: () => Promise<{ docs: FakeQueryDoc[] }>;
+  where: (
+    field: string,
+    op: string,
+    value: unknown,
+  ) => { get: () => Promise<{ docs: FakeQueryDoc[] }> };
 }
 
 function createFakeDb(seed: Record<string, Record<string, unknown>> = {}) {
@@ -50,11 +85,12 @@ function createFakeDb(seed: Record<string, Record<string, unknown>> = {}) {
     return out;
   };
 
-  function docRef(path: string) {
+  function docRef(path: string): FakeDocRef {
     const id = path.split('/').pop() ?? path;
     return {
       id,
       path,
+      parent: collectionRef(path.split('/').slice(0, -1).join('/')),
       get: async () => {
         const entry = store.get(path);
         return {
@@ -74,27 +110,62 @@ function createFakeDb(seed: Record<string, Record<string, unknown>> = {}) {
     };
   }
 
-  function collectionRef(path: string) {
+  function collectionRef(path: string): FakeCollectionRef {
+    const parentPath = path.split('/').slice(0, -1).join('/');
+    const listDocs = (filter?: (data: Record<string, unknown>) => boolean) => {
+      const prefix = `${path}/`;
+      const docs: FakeQueryDoc[] = [];
+      for (const [docPath, entry] of store) {
+        if (!docPath.startsWith(prefix)) continue;
+        const rest = docPath.slice(prefix.length);
+        if (rest.includes('/')) continue;
+        if (filter && !filter(entry.data)) continue;
+        docs.push({
+          id: rest,
+          data: () => ({ ...entry.data }),
+          ref: docRef(docPath),
+        });
+      }
+      return { docs };
+    };
     return {
+      parent: parentPath ? docRef(parentPath) : null,
       doc: (id?: string) =>
         docRef(`${path}/${id ?? `auto-${++autoId}`}`),
-      get: async () => {
-        const prefix = `${path}/`;
-        const docs: { id: string; data: () => Record<string, unknown> }[] = [];
-        for (const [docPath, entry] of store) {
-          if (!docPath.startsWith(prefix)) continue;
-          const rest = docPath.slice(prefix.length);
-          if (rest.includes('/')) continue;
-          docs.push({ id: rest, data: () => ({ ...entry.data }) });
-        }
-        return { docs };
-      },
+      get: async () => listDocs(),
+      where: (field: string, _op: string, value: unknown) => ({
+        get: async () =>
+          listDocs((data) => data[field] === value),
+      }),
     };
   }
 
   type DocRef = ReturnType<typeof docRef>;
   const db = {
     collection: (name: string) => collectionRef(name),
+    collectionGroup: (name: string) => ({
+      where: (field: string, _op: string, value: unknown) => ({
+        get: async () => {
+          const docs: {
+            id: string;
+            data: () => Record<string, unknown>;
+            ref: DocRef;
+          }[] = [];
+          for (const [docPath, entry] of store) {
+            const segments = docPath.split('/');
+            if (segments.length < 2) continue;
+            if (segments[segments.length - 2] !== name) continue;
+            if (entry.data[field] !== value) continue;
+            docs.push({
+              id: segments[segments.length - 1],
+              data: () => ({ ...entry.data }),
+              ref: docRef(docPath),
+            });
+          }
+          return { docs };
+        },
+      }),
+    }),
     runTransaction: async (
       updateFunction: (transaction: {
         get: (ref: DocRef) => Promise<unknown>;
@@ -312,6 +383,58 @@ describe('AI編集キー（発行・照合・失効）', () => {
   it('無いキーの失効は false', async () => {
     const { db } = createFakeDb();
     expect(await revokeAiEditKey(db, EVENT_ID, 'aikey_missing')).toBe(false);
+  });
+});
+
+describe('findAiEditKeyEvent（キーからのイベント発見）', () => {
+  it('発行したキーから所属イベントを特定でき、検索用ハッシュが保存される', async () => {
+    const { db, store } = createFakeDb();
+    const material = await issueAiEditKey(db, EVENT_ID, '自宅のClaude');
+    const saved = store.get(keysPath(material.keyId))?.data;
+    expect(saved?.keyLookupHash).toBe(aiEditKeyLookupHash(material.key));
+    // 検索用ハッシュから平文は復元できない（SHA-256 の16進文字列のみ）
+    expect(saved?.keyLookupHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(JSON.stringify(saved)).not.toContain(material.key);
+
+    const resolved = await findAiEditKeyEvent(db, material.key);
+    expect(resolved).toEqual({
+      eventId: EVENT_ID,
+      keyId: material.keyId,
+      label: '自宅のClaude',
+    });
+  });
+
+  it('複数イベントにキーがあっても、返るのはキーの所属イベントだけ', async () => {
+    const { db } = createFakeDb();
+    await issueAiEditKey(db, EVENT_ID, 'AI');
+    const other = await issueAiEditKey(db, 'event-2', 'AI');
+    const resolved = await findAiEditKeyEvent(db, other.key);
+    expect(resolved?.eventId).toBe('event-2');
+    expect(resolved?.keyId).toBe(other.keyId);
+  });
+
+  it('失効したキー・未知のキー・空のキーは特定できない', async () => {
+    const { db } = createFakeDb();
+    const material = await issueAiEditKey(db, EVENT_ID, 'AI');
+    await revokeAiEditKey(db, EVENT_ID, material.keyId);
+    expect(await findAiEditKeyEvent(db, material.key)).toBeNull();
+    expect(await findAiEditKeyEvent(db, 'unknown-key')).toBeNull();
+    expect(await findAiEditKeyEvent(db, '')).toBeNull();
+    expect(await findAiEditKeyEvent(db, null)).toBeNull();
+  });
+
+  it('検索用ハッシュの無い旧キーは引けない（再発行が必要）', async () => {
+    const legacyKey = 'legacy-key-123';
+    const { db } = createFakeDb({
+      [keysPath('aikey_legacy')]: {
+        keyHash: await hashQueueKey(legacyKey),
+        label: 'AI',
+        revokedAt: null,
+      },
+    });
+    // イベント配下の照合では通るが、発見では引けない
+    expect(await verifyAiEditKey(db, EVENT_ID, legacyKey)).not.toBeNull();
+    expect(await findAiEditKeyEvent(db, legacyKey)).toBeNull();
   });
 });
 

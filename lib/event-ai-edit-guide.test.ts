@@ -51,4 +51,14 @@ describe('buildAiEditGuide（接続ガイド本文）', () => {
       'https://example.com/api/ai/v1/events/evt-1',
     );
   });
+
+  it('イベントIDはキーからの発見で得る案内になっている', () => {
+    const guide = buildAiEditGuide('https://example.com');
+    // 発見エンドポイント（eventId 不要）が接続手順の入口になっている
+    expect(guide).toContain('GET https://example.com/api/ai/v1/events');
+    // 主催者にイベントIDを確認させる案内は残っていない
+    expect(guide).not.toContain('主催者に確認してください');
+    const endpoints = aiEditEndpoints('https://example.com/', 'evt-1');
+    expect(endpoints.events).toBe('https://example.com/api/ai/v1/events');
+  });
 });
