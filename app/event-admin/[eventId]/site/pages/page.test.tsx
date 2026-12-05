@@ -1,0 +1,142 @@
+// @vitest-environment jsdom
+// サイト編集画面の描画回帰テスト。
+// 認証状態が「未確定 → ログイン済み」に切り替わってもフックの数が
+// 変わらず、実データ相当の設定で最後まで描画できることを守る
+// （PR #40 でフックを早期リターンの後ろに置いて落ちた事故の再発防止）。
+import { describe, it, vi, beforeEach, afterEach, expect } from 'vitest';
+import React, { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { parseSiteSettings } from '@/lib/event-site';
+
+(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+
+const fakeUser = {
+  email: 'info@push-taro.com',
+  getIdToken: async () => 'fake-token',
+};
+
+vi.mock('firebase/auth', () => ({
+  onAuthStateChanged: (_auth: unknown, cb: (u: unknown) => void) => {
+    cb(fakeUser);
+    return () => {};
+  },
+  signOut: async () => {},
+  signInWithEmailAndPassword: async () => {},
+}));
+
+vi.mock('@/lib/firebase-client', () => ({ auth: {} }));
+
+vi.mock('next/navigation', () => ({
+  useParams: () => ({ eventId: 'S4G1nGh3lnmlgJEPC3W2' }),
+  useRouter: () => ({ push: () => {}, replace: () => {} }),
+  usePathname: () => '/event-admin/S4G1nGh3lnmlgJEPC3W2/site',
+}));
+
+const settings = parseSiteSettings({
+  themeColor: '#8e2a32',
+  topVisual: {
+    mode: 'scrub',
+    images: [
+      'https://example.com/frame-1.jpg',
+      'https://example.com/frame-2.jpg',
+      'https://example.com/frame-3.jpg',
+      'https://example.com/frame-4.jpg',
+      'https://example.com/frame-5.jpg',
+      'https://example.com/frame-6.jpg',
+      'https://example.com/frame-7.jpg',
+    ],
+  },
+  topBlocks: [],
+  mapAddress: '埼玉県日高市新堀833',
+  mapNote: 'JR川越線・八高線 高麗川駅から徒歩約20分',
+  notices: [
+    {
+      date: '2026-12-05',
+      text: '令和9年の初詣は1月10日まで。元日は歳旦祭と新年祈祷を行います。駐車場に限りがありますので、公共交通機関をご利用ください。',
+    },
+  ],
+  timetable: [
+    { time: '00:00', title: '歳旦祭', note: '新年最初の神事です' },
+    { time: '08:30', title: '授与所 受付開始', note: 'お守り・御朱印の授与は17:00まで' },
+    { time: '10:00', title: '新年祈祷 第1回' },
+    { time: '13:00', title: '新年祈祷 第2回' },
+    { time: '17:00', title: '授与所 受付終了' },
+  ],
+  theme: { enabled: true, title: '今年の抱負' },
+  snsPostEnabled: false,
+  legal: null,
+  seo: null,
+  chat: null,
+});
+
+const sitePage = {
+  id: 'NIXir69CcdZEVq2TyJ3S',
+  title: '高麗神社のご由緒',
+  topImageUrl: 'https://example.com/frame-4.jpg',
+  blocks: [
+    { type: 'heading-text', level: 2, heading: '高麗王若光をお祀りする社', text: '本文1' },
+    { type: 'heading-text', level: 2, heading: '出世開運の神様', text: '本文2' },
+    { type: 'text', text: '本文3' },
+  ],
+  published: true,
+  sortOrder: 0,
+};
+
+function jsonResponse(data: unknown) {
+  return {
+    ok: true,
+    status: 200,
+    json: async () => data,
+  } as Response;
+}
+
+beforeEach(() => {
+  vi.stubGlobal('fetch', async (path: string) => {
+    const p = String(path);
+    if (p.endsWith('/site-settings')) return jsonResponse({ siteEnabled: true, siteSettings: settings });
+    if (p.endsWith('/site-pages')) return jsonResponse({ pages: [sitePage] });
+    if (p.endsWith('/site/theme-posts')) return jsonResponse({ posts: [] });
+    if (p.endsWith('/custom-domain')) return jsonResponse({ domain: null });
+    if (p.endsWith('/chat/settings'))
+      return jsonResponse({ chat: settings.chat, billingOptionEnabled: false });
+    if (p.endsWith('/site-seo'))
+      return jsonResponse({
+        seo: settings.seo,
+        defaults: { title: '自動タイトル', description: '自動説明', keywords: '自動' },
+      });
+    if (p.match(/\/api\/events\/[^/]+$/)) return jsonResponse({ event: { name: '飯能神社' } });
+    return jsonResponse({});
+  });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+async function renderPage(element: React.ReactElement) {
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  await act(async () => {
+    root.render(element);
+  });
+  // 効果と fetch の解決を待つ
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 50));
+  });
+  return { container, root };
+}
+
+describe('site admin screens render', () => {
+  it('サイト編集 (site/pages) renders with real-ish data', async () => {
+    const { default: Page } = await import('./page');
+    const { container } = await renderPage(React.createElement(Page));
+    expect(container.textContent).toContain('高麗神社');
+  });
+
+  it('特設サイト設定TOP (site) renders with real-ish data', async () => {
+    const { default: Page } = await import('../page');
+    const { container } = await renderPage(React.createElement(Page));
+    expect(container.textContent).toContain('飯能神社');
+  });
+});
