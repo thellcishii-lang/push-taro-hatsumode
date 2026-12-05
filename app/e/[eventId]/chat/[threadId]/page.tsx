@@ -9,6 +9,7 @@ import { useParams } from 'next/navigation';
 import { User, onAuthStateChanged } from 'firebase/auth';
 import { auth } from '@/lib/firebase-client';
 import { ensureVisitorUser } from '@/lib/visitor-session';
+import { useExternalReturnBack } from '@/lib/external-return';
 import { normalizeLocale, type Locale } from '@/lib/i18n';
 import { uiText } from '@/lib/ui-text';
 import { adContainerStyle } from '@/components/AdsPublic';
@@ -59,6 +60,9 @@ export default function ChatThreadPage() {
   useEffect(() => {
     void ensureVisitorUser(auth);
   }, []);
+
+  // 特設サイトから直接入ってきた場合は、戻るリンクをサイトへ戻す
+  const back = useExternalReturnBack(`/e/${eventId}/chat`);
 
   const load = useCallback(async () => {
     if (!user) return;
@@ -136,10 +140,10 @@ export default function ChatThreadPage() {
     <main style={adContainerStyle}>
       <p style={{ margin: '0 0 8px' }}>
         <a
-          href={`/e/${eventId}/chat`}
+          href={back.href}
           style={{ fontSize: 14, fontWeight: 700, color: '#475569' }}
         >
-          ← {uiText(locale, 'chatTitle')}
+          ← {uiText(locale, back.external ? 'chatBackToEvent' : 'chatTitle')}
         </a>
       </p>
       <h1 style={{ fontSize: 19, fontWeight: 800, margin: '0 0 12px' }}>
