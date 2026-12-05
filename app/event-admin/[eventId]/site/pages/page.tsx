@@ -10,7 +10,7 @@
 // 説明ページの保存先は events/{eventId}/sitePages
 // （lib/event-site-pages.ts）、構造の保存先は siteSettings
 // （lib/event-site.ts、設定TOPと共通。読み込んだ全体を保存し直す）。
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { User, onAuthStateChanged, signOut } from 'firebase/auth';
 import { auth } from '@/lib/firebase-client';
@@ -25,6 +25,7 @@ import { AdminShell } from '@/components/AdminShell';
 import { CapWarningBanner } from '@/components/CapWarningBanner';
 import { AdminNav } from '../../AdminNav';
 import { BlockEditor } from '../BlockEditor';
+import { ThemeColorWheel } from '../ThemeColorWheel';
 import { LegalSection } from '../LegalSection';
 import { SeoSection } from '../SeoSection';
 import {
@@ -110,6 +111,23 @@ const SITE_THEME_COLOR_PRESETS = [
   '#3a3a3a', // 炭
 ] as const;
 
+/**
+ * ホイール横の名前付きプリセット（サイトビルダーのカラーパレットに
+ * 合わせた色味）。ホイールで回す前の当たりを付けるための色。
+ */
+const SITE_THEME_COLOR_NAMED_PRESETS = [
+  { key: 'siteThemeColorPresetBrown', hex: '#8a5a2b' },
+  { key: 'siteThemeColorPresetGreen', hex: '#5f7a38' },
+  { key: 'siteThemeColorPresetNavy', hex: '#1f3a5f' },
+  { key: 'siteThemeColorPresetWine', hex: '#7a2233' },
+  { key: 'siteThemeColorPresetLavender', hex: '#8a7fc4' },
+] as const;
+
+/** プレビュー（本家 push-taro.com）との postMessage 契約。 */
+const PREVIEW_ORIGIN = 'https://push-taro.com';
+const PREVIEW_COLOR_MESSAGE_TYPE = 'push-taro:preview-color';
+const PREVIEW_READY_MESSAGE_TYPE = 'push-taro:preview-ready';
+
 export default function EventSitePagesAdminPage() {
   const params = useParams<{ eventId: string }>();
   const eventId = params.eventId;
@@ -124,6 +142,10 @@ export default function EventSitePagesAdminPage() {
   const [siteEnabled, setSiteEnabled] = useState(false);
   const [settings, setSettings] = useState<SiteSettings | null>(null);
   const [themeColorHex, setThemeColorHex] = useState('');
+  /** 最後に読み込み／保存したテーマカラー（「元の色に戻す」の戻し先）。 */
+  const [savedThemeColor, setSavedThemeColor] = useState<string | null>(null);
+  const previewRef = useRef<HTMLIFrameElement | null>(null);
+  const themeColorRef = useRef<string | null>(null);
   const [loadMessage, setLoadMessage] = useState('');
   const [message, setMessage] = useState('');
   const [structureMessage, setStructureMessage] = useState('');
@@ -155,11 +177,12 @@ export default function EventSitePagesAdminPage() {
       if (settingsData?.siteSettings) {
         setSiteEnabled(settingsData.siteEnabled === true);
         setSettings(settingsData.siteSettings as SiteSettings);
-        setThemeColorHex(
+        const loadedColor =
           typeof settingsData.siteSettings?.themeColor === 'string'
             ? settingsData.siteSettings.themeColor
-            : '',
-        );
+            : null;
+        setThemeColorHex(loadedColor ?? '');
+        setSavedThemeColor(loadedColor);
       }
       setLoadMessage('');
     } catch (e) {
@@ -258,11 +281,12 @@ export default function EventSitePagesAdminPage() {
       });
       setSiteEnabled(data.siteEnabled === true);
       setSettings(data.siteSettings as SiteSettings);
-      setThemeColorHex(
+      const savedColor =
         typeof data.siteSettings?.themeColor === 'string'
           ? data.siteSettings.themeColor
-          : '',
-      );
+          : null;
+      setThemeColorHex(savedColor ?? '');
+      setSavedThemeColor(savedColor);
       setStructureMessage(adminText(locale, 'siteSaved'));
     } catch (e) {
       setStructureMessage(
@@ -301,6 +325,32 @@ export default function EventSitePagesAdminPage() {
     }
     // 形式が整うまでは themeColor を変えない（入力途中の文字列で壊さない）
   };
+
+  // --- プレビューへのライブ色送信 ---
+  // テーマカラーが変わるたびにプレビュー iframe へ色を送り、サイト側が
+  // 保存時と同じ生成で配色を組み直す。保存するまでは表示だけの上書き。
+  const sendPreviewColor = useCallback(() => {
+    previewRef.current?.contentWindow?.postMessage(
+      { type: PREVIEW_COLOR_MESSAGE_TYPE, color: themeColorRef.current },
+      PREVIEW_ORIGIN,
+    );
+  }, []);
+
+  useEffect(() => {
+    themeColorRef.current = settings?.themeColor ?? null;
+    sendPreviewColor();
+  }, [settings?.themeColor, sendPreviewColor]);
+
+  // サイト側の準備完了（push-taro:preview-ready）を受けて現在の色を送る。
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== PREVIEW_ORIGIN) return;
+      const data = event.data as { type?: unknown } | null;
+      if (data?.type === PREVIEW_READY_MESSAGE_TYPE) sendPreviewColor();
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [sendPreviewColor]);
 
   const siteUrl = `https://push-taro.com/hatsumode/site/${eventId}`;
 
@@ -342,9 +392,11 @@ export default function EventSitePagesAdminPage() {
       </p>
       <section style={{ ...siteCardStyle, padding: '16px 20px', marginTop: 8 }}>
         <iframe
+          ref={previewRef}
           src={siteUrl}
           title={adminText(locale, 'sitePreviewTitle')}
           loading="lazy"
+          onLoad={sendPreviewColor}
           style={{
             width: '100%',
             height: 560,
@@ -527,6 +579,70 @@ export default function EventSitePagesAdminPage() {
             {adminText(locale, 'siteThemeColorNote')}
           </p>
           <section style={{ ...siteCardStyle, padding: '16px 20px', marginTop: 8 }}>
+            <div
+              style={{
+                display: 'flex',
+                gap: 20,
+                flexWrap: 'wrap',
+                alignItems: 'flex-start',
+                marginBottom: 18,
+              }}
+            >
+              <ThemeColorWheel
+                color={settings.themeColor}
+                locale={locale}
+                onPick={applyThemeColor}
+              />
+              <div style={{ flex: 1, minWidth: 200 }}>
+                <p style={{ fontSize: 13, color: '#475569', marginTop: 2 }}>
+                  {adminText(locale, 'siteThemeColorWheelNote')}
+                </p>
+                <div
+                  style={{
+                    display: 'flex',
+                    gap: 8,
+                    flexWrap: 'wrap',
+                    marginTop: 10,
+                  }}
+                >
+                  {SITE_THEME_COLOR_NAMED_PRESETS.map((preset) => (
+                    <button
+                      key={preset.hex}
+                      type="button"
+                      onClick={() => applyThemeColor(preset.hex)}
+                      style={{
+                        ...smallButtonStyle,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 7,
+                      }}
+                    >
+                      <span
+                        style={{
+                          width: 14,
+                          height: 14,
+                          borderRadius: '50%',
+                          backgroundColor: preset.hex,
+                          border: '1px solid rgba(15, 23, 42, 0.25)',
+                        }}
+                      />
+                      {adminText(locale, preset.key)}
+                    </button>
+                  ))}
+                </div>
+                {settings.themeColor !== savedThemeColor && (
+                  <div style={{ marginTop: 12 }}>
+                    <button
+                      type="button"
+                      style={smallButtonStyle}
+                      onClick={() => applyThemeColor(savedThemeColor)}
+                    >
+                      {adminText(locale, 'siteThemeColorRestoreButton')}
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
               {SITE_THEME_COLOR_PRESETS.map((preset) => {
                 const selected = settings.themeColor === preset;
