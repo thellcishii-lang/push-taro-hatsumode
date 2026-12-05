@@ -189,6 +189,41 @@ describe('site admin screens render', () => {
     expect(container.querySelector('[role="dialog"]')).toBeNull();
   });
 
+  it('テーマカラーのパネルを開いてもプレビューより下のセクションが描画され、パネルは欄内に収まる', async () => {
+    const { default: Page } = await import('./page');
+    const { container } = await renderPage(React.createElement(Page));
+
+    const toggle = [...container.querySelectorAll('button[aria-expanded]')].find(
+      (b) => b.textContent?.includes('テーマカラー'),
+    );
+    expect(toggle).toBeDefined();
+    await act(async () => {
+      toggle!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    const dialog = container.querySelector('[role="dialog"]') as HTMLElement | null;
+    expect(dialog).not.toBeNull();
+
+    // (a) パネルを開いた状態でも、プレビューより下のセクション
+    // （説明ページ一覧・テーマカラー要約・トップ画像）が描画されている。
+    expect(container.textContent).toContain('説明ページ');
+    expect(container.textContent).toContain('トップ画像');
+    expect(container.textContent).toContain('#8e2a32');
+
+    // (b) ダイアログはプレビュー欄（iframe を含む section）の内側にある。
+    const previewSection = dialog!.closest('section');
+    expect(previewSection).not.toBeNull();
+    expect(previewSection!.contains(dialog)).toBe(true);
+    expect(previewSection!.querySelector('iframe')).not.toBeNull();
+
+    // (c) パネルはプレビュー欄の高さを超えないよう制限され、
+    // はみ出す内容はパネル内側でスクロールする。
+    expect(dialog!.style.maxHeight).toBe('calc(100% - 24px)');
+    expect(dialog!.style.display).toBe('flex');
+    expect(dialog!.style.flexDirection).toBe('column');
+    const content = dialog!.lastElementChild as HTMLElement;
+    expect(content.style.overflowY).toBe('auto');
+  });
+
   it('特設サイト設定TOP (site) renders with real-ish data', async () => {
     const { default: Page } = await import('../page');
     const { container } = await renderPage(React.createElement(Page));

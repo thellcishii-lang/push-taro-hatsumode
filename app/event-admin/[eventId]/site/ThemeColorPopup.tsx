@@ -4,6 +4,9 @@
 // テーマカラーの操作一式を、プレビューの上に重ねて出す浮動パネル。
 // ヘッダーを掴むとプレビュー欄の中でドラッグして動かせる
 // （マウス・タッチ両対応、パネルが欄の外にはみ出さないよう制限）。
+// パネルの高さはプレビュー欄の中に収まるよう制限し（maxHeight）、
+// はみ出す分はパネル内側をスクロールさせる。欄の外にはみ出して
+// 下のセクションを覆ったり、スクロール操作を奪ったりしないため。
 // 色を変えると親（サイト編集画面）の state が変わり、プレビューへ
 // postMessage で送られてその場で配色が組み直る。保存は従来どおり
 // 画面下部の保存ボタン（siteSettings の themeColor = 16進1値）。
@@ -144,6 +147,9 @@ export function ThemeColorPopup({
         ...(pos ? { left: pos.x, top: pos.y } : { top: 12, right: 12 }),
         width: PANEL_WIDTH,
         maxWidth: 'calc(100% - 16px)',
+        maxHeight: 'calc(100% - 24px)',
+        display: 'flex',
+        flexDirection: 'column',
         backgroundColor: '#ffffff',
         border: '1px solid #e2e8f0',
         borderRadius: 16,
@@ -159,6 +165,7 @@ export function ThemeColorPopup({
         onPointerCancel={endDrag}
         style={{
           display: 'flex',
+          flexShrink: 0,
           alignItems: 'center',
           justifyContent: 'space-between',
           gap: 8,
@@ -189,7 +196,14 @@ export function ThemeColorPopup({
         </button>
       </div>
 
-      <div style={{ padding: '14px 16px 16px' }}>
+      <div
+        style={{
+          padding: '14px 16px 16px',
+          overflowY: 'auto',
+          flex: '1 1 auto',
+          minHeight: 0,
+        }}
+      >
         <div style={{ display: 'flex', justifyContent: 'center' }}>
           <ThemeColorWheel color={color} locale={locale} onPick={onApply} />
         </div>
