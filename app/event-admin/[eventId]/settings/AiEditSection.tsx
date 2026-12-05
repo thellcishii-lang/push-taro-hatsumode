@@ -2,7 +2,7 @@
 
 // app/event-admin/[eventId]/settings/AiEditSection.tsx
 // イベント設定ページ内の「AI編集連携」セクション。
-// 主催者が AI編集キーを発行・失効し、接続ガイドの URL を確認し、
+// 主催者が AI編集キーを発行・失効し、
 // AI が行った編集の履歴を見るための画面部品。
 // キーの平文は発行直後だけ表示する（再表示はできない）。
 import { useCallback, useEffect, useState } from 'react';
@@ -127,11 +127,6 @@ export function AiEditSection({
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const guideUrl =
-    typeof window !== 'undefined'
-      ? `${window.location.origin}/ai-edit-guide`
-      : '/ai-edit-guide';
-
   const loadAll = useCallback(async () => {
     try {
       const [keysData, logsData] = await Promise.all([
@@ -224,24 +219,6 @@ export function AiEditSection({
 
   return (
     <div style={{ ...cardStyle, marginTop: 12, padding: 24 }}>
-      <p style={{ fontSize: 12.5, color: '#64748b', marginTop: 0 }}>
-        {adminText(locale, 'aiEditNote')}
-      </p>
-
-      <div style={{ marginBottom: 16 }}>
-        <span style={{ display: 'block', fontSize: 13, fontWeight: 600 }}>
-          {adminText(locale, 'aiEditGuideLabel')}
-        </span>
-        <a
-          href={guideUrl}
-          target="_blank"
-          rel="noreferrer"
-          style={{ fontSize: 13.5, fontWeight: 600, color: VIOLET, wordBreak: 'break-all' }}
-        >
-          {guideUrl}
-        </a>
-      </div>
-
       <label style={labelStyle}>
         {adminText(locale, 'aiEditLabelLabel')}
         <input

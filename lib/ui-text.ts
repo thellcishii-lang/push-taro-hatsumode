@@ -4029,12 +4029,6 @@ export const ADMIN_TEXT = {
     zh: 'AI 编辑連携',
     ko: 'AI 편집 연동',
   },
-  aiEditNote: {
-    ja: 'あなたが普段使っているAIに、キーと接続ガイドのURLを渡すと、この管理画面の編集（特設サイト設定・お知らせ・行事・説明ページ・お題・クーポン・プッシュの下書きと予約）を代わりに行ってくれます。削除とプッシュの即時送信はAIからはできません。',
-    en: 'Give your AI the key and the connection-guide URL, and it can edit this console for you (special-site settings, notices, schedule, info pages, theme, coupons, and push drafts/schedules). Deletion and instant push sending are not available to the AI.',
-    zh: '将密钥和连接指南的URL交给您平时使用的AI，它就能代替您编辑此管理画面（特设网站设置、通知、活动、说明页、主题、优惠券、推送草稿与预约）。AI无法删除内容，也无法即时发送推送。',
-    ko: '평소 쓰는 AI에 키와 연결 가이드 URL을 건네면, 이 관리 화면의 편집(특설 사이트 설정・공지・행사・설명 페이지・주제・쿠폰・푸시 초안과 예약)을 대신 수행합니다. 삭제와 푸시 즉시 전송은 AI에서 할 수 없습니다.',
-  },
   aiEditLabelLabel: {
     ja: 'キーの名前（どのAIか分かるメモ）',
     en: 'Key name (a note so you know which AI)',
@@ -4082,12 +4076,6 @@ export const ADMIN_TEXT = {
     en: 'Copy the message',
     zh: '复制连接消息',
     ko: '연결 메시지 복사',
-  },
-  aiEditGuideLabel: {
-    ja: 'AI向け接続ガイド（このURLをAIに渡してください）',
-    en: 'Connection guide for your AI (give this URL to your AI)',
-    zh: 'AI连接指南（请将此URL交给AI）',
-    ko: 'AI용 연결 가이드(이 URL을 AI에 건네주세요)',
   },
   aiEditKeysEmpty: {
     ja: '発行済みのキーはありません',
@@ -4834,10 +4822,28 @@ export const ADMIN_TEXT = {
     ko: 'AI 설정',
   },
   aiSettingsIntro: {
-    ja: 'AI編集キーを発行すると、AIと一緒にサイトが作れます。キーを発行すると接続メッセージが表示されるので、それをあなたがお使いのAIに貼るだけです。',
-    en: 'Issue an AI editing key to build the site together with your AI. When you issue a key, a connection message appears — just paste it to your own AI.',
-    zh: '发行 AI 编辑密钥后，即可与 AI 一起创建网站。发行密钥后会显示连接消息，只需将其粘贴给您使用的 AI。',
-    ko: 'AI 편집 키를 발급하면 AI와 함께 사이트를 만들 수 있습니다. 키를 발급하면 연결 메시지가 표시되니, 그것을 사용 중인 AI에게 붙여넣기만 하면 됩니다.',
+    ja: 'AI編集キーを発行すると、AIと一緒にサイトが作れます。発行したキーと接続ガイドを、あなたがお使いのAIに渡すだけです。',
+    en: 'Issue an AI editing key to build the site together with your AI. Just hand the issued key and the connection guide to your own AI.',
+    zh: '发行 AI 编辑密钥后，即可与 AI 一起创建网站。只需将发行的密钥和连接指南交给您使用的 AI。',
+    ko: 'AI 편집 키를 발급하면 AI와 함께 사이트를 만들 수 있습니다. 발급한 키와 연결 가이드를 사용 중인 AI에게 전달하기만 하면 됩니다.',
+  },
+  siteAiCreateTitle: {
+    ja: 'AIでサイト作成',
+    en: 'Build the site with AI',
+    zh: '用 AI 创建网站',
+    ko: 'AI로 사이트 만들기',
+  },
+  siteAiCreateNote: {
+    ja: '接続ガイドには、AIがサイトを編集するための接続方法とルールが書かれています。ガイドとキーをAIに渡すと、AIがサイトのたたき台を作り、直しは対話で進められます。',
+    en: 'The connection guide explains how your AI connects and the rules for editing the site. Hand the guide and your key to the AI, and it will draft the site; refinements happen through conversation.',
+    zh: '连接指南中写有 AI 连接并编辑网站的方法与规则。将指南和密钥交给 AI 后，AI 会先做出网站草稿，之后可通过对话修改。',
+    ko: '연결 가이드에는 AI가 사이트를 편집하기 위한 연결 방법과 규칙이 적혀 있습니다. 가이드와 키를 AI에게 전달하면 AI가 사이트 초안을 만들고, 수정은 대화로 진행할 수 있습니다.',
+  },
+  siteAiGuideButton: {
+    ja: 'AI向け接続ガイドを開く',
+    en: 'Open the AI connection guide',
+    zh: '打开 AI 连接指南',
+    ko: 'AI 연결 가이드 열기',
   },
   sitePagesHeading: {
     ja: '説明ページ',
