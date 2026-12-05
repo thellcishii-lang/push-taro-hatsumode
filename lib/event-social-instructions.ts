@@ -1,16 +1,18 @@
 // lib/event-social-instructions.ts
-// SNS 投稿キューのセットアップ案内文を組み立てる純粋関数。
+// SNS 投稿キューの進め方（指示文）を組み立てる純粋関数。
 //
-// 主催者が自分の Muse にそのまま渡せる指示文。管理画面
-// （クライアント）から使うため、サーバー専用コードは含めない。
+// この指示文は管理画面には一切表示しない（2026-12-05 決定:
+// プロンプトは表に出さない）。キュー確認 API のレスポンスに含めて
+// サーバー側でだけ返し、接続した AI が裏で読み込む。
 // 案内文には次を含める:
-// - キュー確認 API の URL と、連携キーの渡し方（ヘッダ X-Queue-Key）
+// - キュー確認 API の URL と、キーの渡し方（ヘッダ X-Queue-Key、
+//   または AI編集キーの X-AI-Key）
 // - 投稿先の振り分け（すべて Threads、Instagram は画像付きのみ）
 // - 確認フィルター（フィルターに触れるものは主催者の確認に回す）
 // - 朝・昼・夜に定期的に確認すること
 // - 投稿したら完了 API を呼ぶこと
-// キー（平文）は発行直後だけ案内文に差し込める。キーが未発行・再表示
-// できない場合はプレースホルダで示し、画面に恒常表示はしない。
+// キー（平文）はここには差し込まない（接続した AI は自分のキーを
+// 持っている）。key 引数は互換のため残し、常にプレースホルダで示す。
 
 export interface SocialQueueEndpoints {
   /** キュー確認 API（GET） */
@@ -32,8 +34,8 @@ export function socialQueueEndpoints(
 }
 
 /**
- * 主催者が自分の Muse に渡す指示文を組み立てる（純粋関数）。
- * key が null の場合はプレースホルダ（＜発行した連携キー＞）にする。
+ * 接続した AI 向けの指示文を組み立てる（純粋関数）。
+ * key は常にプレースホルダにする（平文はここに差し込まない）。
  * filters は確認フィルター（主催者の確認に回す条件）の一覧。
  */
 export function buildSocialQueueInstructions(input: {
@@ -41,7 +43,7 @@ export function buildSocialQueueInstructions(input: {
   key: string | null;
   filters: readonly string[];
 }): string {
-  const keyPart = input.key ?? '＜管理画面で発行した連携キー＞';
+  const keyPart = input.key ?? '＜あなたが持っているキー＞';
   const filterLines =
     input.filters.length > 0
       ? input.filters.map((filter) => `- ${filter}`).join('\n')
@@ -53,7 +55,7 @@ export function buildSocialQueueInstructions(input: {
     'このキューには、特設サイトの「お題」に参拝者が投稿した内容が自動で入っています。',
     '',
     '■ 確認のしかた',
-    `次のURLに、ヘッダ「X-Queue-Key: ${keyPart}」を付けて GET リクエストを送ると、投稿待ちの一覧（JSON）が返ります。`,
+    `次のURLに、ヘッダ「X-Queue-Key: ${keyPart}」を付けて GET リクエストを送ると、投稿待ちの一覧（JSON）が返ります。AI編集キーで接続している場合は、ヘッダ「X-AI-Key: ${keyPart}」でも同じように確認できます。`,
     input.endpoints.queueUrl,
     '一覧の各要素には、投稿ID（id）、本文（text）、写真のURL（photoUrls）、投稿先（destinations）が入っています。古い順に並んでいます。レスポンスには確認フィルター（filters）も入っています。',
     '',
@@ -76,7 +78,7 @@ export function buildSocialQueueInstructions(input: {
     'この確認と投稿を、毎日 朝・昼・夜の3回（目安: 9時ごろ・13時ごろ・20時ごろ）、定期実行で回してください。投稿待ちが無いときは何もしないでください。',
     '',
     '■ 注意',
-    '連携キーは他人に教えないでください。キーが漏れた可能性がある場合は、管理画面からキーを失効して新しいキーを発行するので、そのときは新しいキーを渡します。',
-    'キュー確認でエラー（401）になった場合は、キーが失効している可能性があります。その場合は私に知らせてください。',
+    'キーは他人に教えないでください。キーが漏れた可能性がある場合は、主催者が管理画面からキーを失効して新しいキーを発行するので、そのときは新しいキーを渡してもらってください。',
+    'キュー確認でエラー（401）になった場合は、キーが失効している可能性があります。その場合は主催者に知らせてください。',
   ].join('\n');
 }

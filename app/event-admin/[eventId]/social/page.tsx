@@ -1,12 +1,18 @@
 'use client';
 
 // app/event-admin/[eventId]/social/page.tsx
-// Push-taro 初詣 主催者向けの SNS 投稿キュー画面。
+// Push-taro 初詣 主催者向けの SNS AI連携画面。
 // 「お題」への参拝者の投稿が自動で入ったキューを一覧し（投稿待ち／
 // 投稿済み／見送り）、見送り・削除を行う。実際の SNS 投稿は製品では
-// 行わず、主催者自身の Muse が連携キーでキュー確認 API を叩いて
-// 朝・昼・夜に半自動で行う（この画面ではキーの発行・失効と、
-// Muse への案内文の表示を行う）。
+// 行わず、主催者自身の Muse がキュー確認 API を叩いて
+// 朝・昼・夜に半自動で行う。
+// 接続は AI設定（AI編集キー）に一本化（2026-12-05）: AI編集キーでも
+// キュー確認ができるため、AI設定で接続済みの場合はこの画面での接続は
+// 不要。この画面の連携キーは、SNS 用にだけ Muse を繋ぐ場合の
+// 予備の経路として残す。
+// AI への指示文はこの画面には表示しない（プロンプトは表に出さない）。
+// 指示文と確認フィルターは、キュー確認 API のレスポンスでサーバー側
+// から AI に渡る。
 import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { User, onAuthStateChanged, signOut } from 'firebase/auth';
@@ -30,10 +36,7 @@ import {
   useSiteCallApi,
 } from '../site/site-admin-common';
 import type { SocialDestination, SocialPostStatus } from '@/lib/event-social';
-import {
-  buildSocialQueueInstructions,
-  socialQueueEndpoints,
-} from '@/lib/event-social-instructions';
+import { socialQueueEndpoints } from '@/lib/event-social-instructions';
 
 interface SocialPostItem {
   id: string;
@@ -51,6 +54,11 @@ interface QueueKeyItem {
   id: string;
   createdAt: string;
   revokedAt: string | null;
+}
+
+interface AiEditKeyItem {
+  id: string;
+  revoked: boolean;
 }
 
 const sectionTitleStyle: React.CSSProperties = {
@@ -91,6 +99,7 @@ export default function EventSocialAdminPage() {
   const [snsPostEnabled, setSnsPostEnabled] = useState(false);
   const [snsFilters, setSnsFilters] = useState<string[]>([]);
   const [keys, setKeys] = useState<QueueKeyItem[]>([]);
+  const [hasAiConnection, setHasAiConnection] = useState(false);
   const [issuedKey, setIssuedKey] = useState<string | null>(null);
   const [loadMessage, setLoadMessage] = useState('');
   const [feedback, setFeedback] = useState('');
@@ -112,9 +121,12 @@ export default function EventSocialAdminPage() {
   const loadAll = useCallback(async () => {
     if (!user) return;
     try {
-      const [postsData, keysData, eventData] = await Promise.all([
+      const [postsData, keysData, aiKeysData, eventData] = await Promise.all([
         callApi(`/api/events/${eventId}/social-posts`),
         callApi(`/api/events/${eventId}/social-queue-keys`).catch(() => ({
+          keys: [],
+        })),
+        callApi(`/api/events/${eventId}/ai-edit-keys`).catch(() => ({
           keys: [],
         })),
         callApi(`/api/events/${eventId}`).catch(() => null),
@@ -127,6 +139,8 @@ export default function EventSocialAdminPage() {
           : [],
       );
       setKeys((keysData.keys as QueueKeyItem[]) ?? []);
+      const aiKeys = (aiKeysData.keys as AiEditKeyItem[]) ?? [];
+      setHasAiConnection(aiKeys.some((key) => !key.revoked));
       if (typeof eventData?.event?.name === 'string') {
         setEventName(eventData.event.name);
       }
@@ -219,22 +233,19 @@ export default function EventSocialAdminPage() {
     }
   };
 
-  const instructions =
+  const queueUrl =
     typeof window !== 'undefined'
-      ? buildSocialQueueInstructions({
-          endpoints: socialQueueEndpoints(window.location.origin, eventId),
-          key: issuedKey,
-          filters: snsFilters,
-        })
+      ? socialQueueEndpoints(window.location.origin, eventId).queueUrl
       : '';
 
-  const handleCopyInstructions = async () => {
+  const handleCopyKey = async () => {
+    if (!issuedKey) return;
     try {
-      await navigator.clipboard.writeText(instructions);
+      await navigator.clipboard.writeText(issuedKey);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
-      // コピーできない環境ではテキストエリアから手動でコピーしてもらう
+      // コピーできない環境では表示されたキーを手動でコピーしてもらう
     }
   };
 
@@ -414,7 +425,25 @@ export default function EventSocialAdminPage() {
 
         <h2 style={sectionTitleStyle}>{adminText(locale, 'socialKeysTitle')}</h2>
         <section style={{ ...siteCardStyle, padding: '14px 18px', marginTop: 8 }}>
+          {hasAiConnection && (
+            <p
+              style={{
+                fontSize: 13.5,
+                color: '#166534',
+                backgroundColor: '#dcfce7',
+                borderRadius: 12,
+                padding: '10px 14px',
+                lineHeight: 1.7,
+                marginTop: 0,
+              }}
+            >
+              {adminText(locale, 'socialAiConnectedNote')}
+            </p>
+          )}
           <p style={{ fontSize: 13, color: '#475569', lineHeight: 1.7, marginTop: 0 }}>
+            {adminText(locale, 'socialKeysFallbackNote')}
+          </p>
+          <p style={{ fontSize: 13, color: '#475569', lineHeight: 1.7 }}>
             {adminText(locale, 'socialKeysNote')}
           </p>
           <button
@@ -425,6 +454,46 @@ export default function EventSocialAdminPage() {
           >
             {adminText(locale, 'socialIssueKeyButton')}
           </button>
+          {issuedKey && (
+            <div
+              style={{
+                marginTop: 14,
+                padding: '12px 14px',
+                borderRadius: 12,
+                backgroundColor: '#fffbeb',
+                border: '1px solid #fde68a',
+              }}
+            >
+              <p style={{ fontSize: 12.5, color: '#92400e', marginTop: 0, lineHeight: 1.7 }}>
+                {adminText(locale, 'socialIssuedKeyNote')}
+              </p>
+              <code
+                style={{
+                  display: 'block',
+                  fontSize: 13,
+                  wordBreak: 'break-all',
+                  backgroundColor: '#ffffff',
+                  border: '1px solid #e2e8f0',
+                  borderRadius: 8,
+                  padding: '10px 12px',
+                }}
+              >
+                {issuedKey}
+              </code>
+              <p style={{ fontSize: 12.5, color: '#475569', margin: '10px 0 0', lineHeight: 1.7 }}>
+                {adminText(locale, 'socialQueueUrlLabel')}: {queueUrl}
+              </p>
+              <button
+                type="button"
+                style={{ ...smallButtonStyle, marginTop: 10 }}
+                onClick={() => void handleCopyKey()}
+              >
+                {copied
+                  ? adminText(locale, 'socialCopied')
+                  : adminText(locale, 'socialCopyKeyButton')}
+              </button>
+            </div>
+          )}
           {keys.length === 0 ? (
             <p style={{ fontSize: 13.5, color: '#64748b', marginTop: 12 }}>
               {adminText(locale, 'socialKeysEmpty')}
@@ -466,36 +535,6 @@ export default function EventSocialAdminPage() {
           )}
         </section>
 
-        <h2 style={sectionTitleStyle}>{adminText(locale, 'socialSetupTitle')}</h2>
-        <section style={{ ...siteCardStyle, padding: '14px 18px', marginTop: 8 }}>
-          <p style={{ fontSize: 13, color: '#475569', lineHeight: 1.7, marginTop: 0 }}>
-            {adminText(locale, 'socialSetupNote')}
-          </p>
-          <textarea
-            readOnly
-            value={instructions}
-            rows={18}
-            style={{
-              width: '100%',
-              boxSizing: 'border-box',
-              fontSize: 12.5,
-              lineHeight: 1.7,
-              padding: 12,
-              border: '1px solid #cbd5e1',
-              borderRadius: 12,
-              backgroundColor: '#f8fafc',
-            }}
-          />
-          <button
-            type="button"
-            style={{ ...smallButtonStyle, marginTop: 10 }}
-            onClick={() => void handleCopyInstructions()}
-          >
-            {copied
-              ? adminText(locale, 'socialCopied')
-              : adminText(locale, 'socialCopyButton')}
-          </button>
-        </section>
     </AdminShell>
   );
 }
