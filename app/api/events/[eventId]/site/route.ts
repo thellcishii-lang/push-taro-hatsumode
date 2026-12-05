@@ -6,10 +6,12 @@
 // フェーズ（開催前／開催中／終了後）はここで算出して渡す:
 // 終了後は本家が説明・告知・地図だけの構成に切り替える。
 import { NextResponse } from 'next/server';
+import { db } from '@/lib/firebase-admin';
 import { getEvent } from '@/lib/event-store';
 import { jstDateString } from '@/lib/event';
 import { sitePhaseFor, siteChatVisible } from '@/lib/event-site';
-import { listSitePages } from '@/lib/event-site-pages';
+import { listSitePages, listThemePosts } from '@/lib/event-site-pages';
+import { listPublicSocialPosts } from '@/lib/event-social';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,6 +29,16 @@ export async function GET(
   }
   const pages = await listSitePages(eventId, { publishedOnly: true });
   const settings = event.siteSettings;
+  // お題枠・SNS 枠（トップの2ボックス表示用）。
+  // お題は「現在の単一のお題」モデル（siteSettings.theme）で、投稿
+  // （themePosts）はお題の識別子を持たないため、グループは現在の
+  // お題1件だけになる（過去のお題の履歴はデータに無い）。
+  const themePosts = settings.theme.enabled
+    ? await listThemePosts(eventId)
+    : [];
+  const publicSocialPosts = settings.snsPostEnabled
+    ? await listPublicSocialPosts(db, eventId)
+    : [];
   return NextResponse.json({
     event: {
       name: event.name,
@@ -60,6 +72,44 @@ export async function GET(
       shopMode: settings.chat.shopMode,
       shopOpenEnabled: settings.chat.shopOpenEnabled,
       organizerShopEnabled: settings.chat.organizerShopEnabled,
+    },
+    // お題枠・SNS 枠の表示データ（トップで2ボックス並べる表示用）。
+    // 契約の詳細は PR 本文と lib/event-social.ts の
+    // selectPublicSocialPosts のコメントを参照。
+    // - themeEnabled / snsEnabled: 枠を出すかどうかのフラグ。
+    //   片方だけ有効なら本家側はその枠を全幅で出す。
+    // - themes: お題グループの配列。データモデルが「現在の単一の
+    //   お題」のため、要素は id='current' の1件だけ（お題が無効なら
+    //   空配列）。posts は非表示を除いた新しい順・最大50件で、
+    //   形は /site/theme の GET と同じ { id, name, text, createdAt }。
+    // - snsPosts: SNS 枠に出す主催者作成の投稿（新しい順・最大50件）。
+    //   可視ルールは selectPublicSocialPosts 参照（手動投稿のみ、
+    //   見送りは出さない）。snsPostEnabled が無効なら空配列。
+    //   postedUrl は投稿済みのときだけ入り、未投稿は null。
+    social: {
+      themeEnabled: settings.theme.enabled,
+      snsEnabled: settings.snsPostEnabled,
+      themes: settings.theme.enabled
+        ? [
+            {
+              id: 'current',
+              title: settings.theme.title,
+              posts: themePosts.map((post) => ({
+                id: post.id,
+                name: post.name,
+                text: post.text,
+                createdAt: post.createdAt,
+              })),
+            },
+          ]
+        : [],
+      snsPosts: publicSocialPosts.map((post) => ({
+        id: post.id,
+        text: post.text,
+        photoUrls: post.photoUrls,
+        createdAt: post.createdAt,
+        postedUrl: post.postedUrl,
+      })),
     },
     // 法務情報（利用規約・プライバシーポリシー・FAQ・特商法）。
     // null の項目は未編集で、本家側が既定文面に倒して表示する。
