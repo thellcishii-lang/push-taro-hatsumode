@@ -805,6 +805,12 @@ export const UI_TEXT = {
     zh: '返回活动页面',
     ko: '이벤트 페이지로 돌아가기',
   },
+  backToExhibitor: {
+    ja: '出店者画面に戻る',
+    en: 'Back to the exhibitor screen',
+    zh: '返回参展商页面',
+    ko: '출점자 화면으로 돌아가기',
+  },
   advertiserPageAds: {
     ja: '掲載中の広告',
     en: 'Published ad',

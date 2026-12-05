@@ -7,8 +7,10 @@
 // 身元は端末認証のみ。表示名は任意入力（端末にだけ保存する）。
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
-import { User, onAuthStateChanged, signInAnonymously } from 'firebase/auth';
+import { User, onAuthStateChanged } from 'firebase/auth';
 import { auth } from '@/lib/firebase-client';
+import { ensureVisitorUser } from '@/lib/visitor-session';
+import { useExternalReturnBack } from '@/lib/external-return';
 import { normalizeLocale, type Locale } from '@/lib/i18n';
 import { uiText } from '@/lib/ui-text';
 import { adContainerStyle } from '@/components/AdsPublic';
@@ -77,13 +79,16 @@ export default function ChatHomePage() {
     return onAuthStateChanged(auth, (u) => setUser(u));
   }, [eventId]);
 
+  // 端末認証の用意は共通ヘルパーに任せる。保存済みセッションの復元を
+  // 待ち、既存セッション（出店者・主催者）があれば絶対に上書きしない
+  // （復元前の user=null を見て匿名サインインすると、出店者セッションを
+  // 別タブごと壊してしまうため、この画面からは直接呼ばない）。
   useEffect(() => {
-    if (!user) {
-      signInAnonymously(auth).catch(() => {
-        // 失敗しても画面は止めない
-      });
-    }
-  }, [user]);
+    void ensureVisitorUser(auth);
+  }, []);
+
+  // 特設サイトから入ってきた場合は、戻るリンクをサイトへ戻す
+  const back = useExternalReturnBack(`/e/${eventId}`);
 
   const load = useCallback(async () => {
     if (!user) return;
@@ -360,7 +365,7 @@ export default function ChatHomePage() {
 
       <p style={{ marginTop: 24 }}>
         <a
-          href={`/e/${eventId}`}
+          href={back.href}
           style={{ fontSize: 14, fontWeight: 700, color: '#475569' }}
         >
           ← {uiText(locale, 'chatBackToEvent')}

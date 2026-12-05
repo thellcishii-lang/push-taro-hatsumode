@@ -6,8 +6,10 @@
 // イベント登録が必要。表示名は任意入力で端末にだけ保存する。
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
-import { User, onAuthStateChanged, signInAnonymously } from 'firebase/auth';
+import { User, onAuthStateChanged } from 'firebase/auth';
 import { auth } from '@/lib/firebase-client';
+import { ensureVisitorUser } from '@/lib/visitor-session';
+import { useExternalReturnBack } from '@/lib/external-return';
 import { normalizeLocale, type Locale } from '@/lib/i18n';
 import { uiText } from '@/lib/ui-text';
 import { adContainerStyle } from '@/components/AdsPublic';
@@ -49,13 +51,16 @@ export default function OpenChatRoomPage() {
     return onAuthStateChanged(auth, (u) => setUser(u));
   }, [eventId]);
 
+  // 端末認証の用意は共通ヘルパーに任せる。保存済みセッションの復元を
+  // 待ち、既存セッション（出店者・主催者）があれば絶対に上書きしない
+  // （復元前の user=null を見て匿名サインインすると、出店者セッションを
+  // 別タブごと壊してしまうため、この画面からは直接呼ばない）。
   useEffect(() => {
-    if (!user) {
-      signInAnonymously(auth).catch(() => {
-        // 失敗しても画面は止めない
-      });
-    }
-  }, [user]);
+    void ensureVisitorUser(auth);
+  }, []);
+
+  // 特設サイトから直接入ってきた場合は、戻るリンクをサイトへ戻す
+  const back = useExternalReturnBack(`/e/${eventId}/chat`);
 
   const load = useCallback(async () => {
     try {
@@ -131,10 +136,10 @@ export default function OpenChatRoomPage() {
     <main style={adContainerStyle}>
       <p style={{ margin: '0 0 8px' }}>
         <a
-          href={`/e/${eventId}/chat`}
+          href={back.href}
           style={{ fontSize: 14, fontWeight: 700, color: '#475569' }}
         >
-          ← {uiText(locale, 'chatTitle')}
+          ← {uiText(locale, back.external ? 'chatBackToEvent' : 'chatTitle')}
         </a>
       </p>
       <h1 style={{ fontSize: 19, fontWeight: 800, margin: '0 0 12px' }}>

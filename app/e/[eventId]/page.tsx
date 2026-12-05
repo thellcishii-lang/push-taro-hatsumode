@@ -20,9 +20,9 @@ import { useParams } from 'next/navigation';
 import {
   User,
   onAuthStateChanged,
-  signInAnonymously,
 } from 'firebase/auth';
 import { auth, requestFCMToken } from '@/lib/firebase-client';
+import { ensureVisitorUser } from '@/lib/visitor-session';
 import {
   SUPPORTED_LOCALES,
   resolveLocale,
@@ -318,11 +318,11 @@ export default function EventVisitorPage() {
 
   // 端末認証: 匿名認証でサインインし、端末の識別子（uid）を得る。
   // uid は端末側に保持されるため、同じ端末では同じ参拝者として扱われる。
+  // 実際のサインインは共通ヘルパー経由にする（保存済みセッションの復元を
+  // 待ち、出店者・主催者のセッションがあれば絶対に上書きしない）。
   useEffect(() => {
     if (!event || user) return;
-    signInAnonymously(auth).catch(() => {
-      // 失敗しても画面は止めない（登録ボタンの処理でも再試行する）
-    });
+    void ensureVisitorUser(auth);
   }, [event, user]);
 
   // 登録済みの端末には登録バナーを出さない: 開いたときに登録状態を確認し、
@@ -429,8 +429,13 @@ export default function EventVisitorPage() {
 
       let currentUser = user;
       if (!currentUser) {
-        currentUser = (await signInAnonymously(auth)).user;
-        setUser(currentUser);
+        // 復元待ち込みの共通ヘルパーで用意する（既存セッションは壊さない）
+        currentUser = await ensureVisitorUser(auth);
+        if (currentUser) setUser(currentUser);
+      }
+      if (!currentUser) {
+        setMessage(uiText(locale, 'registerFailed'));
+        return;
       }
       const idToken = await currentUser.getIdToken();
       const res = await fetch(`/api/events/${eventId}/register`, {
