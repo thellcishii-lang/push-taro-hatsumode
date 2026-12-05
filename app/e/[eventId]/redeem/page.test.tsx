@@ -12,8 +12,15 @@ import { createRoot, type Root } from 'react-dom/client';
 
 const EVENT_ID = 'S4G1nGh3lnmlgJEPC3W2';
 
+// セッションの合成 uid（テストごとに入れ替える）。
+// 既定はこのイベントの出店者（shop1）のセッション。
+let fakeUid = `exhibitor:${EVENT_ID}:shop1`;
+
 const fakeUser = {
   email: null,
+  get uid() {
+    return fakeUid;
+  },
   getIdToken: async () => 'fake-token',
 };
 
@@ -42,6 +49,7 @@ vi.mock('html5-qrcode', () => ({
 }));
 
 let exhibitorKind = 'shop';
+let fetchUrls: string[] = [];
 
 function jsonResponse(body: unknown) {
   return {
@@ -53,10 +61,13 @@ function jsonResponse(body: unknown) {
 
 beforeEach(() => {
   exhibitorKind = 'shop';
+  fakeUid = `exhibitor:${EVENT_ID}:shop1`;
+  fetchUrls = [];
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: unknown) => {
       const url = String(input);
+      fetchUrls.push(url);
       if (url.includes('/exhibitor-me')) {
         return jsonResponse({
           exhibitor: {
@@ -122,6 +133,29 @@ describe('消込ページのお店ページ導線', () => {
     ).toBeNull();
     expect(container.querySelector('a[href="#exhibitor-profile"]')).toBeNull();
     expect(container.querySelector('section#exhibitor-profile')).toBeNull();
+    await act(async () => root.unmount());
+  });
+});
+
+describe('別イベントの出店者セッション保持中', () => {
+  it('このイベントのログインフォームと案内が出て、exhibitor-me を引かない', async () => {
+    // 同じメールアドレスで他イベントにも出店し、そちらのセッションが
+    // 生きている状態でこの画面を開いたケース。以前はログインフォームが
+    // 出ず「このイベントに登録されていません」の誤案内になっていた。
+    fakeUid = 'exhibitor:OTHER_EVENT:shop9';
+    const { container, root } = await renderRedeem();
+    // このイベントのログインフォームが出る
+    expect(container.querySelector('input[type="email"]')).not.toBeNull();
+    // 別イベントのセッション保持中の案内が出る
+    expect(container.textContent).toContain(
+      '別のイベントの出店者としてログイン中です',
+    );
+    // 消込画面（お店ページ導線）は出ない
+    expect(
+      container.querySelector(`a[href="/e/${EVENT_ID}/exhibitors/shop1"]`),
+    ).toBeNull();
+    // このイベントの出店者でないセッションでは exhibitor-me を引かない
+    expect(fetchUrls.some((u) => u.includes('/exhibitor-me'))).toBe(false);
     await act(async () => root.unmount());
   });
 });

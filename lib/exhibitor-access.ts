@@ -170,13 +170,10 @@ return email.length > 0 && email.length <= 254 && EMAIL_PATTERN.test(email);
 
 // ─── セッション ───
 
-/**
-* 出店者セッション（カスタムトークン）の合成 uid。
-* そのイベント配下だけを指す一時的な ID で、Auth のアカウントではない。
-*/
-export function exhibitorSessionUid(eventId: string, exhibitorId: string): string {
-return `exhibitor:${eventId}:${exhibitorId}`;
-}
+// 合成 uid の組み立て・分解は lib/exhibitor-session-uid.ts に置く
+// （クライアント画面と形式を共有するため）。従来どおりこのモジュール
+// からも公開する。
+export { exhibitorSessionUid } from './exhibitor-session-uid';
 
 // ─── エラー ───
 

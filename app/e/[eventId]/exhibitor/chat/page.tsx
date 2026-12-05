@@ -17,6 +17,7 @@ import { User, onAuthStateChanged } from 'firebase/auth';
 import { auth } from '@/lib/firebase-client';
 import { normalizeLocale, type Locale } from '@/lib/i18n';
 import { redeemText } from '@/lib/ui-text';
+import { parseExhibitorSessionUid } from '@/lib/exhibitor-session-uid';
 import { formatHubTime, sortHubRows, type HubRow } from '@/lib/chat-hub';
 import {
   ChatMessages,
@@ -117,6 +118,13 @@ export default function ExhibitorChatPage() {
   const [roomMessages, setRoomMessages] = useState<OpenMessageItem[]>([]);
   const [siteOpen, setSiteOpen] = useState(false);
   const conversationRef = useRef<HTMLDivElement>(null);
+
+  // 別イベントの出店者セッション保持中は、このイベントのチャット API が
+  // 403 になる（Auth のセッションはオリジンに1つだけ）。その場合は
+  // 汎用の読み込み失敗ではなく、消込画面でのログインし直しを案内する。
+  const sessionRef = user ? parseExhibitorSessionUid(user.uid) : null;
+  const foreignExhibitorSession =
+    sessionRef !== null && sessionRef.eventId !== eventId;
 
   useEffect(() => {
     try {
@@ -533,7 +541,9 @@ export default function ExhibitorChatPage() {
 
       {loadFailed && (
         <p style={{ fontSize: 14, color: '#f87171', marginTop: 14 }}>
-          {redeemText(locale, 'chatLoadFailed')}
+          {foreignExhibitorSession
+            ? redeemText(locale, 'chatForeignSessionNote')
+            : redeemText(locale, 'chatLoadFailed')}
         </p>
       )}
 
