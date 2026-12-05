@@ -46,6 +46,8 @@ export const CHAT_THREAD_LIST_LIMIT = 50;
 export const CHAT_MESSAGE_LIST_LIMIT = 100;
 /** オープンチャットで返す発言の上限（新しい順）。 */
 export const OPEN_CHAT_LIST_LIMIT = 100;
+/** 特設サイトの公開フィードで返すオープンチャット発言の上限（SNS 枠と同じ50件）。 */
+export const MAX_PUBLIC_OPEN_CHAT_MESSAGES = 50;
 /** 投稿レート制限: 1分あたりの上限（スレッド・オープン合算）。 */
 export const CHAT_POST_RATE_LIMIT_PER_MINUTE = 20;
 /** AI が「返信待ち」として受け取るスレッドの上限。 */
