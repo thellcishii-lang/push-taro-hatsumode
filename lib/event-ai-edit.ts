@@ -236,8 +236,8 @@ export function summarizeSiteSettingsDiff(
   if (b.snsPostEnabled !== a.snsPostEnabled) {
     lines.push(
       a.snsPostEnabled
-        ? 'SNS投稿キューへの連携を有効にしました'
-        : 'SNS投稿キューへの連携を無効にしました',
+        ? 'SNS AI連携を有効にしました'
+        : 'SNS AI連携を無効にしました',
     );
   }
   if (!same(b.snsFilters, a.snsFilters)) {
