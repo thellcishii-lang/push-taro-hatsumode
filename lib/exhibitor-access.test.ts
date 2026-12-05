@@ -7,6 +7,7 @@ import {
   authenticateExhibitor,
   buildExhibitorPasswordEmail,
   buildExhibitorPasswordReissueEmail,
+  deleteExhibitorByOrganizer,
   ExhibitorAccessError,
   exhibitorRedeemUrl,
   generateAccessCode,
@@ -18,8 +19,10 @@ import {
   reissueExhibitorPassword,
   requestExhibitorPasswordReset,
   resolveAppOrigin,
+  updateExhibitorByOrganizer,
   verifyAccessCode,
   type ExhibitorAccessDeps,
+  type ExhibitorHistoryChecks,
   type StoredExhibitorAccess,
 } from './exhibitor-access';
 
@@ -28,11 +31,13 @@ const EMAIL = 'exhibitor@example.com';
 
 interface FakeRecord extends StoredExhibitorAccess {
   lang: string;
+  kind?: 'shop' | 'advertiser';
 }
 
 function fakeDeps(seed: FakeRecord[] = []) {
   const records = new Map<string, FakeRecord>();
-  for (const record of seed) records.set(record.id, { ...record });
+  for (const record of seed)
+    records.set(record.id, { kind: 'shop', ...record });
   let nextId = seed.length + 1;
   const sent: Array<{ to: string; subject: string; html: string }> = [];
 
@@ -50,7 +55,7 @@ function fakeDeps(seed: FakeRecord[] = []) {
     createExhibitor: vi.fn(
       async (
         _eventId: string,
-        input: { name: string; email: string; lang: 'ja' },
+        input: { name: string; email: string; lang: 'ja'; kind?: 'shop' | 'advertiser' },
       ) => {
         const id = `exhibitor-${nextId++}`;
         records.set(id, {
@@ -59,6 +64,7 @@ function fakeDeps(seed: FakeRecord[] = []) {
           email: input.email,
           accessCodeHash: null,
           lang: input.lang,
+          kind: input.kind ?? 'shop',
         });
         return { id };
       },
@@ -75,6 +81,23 @@ function fakeDeps(seed: FakeRecord[] = []) {
         if (record) record.email = email;
       },
     ),
+    updateExhibitor: vi.fn(
+      async (
+        _eventId: string,
+        exhibitorId: string,
+        fields: { name: string; email: string; kind: 'shop' | 'advertiser' },
+      ) => {
+        const record = records.get(exhibitorId);
+        if (record) {
+          record.name = fields.name;
+          record.email = fields.email;
+          record.kind = fields.kind;
+        }
+      },
+    ),
+    removeExhibitor: vi.fn(async (_eventId: string, exhibitorId: string) => {
+      records.delete(exhibitorId);
+    }),
   };
   const sendMail = vi.fn(
     async (args: { to: string; subject: string; html: string }) => {
@@ -433,5 +456,220 @@ describe('requestExhibitorPasswordReset', () => {
       requestExhibitorPasswordReset({ eventId: EVENT_ID, email: 'broken' }, deps),
     ).resolves.toBeUndefined();
     expect(sent).toHaveLength(0);
+  });
+});
+
+describe('updateExhibitorByOrganizer', () => {
+  it('名前・メール・種類を書き換え、パスワードのハッシュには触らない', async () => {
+    const { deps, records } = fakeDeps();
+    const registered = await registerExhibitor(
+      { eventId: EVENT_ID, name: 'テスト出店者', email: EMAIL },
+      deps,
+    );
+    const before = records.get(registered.exhibitorId);
+    const hashBefore = before?.accessCodeHash;
+    expect(hashBefore).toBeTruthy();
+
+    const result = await updateExhibitorByOrganizer(
+      {
+        eventId: EVENT_ID,
+        exhibitorId: registered.exhibitorId,
+        name: '直した出店者',
+        email: 'fixed@example.com',
+        kind: 'advertiser',
+      },
+      deps,
+    );
+    expect(result).toEqual({
+      exhibitorId: registered.exhibitorId,
+      email: 'fixed@example.com',
+    });
+    const after = records.get(registered.exhibitorId);
+    expect(after?.name).toBe('直した出店者');
+    expect(after?.email).toBe('fixed@example.com');
+    expect(after?.kind).toBe('advertiser');
+    // パスワードはそのまま（ハッシュ不変、新メール＋旧コードでログインできる）。
+    expect(after?.accessCodeHash).toBe(hashBefore);
+  });
+
+  it('メールを変えなければ重複チェックで自分に当たらない', async () => {
+    const { deps } = fakeDeps();
+    const registered = await registerExhibitor(
+      { eventId: EVENT_ID, name: 'テスト出店者', email: EMAIL },
+      deps,
+    );
+    await expect(
+      updateExhibitorByOrganizer(
+        {
+          eventId: EVENT_ID,
+          exhibitorId: registered.exhibitorId,
+          name: '名前だけ変更',
+          email: EMAIL,
+          kind: 'shop',
+        },
+        deps,
+      ),
+    ).resolves.toMatchObject({ exhibitorId: registered.exhibitorId });
+  });
+
+  it('別の出店者が使っているメールへは変えられない（409）', async () => {
+    const { deps, records } = fakeDeps();
+    await registerExhibitor(
+      { eventId: EVENT_ID, name: '先客', email: 'taken@example.com' },
+      deps,
+    );
+    const registered = await registerExhibitor(
+      { eventId: EVENT_ID, name: 'テスト出店者', email: EMAIL },
+      deps,
+    );
+    await expect(
+      updateExhibitorByOrganizer(
+        {
+          eventId: EVENT_ID,
+          exhibitorId: registered.exhibitorId,
+          name: 'テスト出店者',
+          email: 'taken@example.com',
+          kind: 'shop',
+        },
+        deps,
+      ),
+    ).rejects.toMatchObject({ status: 409 });
+    // 失敗時は元のまま。
+    expect(records.get(registered.exhibitorId)?.email).toBe(EMAIL);
+  });
+
+  it('名前が空なら 400、メール形式が不正なら 400', async () => {
+    const { deps } = fakeDeps();
+    const registered = await registerExhibitor(
+      { eventId: EVENT_ID, name: 'テスト出店者', email: EMAIL },
+      deps,
+    );
+    await expect(
+      updateExhibitorByOrganizer(
+        {
+          eventId: EVENT_ID,
+          exhibitorId: registered.exhibitorId,
+          name: '  ',
+          email: EMAIL,
+          kind: 'shop',
+        },
+        deps,
+      ),
+    ).rejects.toMatchObject({ status: 400 });
+    await expect(
+      updateExhibitorByOrganizer(
+        {
+          eventId: EVENT_ID,
+          exhibitorId: registered.exhibitorId,
+          name: 'テスト出店者',
+          email: 'broken',
+          kind: 'shop',
+        },
+        deps,
+      ),
+    ).rejects.toMatchObject({ status: 400 });
+  });
+
+  it('存在しない出店者は 404', async () => {
+    const { deps } = fakeDeps();
+    await expect(
+      updateExhibitorByOrganizer(
+        {
+          eventId: EVENT_ID,
+          exhibitorId: 'nope',
+          name: 'テスト出店者',
+          email: EMAIL,
+          kind: 'shop',
+        },
+        deps,
+      ),
+    ).rejects.toMatchObject({ status: 404 });
+  });
+});
+
+describe('deleteExhibitorByOrganizer', () => {
+  function fakeChecks(
+    overrides: Partial<ExhibitorHistoryChecks> = {},
+  ): ExhibitorHistoryChecks {
+    return {
+      countCoupons: vi.fn(async () => 0),
+      hasBillingRecords: vi.fn(async () => false),
+      hasAdRecords: vi.fn(async () => false),
+      ...overrides,
+    };
+  }
+
+  it('履歴のない出店者は削除できる', async () => {
+    const { deps, records } = fakeDeps();
+    const registered = await registerExhibitor(
+      { eventId: EVENT_ID, name: '間違えた出店者', email: EMAIL },
+      deps,
+    );
+    await deleteExhibitorByOrganizer(
+      { eventId: EVENT_ID, exhibitorId: registered.exhibitorId },
+      deps,
+      fakeChecks(),
+    );
+    expect(records.has(registered.exhibitorId)).toBe(false);
+  });
+
+  it('クーポンがある出店者は 409 で理由を返し、消えない', async () => {
+    const { deps, records } = fakeDeps();
+    const registered = await registerExhibitor(
+      { eventId: EVENT_ID, name: 'テスト出店者', email: EMAIL },
+      deps,
+    );
+    const error = await deleteExhibitorByOrganizer(
+      { eventId: EVENT_ID, exhibitorId: registered.exhibitorId },
+      deps,
+      fakeChecks({ countCoupons: vi.fn(async () => 2) }),
+    ).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ExhibitorAccessError);
+    expect(error).toMatchObject({ status: 409 });
+    expect((error as Error).message).toContain('クーポンが2件');
+    expect(records.has(registered.exhibitorId)).toBe(true);
+  });
+
+  it('店舗課金の記録がある出店者は 409 で消えない', async () => {
+    const { deps, records } = fakeDeps();
+    const registered = await registerExhibitor(
+      { eventId: EVENT_ID, name: 'テスト出店者', email: EMAIL },
+      deps,
+    );
+    const error = await deleteExhibitorByOrganizer(
+      { eventId: EVENT_ID, exhibitorId: registered.exhibitorId },
+      deps,
+      fakeChecks({ hasBillingRecords: vi.fn(async () => true) }),
+    ).catch((e: unknown) => e);
+    expect(error).toMatchObject({ status: 409 });
+    expect((error as Error).message).toContain('店舗課金');
+    expect(records.has(registered.exhibitorId)).toBe(true);
+  });
+
+  it('広告の記録がある出店者は 409 で消えない', async () => {
+    const { deps, records } = fakeDeps();
+    const registered = await registerExhibitor(
+      { eventId: EVENT_ID, name: 'テスト出店者', email: EMAIL },
+      deps,
+    );
+    const error = await deleteExhibitorByOrganizer(
+      { eventId: EVENT_ID, exhibitorId: registered.exhibitorId },
+      deps,
+      fakeChecks({ hasAdRecords: vi.fn(async () => true) }),
+    ).catch((e: unknown) => e);
+    expect(error).toMatchObject({ status: 409 });
+    expect((error as Error).message).toContain('広告');
+    expect(records.has(registered.exhibitorId)).toBe(true);
+  });
+
+  it('存在しない出店者は 404', async () => {
+    const { deps } = fakeDeps();
+    await expect(
+      deleteExhibitorByOrganizer(
+        { eventId: EVENT_ID, exhibitorId: 'nope' },
+        deps,
+        fakeChecks(),
+      ),
+    ).rejects.toMatchObject({ status: 404 });
   });
 });

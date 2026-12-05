@@ -27,9 +27,15 @@ import { db} from './firebase-admin';
 import {
 EVENT_EXHIBITORS_COLLECTION,
 createExhibitor,
+listCoupons,
 type EventExhibitor,
 type ExhibitorKind,
 } from './event-coupon';
+import {
+BILLING_PAYMENTS_COLLECTION,
+getShopBilling,
+} from './event-billing';
+import { getAdPlacement, getShopAd } from './event-ads';
 import { resolveLocale, type Locale} from './i18n';
 import { sendEmail} from './mailer';
 import { APP_ORIGIN, resolveAppOrigin } from './app-origin';
@@ -215,6 +221,14 @@ exhibitorId: string,
 encodedHash: string,
 ): Promise<void>;
 setEmail(eventId: string, exhibitorId: string, email: string): Promise<void>;
+/** 主催者の編集: 名前・メール・種類だけを書き換える（accessCode は触らない）。 */
+updateExhibitor(
+eventId: string,
+exhibitorId: string,
+fields: { name: string; email: string; kind: ExhibitorKind },
+): Promise<void>;
+/** ドキュメント自体の削除。履歴ガードは呼び出し側（deleteExhibitorByOrganizer）。 */
+removeExhibitor(eventId: string, exhibitorId: string): Promise<void>;
 }
 
 function exhibitorsRef(eventId: string) {
@@ -268,6 +282,17 @@ await exhibitorsRef(eventId)
 },
 async setEmail(eventId, exhibitorId, email) {
 await exhibitorsRef(eventId).doc(exhibitorId).update({ email});
+},
+async updateExhibitor(eventId, exhibitorId, fields) {
+// accessCode（パスワードのハッシュ）は項目に含めないので、編集しても
+// 発行済みパスワードはそのまま使える。chatActive や ad も同じドキュメント
+// の項目だが、ここでは触らない（編集対象は名前・メール・種類だけ）。
+await exhibitorsRef(eventId)
+.doc(exhibitorId)
+.update({ name: fields.name, email: fields.email, kind: fields.kind});
+},
+async removeExhibitor(eventId, exhibitorId) {
+await exhibitorsRef(eventId).doc(exhibitorId).delete();
 },
 };
 
@@ -577,4 +602,134 @@ await reissueExhibitorPassword(
 { eventId: input.eventId, exhibitorId: exhibitor.id, eventName: input.eventName},
 deps,
 );
+}
+
+// ─── 編集（主催者） ───
+
+/**
+* 出店者の登録情報を主催者が直す（名前・メールアドレス・種類）。
+* 間違えて登録した出店者を直すためのもの（2026-12-05 の E2E で必要になった）。
+* - 名前が空なら 400、メール形式が不正なら 400（登録と同じ検証）。
+* - メールを変える場合、同じイベント内の別の出店者が使っているメールなら 409。
+* - パスワード（accessCode のハッシュ）には触らない。メールを変えると
+* ログイン ID が新しいメールになるが、パスワードはそのまま使える。
+*/
+export async function updateExhibitorByOrganizer(
+input: {
+eventId: string;
+exhibitorId: string;
+name: string;
+email: string;
+kind: ExhibitorKind;
+},
+deps: ExhibitorAccessDeps = defaultDeps,
+): Promise<{ exhibitorId: string; email: string }> {
+const exhibitor = await deps.store.getById(input.eventId, input.exhibitorId);
+if (!exhibitor) throw new ExhibitorAccessError('出店者が見つかりません', 404);
+
+const name = input.name.trim();
+if (!name) throw new ExhibitorAccessError('出店者名が必要です', 400);
+const rawEmail = input.email.trim();
+if (!rawEmail) throw new ExhibitorAccessError('メールアドレスが必要です', 400);
+const email = normalizeExhibitorEmail(rawEmail);
+if (!isValidExhibitorEmail(email)) {
+throw new ExhibitorAccessError('メールアドレスの形式が正しくありません', 400);
+}
+if (email!== exhibitor.email) {
+const duplicate = await deps.store.findByEmail(input.eventId, email);
+if (duplicate && duplicate.id!== exhibitor.id) {
+throw new ExhibitorAccessError(
+'そのメールアドレスはこのイベントで既に登録されています',
+409,
+);
+}
+}
+
+await deps.store.updateExhibitor(input.eventId, exhibitor.id, {
+name,
+email,
+kind: input.kind,
+});
+return { exhibitorId: exhibitor.id, email};
+}
+
+// ─── 削除（主催者） ───
+
+/**
+* 削除ガード用の履歴チェック（テストで差し替え可能にする）。
+* どれか1つでも履歴があれば、その出店者は台帳の一部なので消さない。
+*/
+export interface ExhibitorHistoryChecks {
+countCoupons(eventId: string, exhibitorId: string): Promise<number>;
+hasBillingRecords(eventId: string, exhibitorId: string): Promise<boolean>;
+hasAdRecords(eventId: string, exhibitorId: string): Promise<boolean>;
+}
+
+const defaultHistoryChecks: ExhibitorHistoryChecks = {
+async countCoupons(eventId, exhibitorId) {
+const coupons = await listCoupons(eventId);
+return coupons.filter((coupon) => coupon.exhibitorId === exhibitorId).length;
+},
+async hasBillingRecords(eventId, exhibitorId) {
+// 店舗課金の契約ドキュメント（shopBillings/{exhibitorId}）か、入金記録
+// （billingPayments）のどちらかがあれば履歴あり。
+const billing = await getShopBilling(db, eventId, exhibitorId);
+if (billing) return true;
+const snap = await db
+.collection('events')
+.doc(eventId)
+.collection(BILLING_PAYMENTS_COLLECTION)
+.where('exhibitorId', '==', exhibitorId)
+.limit(1)
+.get();
+return!snap.empty;
+},
+async hasAdRecords(eventId, exhibitorId) {
+// 広告の内容は出店者ドキュメントの ad 項目（掲載中・申請中）、枠の状態は
+// adPlacements/{exhibitorId}。どちらかがあれば履歴あり。
+const ad = await getShopAd(eventId, exhibitorId);
+if (ad.live || ad.pending) return true;
+const placement = await getAdPlacement(eventId, exhibitorId);
+return placement!== null;
+},
+};
+
+/**
+* 出店者の削除（主催者）。間違えて登録しただけの出店者を消すためのもの。
+* - クーポン・店舗課金・広告のどれか1つでも履歴があれば 409 で理由を返して
+* 断る（履歴は台帳なので消さない。クーポンや課金・広告のドキュメント自体も
+* ここでは一切消さない）。
+* - 履歴が無ければ出店者ドキュメントを消す。チャットの有効化フラグ
+* （chatActive）は出店者ドキュメントの項目なので一緒に消える（独立した
+* 設定ドキュメントは無い。lib/event-chat-store.ts 参照）。
+*/
+export async function deleteExhibitorByOrganizer(
+input: { eventId: string; exhibitorId: string },
+deps: ExhibitorAccessDeps = defaultDeps,
+checks: ExhibitorHistoryChecks = defaultHistoryChecks,
+): Promise<void> {
+const exhibitor = await deps.store.getById(input.eventId, input.exhibitorId);
+if (!exhibitor) throw new ExhibitorAccessError('出店者が見つかりません', 404);
+
+const couponCount = await checks.countCoupons(input.eventId, exhibitor.id);
+if (couponCount > 0) {
+throw new ExhibitorAccessError(
+`この出店者にはクーポンが${couponCount}件登録されているため削除できません`,
+409,
+);
+}
+if (await checks.hasBillingRecords(input.eventId, exhibitor.id)) {
+throw new ExhibitorAccessError(
+'この出店者には店舗課金の記録があるため削除できません',
+409,
+);
+}
+if (await checks.hasAdRecords(input.eventId, exhibitor.id)) {
+throw new ExhibitorAccessError(
+'この出店者には広告の記録があるため削除できません',
+409,
+);
+}
+
+await deps.store.removeExhibitor(input.eventId, exhibitor.id);
 }

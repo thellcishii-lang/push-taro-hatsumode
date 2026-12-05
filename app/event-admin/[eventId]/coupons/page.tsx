@@ -2,7 +2,9 @@
 
 // app/event-admin/[eventId]/coupons/page.tsx
 // Push-taro 初詣 主催者向けのクーポン管理画面（管理画面③）。
-// 出店者（会社）の登録と、クーポンの登録・一覧を行う。クーポンはイベント全体で上限あり。
+// 出店者（会社）の登録・編集・削除と、クーポンの登録・一覧を行う。クーポンはイベント全体で上限あり。
+// 出店者の編集・削除は登録ミスの手直し用（2026-12-05）。削除は履歴
+// （クーポン・店舗課金・広告）がある出店者にはサーバーが理由を返して断る。
 // 案内PDFの管理は設定画面（④）に移した（2026-11-11）。
 // 画面の固定文は4言語辞書（lib/ui-text.ts の ADMIN_TEXT）。
 // 見た目は承認済みモック準拠。ログイン後は共通シェル（components/AdminShell）
@@ -13,7 +15,7 @@
 // 送信中はボタンの文言も「登録中…」に変えて手応えを出す。
 // 出店者一覧は100社規模でも使えるよう、検索＋先頭2社＋アコーディオンにし、
 // 行タップで下のクーポン一覧をその出店者だけに絞り込めるようにした。
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import {
   User,
@@ -173,6 +175,18 @@ export default function EventCouponAdminPage() {
   const [exhibitorSearch, setExhibitorSearch] = useState('');
   const [exhibitorsExpanded, setExhibitorsExpanded] = useState(false);
   const [couponExhibitorFilter, setCouponExhibitorFilter] = useState<string | null>(null);
+  // 出店者の編集（行の下に開くインラインフォーム）と削除。
+  const [editingExhibitorId, setEditingExhibitorId] = useState<string | null>(null);
+  const [editForm, setEditForm] = useState<{
+    name: string;
+    email: string;
+    kind: 'shop' | 'advertiser';
+  }>({ name: '', email: '', kind: 'shop' });
+  const [editError, setEditError] = useState('');
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  // 編集・削除の結果は一覧の近くに出す（成功文と、削除を断られた理由）。
+  const [exhibitorListMessage, setExhibitorListMessage] = useState('');
+  const [exhibitorListError, setExhibitorListError] = useState('');
 
   // 追加された行が見える位置までスクロールし、しばらくハイライトする。
   useEffect(() => {
@@ -321,6 +335,77 @@ export default function EventCouponAdminPage() {
     }
   };
 
+  // 出店者の編集フォームを開く（現在の値を入れた状態で）。
+  const handleStartEditExhibitor = (exhibitor: Exhibitor) => {
+    setEditingExhibitorId(exhibitor.id);
+    setEditForm({
+      name: exhibitor.name,
+      email: exhibitor.email ?? '',
+      kind: exhibitor.kind === 'advertiser' ? 'advertiser' : 'shop',
+    });
+    setEditError('');
+    setExhibitorListMessage('');
+    setExhibitorListError('');
+  };
+
+  // 出店者の編集を保存する。パスワードは変わらない（サーバー側で触らない）。
+  const handleSaveExhibitor = async (exhibitor: Exhibitor) => {
+    setBusy(true);
+    setEditError('');
+    try {
+      await callApi(`/api/events/${eventId}/exhibitors`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          exhibitorId: exhibitor.id,
+          name: editForm.name,
+          email: editForm.email,
+          kind: editForm.kind,
+        }),
+      });
+      setEditingExhibitorId(null);
+      setExhibitorListMessage(adminText(locale, 'exhibitorUpdated'));
+      await loadAll();
+    } catch (e) {
+      // メール重複（409）などの理由はフォームの中にそのまま出す。
+      setEditError(
+        e instanceof Error ? e.message : adminText(locale, 'exhibitorUpdateFailed'),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // 出店者の削除。履歴（クーポン・店舗課金・広告）がある出店者はサーバーが
+  // 409 で理由を返して断るので、その理由を一覧の近くにそのまま出す。
+  const handleDeleteExhibitor = async (exhibitor: Exhibitor) => {
+    if (
+      !window.confirm(
+        adminText(locale, 'exhibitorDeleteConfirm', { name: exhibitor.name }),
+      )
+    )
+      return;
+    setBusy(true);
+    setDeletingId(exhibitor.id);
+    setExhibitorListMessage('');
+    setExhibitorListError('');
+    try {
+      await callApi(`/api/events/${eventId}/exhibitors`, {
+        method: 'DELETE',
+        body: JSON.stringify({ exhibitorId: exhibitor.id }),
+      });
+      if (editingExhibitorId === exhibitor.id) setEditingExhibitorId(null);
+      setExhibitorListMessage(adminText(locale, 'exhibitorDeleted'));
+      await loadAll();
+    } catch (e) {
+      setExhibitorListError(
+        e instanceof Error ? e.message : adminText(locale, 'exhibitorDeleteFailed'),
+      );
+    } finally {
+      setBusy(false);
+      setDeletingId(null);
+    }
+  };
+
   const handleAddCoupon = async () => {
     setBusy(true);
     setPendingForm('coupon');
@@ -465,10 +550,16 @@ export default function EventCouponAdminPage() {
               placeholder={adminText(locale, 'exhibitorSearchPlaceholder')}
               aria-label={adminText(locale, 'exhibitorSearchPlaceholder')}
             />
+            {exhibitorListMessage && (
+              <p style={adminFeedbackStyle}>{exhibitorListMessage}</p>
+            )}
+            {exhibitorListError && (
+              <p style={adminErrorTextStyle}>{exhibitorListError}</p>
+            )}
             <div style={{ ...cardStyle, padding: '4px 20px', marginTop: 12 }}>
               {visibleExhibitors.map((exhibitor, i) => (
+                <Fragment key={exhibitor.id}>
                 <div
-                  key={exhibitor.id}
                   id={`admin-row-exhibitor-${exhibitor.id}`}
                   onClick={() => handleSelectExhibitor(exhibitor)}
                   style={{
@@ -550,8 +641,131 @@ export default function EventCouponAdminPage() {
                       {reissuingId === exhibitor.id && <ButtonSpinner />}
                       {adminText(locale, 'exhibitorReissueButton')}
                     </button>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleStartEditExhibitor(exhibitor);
+                      }}
+                      disabled={busy}
+                      style={{
+                        padding: '5px 12px',
+                        fontSize: 12.5,
+                        fontWeight: 600,
+                        borderRadius: 999,
+                        border: '1px solid #D9D4EC',
+                        backgroundColor: '#ffffff',
+                        color: VIOLET,
+                        cursor: 'pointer',
+                        whiteSpace: 'nowrap',
+                        opacity: busy ? 0.6 : 1,
+                      }}
+                    >
+                      {adminText(locale, 'exhibitorEditButton')}
+                    </button>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void handleDeleteExhibitor(exhibitor);
+                      }}
+                      disabled={busy}
+                      style={{
+                        padding: '5px 12px',
+                        fontSize: 12.5,
+                        fontWeight: 600,
+                        borderRadius: 999,
+                        border: '1px solid #D9D4EC',
+                        backgroundColor: '#ffffff',
+                        color: '#b91c1c',
+                        cursor: 'pointer',
+                        whiteSpace: 'nowrap',
+                        opacity: busy ? 0.6 : 1,
+                      }}
+                    >
+                      {deletingId === exhibitor.id && <ButtonSpinner />}
+                      {adminText(locale, 'exhibitorDeleteButton')}
+                    </button>
                   </span>
                 </div>
+                {editingExhibitorId === exhibitor.id && (
+                  <div
+                    style={{
+                      backgroundColor: '#F5F3FF',
+                      border: '1px solid #DDD6FE',
+                      borderRadius: 12,
+                      padding: 16,
+                      margin: '2px 0 12px',
+                    }}
+                  >
+                    <label style={labelStyle}>
+                      {adminText(locale, 'exhibitorNameLabel')}
+                      <input
+                        style={inputStyle}
+                        value={editForm.name}
+                        onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                      />
+                    </label>
+                    <label style={labelStyle}>
+                      {adminText(locale, 'exhibitorEmailLabel')}
+                      <input
+                        style={inputStyle}
+                        type="email"
+                        value={editForm.email}
+                        onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
+                      />
+                    </label>
+                    <label style={labelStyle}>
+                      {adminText(locale, 'exhibitorKindLabel')}
+                      <select
+                        style={inputStyle}
+                        value={editForm.kind}
+                        onChange={(e) =>
+                          setEditForm({
+                            ...editForm,
+                            kind: e.target.value as 'shop' | 'advertiser',
+                          })
+                        }
+                      >
+                        <option value="shop">{adminText(locale, 'adsKindShop')}</option>
+                        <option value="advertiser">
+                          {adminText(locale, 'adsKindAdvertiser')}
+                        </option>
+                      </select>
+                    </label>
+                    <p style={{ fontSize: 12, color: '#64748b', marginBottom: 10 }}>
+                      {adminText(locale, 'exhibitorEditEmailNote')}
+                    </p>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      <button
+                        onClick={() => void handleSaveExhibitor(exhibitor)}
+                        disabled={busy || !editForm.name.trim() || !editForm.email.trim()}
+                        style={{ ...primaryButtonStyle, padding: '9px 18px', fontSize: 13.5 }}
+                      >
+                        <span style={adminButtonContentStyle}>
+                          {busy && <ButtonSpinner />}
+                          {adminText(locale, 'saveButton')}
+                        </span>
+                      </button>
+                      <button
+                        onClick={() => setEditingExhibitorId(null)}
+                        disabled={busy}
+                        style={{
+                          padding: '9px 18px',
+                          fontSize: 13.5,
+                          fontWeight: 600,
+                          borderRadius: 12,
+                          border: '1px solid #D9D4EC',
+                          backgroundColor: '#ffffff',
+                          color: VIOLET,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {adminText(locale, 'cancelButton')}
+                      </button>
+                    </div>
+                    {editError && <p style={adminErrorTextStyle}>{editError}</p>}
+                  </div>
+                )}
+                </Fragment>
               ))}
               {matchedExhibitors.length === 0 && (
                 <p style={{ fontSize: 13, color: '#64748b', padding: '12px 0', margin: 0 }}>

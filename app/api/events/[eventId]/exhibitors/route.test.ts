@@ -2,12 +2,17 @@
 // 登録 POST が lib の mailSent（パスワードメールの送信成否）を捨てずに
 // レスポンスへ返すことを検証する。画面側は mailSent=false のとき成功文と
 // 別に警告を出すため、この受け渡しが要る。
+// 編集 PATCH・削除 DELETE は、lib の ExhibitorAccessError のステータスと
+// 理由（特に削除ガードの 409）をそのまま返すこと、所有者でなければ
+// lib を呼ばずに弾くことを検証する。
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   requireEventOwner: vi.fn(),
   listExhibitors: vi.fn(),
   registerExhibitor: vi.fn(),
+  updateExhibitorByOrganizer: vi.fn(),
+  deleteExhibitorByOrganizer: vi.fn(),
 }));
 
 vi.mock('@/lib/event-auth', () => ({
@@ -27,9 +32,12 @@ vi.mock('@/lib/exhibitor-access', () => ({
     }
   },
   registerExhibitor: mocks.registerExhibitor,
+  updateExhibitorByOrganizer: mocks.updateExhibitorByOrganizer,
+  deleteExhibitorByOrganizer: mocks.deleteExhibitorByOrganizer,
 }));
 
-import { POST } from './route';
+import { DELETE, PATCH, POST } from './route';
+import { ExhibitorAccessError } from '@/lib/exhibitor-access';
 
 const EVENT_ID = 'event-1';
 const EMAIL = 'exhibitor@example.com';
@@ -85,5 +93,132 @@ describe('POST /api/events/[eventId]/exhibitors', () => {
     const body = await response.json();
     expect(body.mailSent).toBe(false);
     expect(body.exhibitor.id).toBe('exh-1');
+  });
+});
+
+function patchRequest(payload: Record<string, unknown>) {
+  return new Request(`http://localhost/api/events/${EVENT_ID}/exhibitors`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
+
+function deleteRequest(payload: Record<string, unknown>) {
+  return new Request(`http://localhost/api/events/${EVENT_ID}/exhibitors`, {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
+
+describe('PATCH /api/events/[eventId]/exhibitors', () => {
+  it('編集でき、更新後の出店者を返す', async () => {
+    mocks.updateExhibitorByOrganizer.mockResolvedValue({
+      exhibitorId: 'exh-1',
+      email: 'fixed@example.com',
+    });
+    mocks.listExhibitors.mockResolvedValue([
+      { id: 'exh-1', name: '直した出店者', email: 'fixed@example.com', kind: 'advertiser' },
+    ]);
+    const response = await PATCH(
+      patchRequest({
+        exhibitorId: 'exh-1',
+        name: '直した出店者',
+        email: 'fixed@example.com',
+        kind: 'advertiser',
+      }),
+      { params: Promise.resolve({ eventId: EVENT_ID }) },
+    );
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.exhibitor.name).toBe('直した出店者');
+    expect(mocks.updateExhibitorByOrganizer).toHaveBeenCalledWith({
+      eventId: EVENT_ID,
+      exhibitorId: 'exh-1',
+      name: '直した出店者',
+      email: 'fixed@example.com',
+      kind: 'advertiser',
+    });
+  });
+
+  it('メールの重複は lib の 409 と理由をそのまま返す', async () => {
+    mocks.updateExhibitorByOrganizer.mockRejectedValue(
+      new ExhibitorAccessError(
+        'そのメールアドレスはこのイベントで既に登録されています',
+        409,
+      ),
+    );
+    const response = await PATCH(
+      patchRequest({ exhibitorId: 'exh-1', name: '名前', email: EMAIL, kind: 'shop' }),
+      { params: Promise.resolve({ eventId: EVENT_ID }) },
+    );
+    expect(response.status).toBe(409);
+    const body = await response.json();
+    expect(body.error).toContain('既に登録されています');
+  });
+
+  it('所有者でなければ lib を呼ばずに弾く', async () => {
+    const { NextResponse } = await import('next/server');
+    mocks.requireEventOwner.mockResolvedValue({
+      error: NextResponse.json({ error: '権限がありません' }, { status: 403 }),
+    });
+    const response = await PATCH(
+      patchRequest({ exhibitorId: 'exh-1', name: '名前', email: EMAIL }),
+      { params: Promise.resolve({ eventId: EVENT_ID }) },
+    );
+    expect(response.status).toBe(403);
+    expect(mocks.updateExhibitorByOrganizer).not.toHaveBeenCalled();
+  });
+
+  it('exhibitorId が無ければ 400', async () => {
+    const response = await PATCH(patchRequest({ name: '名前', email: EMAIL }), {
+      params: Promise.resolve({ eventId: EVENT_ID }),
+    });
+    expect(response.status).toBe(400);
+    expect(mocks.updateExhibitorByOrganizer).not.toHaveBeenCalled();
+  });
+});
+
+describe('DELETE /api/events/[eventId]/exhibitors', () => {
+  it('履歴のない出店者を削除できる', async () => {
+    mocks.deleteExhibitorByOrganizer.mockResolvedValue(undefined);
+    const response = await DELETE(deleteRequest({ exhibitorId: 'exh-1' }), {
+      params: Promise.resolve({ eventId: EVENT_ID }),
+    });
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.ok).toBe(true);
+    expect(mocks.deleteExhibitorByOrganizer).toHaveBeenCalledWith({
+      eventId: EVENT_ID,
+      exhibitorId: 'exh-1',
+    });
+  });
+
+  it('履歴がある場合は lib の 409 と理由をそのまま返す', async () => {
+    mocks.deleteExhibitorByOrganizer.mockRejectedValue(
+      new ExhibitorAccessError(
+        'この出店者にはクーポンが2件登録されているため削除できません',
+        409,
+      ),
+    );
+    const response = await DELETE(deleteRequest({ exhibitorId: 'exh-1' }), {
+      params: Promise.resolve({ eventId: EVENT_ID }),
+    });
+    expect(response.status).toBe(409);
+    const body = await response.json();
+    expect(body.error).toContain('削除できません');
+  });
+
+  it('所有者でなければ lib を呼ばずに弾く', async () => {
+    const { NextResponse } = await import('next/server');
+    mocks.requireEventOwner.mockResolvedValue({
+      error: NextResponse.json({ error: '権限がありません' }, { status: 403 }),
+    });
+    const response = await DELETE(deleteRequest({ exhibitorId: 'exh-1' }), {
+      params: Promise.resolve({ eventId: EVENT_ID }),
+    });
+    expect(response.status).toBe(403);
+    expect(mocks.deleteExhibitorByOrganizer).not.toHaveBeenCalled();
   });
 });
