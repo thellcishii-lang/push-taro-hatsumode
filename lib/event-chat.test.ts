@@ -139,6 +139,34 @@ describe('parseChatThread / parseChatMessage / parseOpenChatMessage', () => {
       })?.hidden,
     ).toBe(false);
   });
+
+  it('オープンチャットの発言の画像 URL（文字列だけ・最大4枚、無ければ空配列）', () => {
+    expect(
+      parseOpenChatMessage('o1', {
+        roomId: 'site',
+        memberId: 'm1',
+        text: '写真つき',
+        photoUrls: ['https://example.com/1.jpg', 42, '', 'https://example.com/2.jpg'],
+      })?.photoUrls,
+    ).toEqual(['https://example.com/1.jpg', 'https://example.com/2.jpg']);
+    expect(
+      parseOpenChatMessage('o1', {
+        roomId: 'site',
+        memberId: 'm1',
+        text: '写真つき',
+        photoUrls: ['1', '2', '3', '4', '5'].map(
+          (n) => `https://example.com/${n}.jpg`,
+        ),
+      })?.photoUrls,
+    ).toHaveLength(4);
+    expect(
+      parseOpenChatMessage('o1', {
+        roomId: 'site',
+        memberId: 'm1',
+        text: '文字だけ',
+      })?.photoUrls,
+    ).toEqual([]);
+  });
 });
 
 describe('evaluateChatPostQuota（1分20件まで）', () => {

@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   listSitePages: vi.fn(),
   listThemePosts: vi.fn(),
   listPublicSocialPosts: vi.fn(),
+  listOpenChatMessages: vi.fn(),
 }));
 
 vi.mock('@/lib/firebase-admin', () => ({
@@ -24,9 +25,15 @@ vi.mock('@/lib/event-site-pages', () => ({
 vi.mock('@/lib/event-social', () => ({
   listPublicSocialPosts: mocks.listPublicSocialPosts,
 }));
+vi.mock('@/lib/event-chat-store', () => ({
+  listOpenChatMessages: mocks.listOpenChatMessages,
+}));
 
 import { GET } from './route';
-import { emptySiteSettings } from '@/lib/event-site';
+import {
+  emptySiteChatSettings,
+  emptySiteSettings,
+} from '@/lib/event-site';
 
 const EVENT_ID = 'event-1';
 
@@ -55,6 +62,7 @@ beforeEach(() => {
   mocks.listSitePages.mockResolvedValue([]);
   mocks.listThemePosts.mockResolvedValue([]);
   mocks.listPublicSocialPosts.mockResolvedValue([]);
+  mocks.listOpenChatMessages.mockResolvedValue([]);
   mocks.getEvent.mockResolvedValue({
     id: EVENT_ID,
     name: '森里神社 初詣',
@@ -198,5 +206,104 @@ describe('GET /api/events/[eventId]/site', () => {
     expect(body.social.snsEnabled).toBe(false);
     expect(body.social.snsPosts).toEqual([]);
     expect(mocks.listPublicSocialPosts).not.toHaveBeenCalled();
+  });
+
+  function chatSettings(partial: Record<string, boolean>) {
+    return {
+      ...emptySiteChatSettings(),
+      enabled: true,
+      displaySite: true,
+      openEnabled: true,
+      ...partial,
+    };
+  }
+
+  it('openChat: 全体のオープンチャットが有効ならサイト全体ルームの発言を返す', async () => {
+    mocks.getEvent.mockResolvedValue(
+      eventWithSocial({ chat: chatSettings({}) }),
+    );
+    mocks.listOpenChatMessages.mockResolvedValue([
+      {
+        id: 'oc-2',
+        roomId: 'site',
+        memberId: 'm2',
+        name: 'はなこ',
+        text: '屋台がにぎわっています',
+        photoUrls: [],
+        hidden: false,
+        createdAt: '2027-01-01T02:00:00.000Z',
+      },
+      {
+        id: 'oc-1',
+        roomId: 'site',
+        memberId: 'm1',
+        name: '',
+        text: 'あけましておめでとうございます',
+        photoUrls: ['https://example.com/chat.jpg'],
+        hidden: false,
+        createdAt: '2027-01-01T01:00:00.000Z',
+      },
+    ]);
+    const response = await callGet();
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    // memberId・hidden などは公開ペイロードに出ない。
+    expect(body.openChat).toEqual({
+      enabled: true,
+      messages: [
+        {
+          id: 'oc-2',
+          name: 'はなこ',
+          text: '屋台がにぎわっています',
+          photoUrls: [],
+          createdAt: '2027-01-01T02:00:00.000Z',
+        },
+        {
+          id: 'oc-1',
+          name: '',
+          text: 'あけましておめでとうございます',
+          photoUrls: ['https://example.com/chat.jpg'],
+          createdAt: '2027-01-01T01:00:00.000Z',
+        },
+      ],
+    });
+    expect(mocks.listOpenChatMessages).toHaveBeenCalledWith(
+      EVENT_ID,
+      'site',
+      { limit: 50 },
+    );
+  });
+
+  it('openChat: オープンチャット機能がオフなら enabled=false で発言を取得しない', async () => {
+    mocks.getEvent.mockResolvedValue(
+      eventWithSocial({ chat: chatSettings({ openEnabled: false }) }),
+    );
+    const response = await callGet();
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.openChat).toEqual({ enabled: false, messages: [] });
+    expect(mocks.listOpenChatMessages).not.toHaveBeenCalled();
+  });
+
+  it('openChat: チャットのマスターがオフなら enabled=false で発言を取得しない', async () => {
+    mocks.getEvent.mockResolvedValue(
+      eventWithSocial({ chat: chatSettings({ enabled: false }) }),
+    );
+    const response = await callGet();
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.openChat).toEqual({ enabled: false, messages: [] });
+    expect(mocks.listOpenChatMessages).not.toHaveBeenCalled();
+  });
+
+  it('openChat: 特設サイト表示がオフなら enabled=false で発言を取得しない', async () => {
+    mocks.getEvent.mockResolvedValue(
+      eventWithSocial({ chat: chatSettings({ displaySite: false }) }),
+    );
+    const response = await callGet();
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.openChat).toEqual({ enabled: false, messages: [] });
+    expect(mocks.listOpenChatMessages).not.toHaveBeenCalled();
   });
 });

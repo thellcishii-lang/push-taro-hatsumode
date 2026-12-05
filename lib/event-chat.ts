@@ -42,6 +42,10 @@ export const CHAT_THREAD_LIST_LIMIT = 50;
 export const CHAT_MESSAGE_LIST_LIMIT = 100;
 /** オープンチャットで返す発言の上限（新しい順）。 */
 export const OPEN_CHAT_LIST_LIMIT = 100;
+/** 特設サイトの公開フィードで返すオープンチャット発言の上限（SNS 枠と同じ50件）。 */
+export const MAX_PUBLIC_OPEN_CHAT_MESSAGES = 50;
+/** オープンチャット発言に付けられる画像の最大枚数（SNS 投稿と同じ4枚）。 */
+export const MAX_OPEN_CHAT_PHOTO_URLS = 4;
 /** 投稿レート制限: 1分あたりの上限（スレッド・オープン合算）。 */
 export const CHAT_POST_RATE_LIMIT_PER_MINUTE = 20;
 /** AI が「返信待ち」として受け取るスレッドの上限。 */
@@ -90,6 +94,8 @@ export interface OpenChatMessage {
   memberId: string;
   name: string;
   text: string;
+  /** 画像つき発言の画像 URL。文字だけの発言では空配列 */
+  photoUrls: string[];
   hidden: boolean;
   createdAt: string;
 }
@@ -236,6 +242,11 @@ export function parseOpenChatMessage(
         ? record.name.slice(0, MAX_CHAT_NAME_LENGTH)
         : '',
     text,
+    photoUrls: Array.isArray(record.photoUrls)
+      ? record.photoUrls
+          .filter((url): url is string => typeof url === 'string' && !!url)
+          .slice(0, MAX_OPEN_CHAT_PHOTO_URLS)
+      : [],
     hidden: record.hidden === true,
     createdAt: toIso(record.createdAt),
   };
