@@ -6,6 +6,7 @@
 // 存在も確認する。旧方式の Auth アカウント（authUid）照合は廃止した。
 import { NextResponse } from 'next/server';
 import { getRequestAuth } from '@/lib/event-auth';
+import { getEvent } from '@/lib/event-store';
 import {
   getExhibitor,
   normalizeExhibitorProfileInput,
@@ -54,7 +55,12 @@ export async function GET(
   const { eventId } = await params;
   const session = await sessionExhibitor(request, eventId);
   if ('error' in session) return session.error;
-  return NextResponse.json({ exhibitor: session.exhibitor });
+  // 特設サイトが有効かどうか（消込画面の特設サイト入口の表示制御に使う）
+  const event = await getEvent(eventId);
+  return NextResponse.json({
+    exhibitor: session.exhibitor,
+    siteEnabled: event?.siteEnabled ?? false,
+  });
 }
 
 export async function PATCH(

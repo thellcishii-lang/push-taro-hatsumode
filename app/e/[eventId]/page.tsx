@@ -40,6 +40,7 @@ import {
 } from '@/components/VisitorSchedule';
 import { QRCodeSVG } from 'qrcode.react';
 import { Html5Qrcode } from 'html5-qrcode';
+import { SiteViewer } from '@/components/SiteViewer';
 
 interface PublicEventLink {
   title: string;
@@ -61,6 +62,8 @@ interface PublicEvent {
   gachaEnabled?: boolean;
   /** 主催者リンク（最大3件）。未登録なら空で、画面に何も出さない */
   links?: PublicEventLink[];
+  /** 特設サイトが有効か（特設サイト入口の表示判定） */
+  siteEnabled?: boolean;
   /** 特設サイトのお題。特設サイト無効のイベントでは null（何も出さない） */
   siteTheme?: { enabled: boolean; title: string } | null;
   /** チャットの出し方。visible の間だけチャットボタンを出す */
@@ -241,6 +244,8 @@ export default function EventVisitorPage() {
   // QRを開いている取得済みクーポン。undefined = 未操作（先頭の未使用分を開く）
   const [openClaimId, setOpenClaimId] = useState<string | null | undefined>(undefined);
   const [chatUnread, setChatUnread] = useState(0);
+  // 特設サイトビューアの開閉（入口は特設サイトが有効なイベントだけに出す）
+  const [siteOpen, setSiteOpen] = useState(false);
   // 入場用QR（外部発行）の保存状態。null = 未取得
   const [admissionQr, setAdmissionQr] = useState<AdmissionQrState | null>(null);
   const [qrExpanded, setQrExpanded] = useState(false);
@@ -1049,6 +1054,28 @@ export default function EventVisitorPage() {
           >
             📣 {uiText(locale, 'adsSeeAds')}
           </a>
+        </section>
+      )}
+
+      {event.siteEnabled && (
+        <section style={{ marginTop: 20 }}>
+          <button
+            type="button"
+            onClick={() => setSiteOpen(true)}
+            style={{
+              ...cardStyle,
+              display: 'block',
+              width: '100%',
+              padding: 14,
+              fontWeight: 700,
+              fontSize: 15,
+              color: ACCENT,
+              textAlign: 'left',
+              cursor: 'pointer',
+            }}
+          >
+            🌐 {uiText(locale, 'siteViewButton')}
+          </button>
         </section>
       )}
 
@@ -2107,6 +2134,14 @@ export default function EventVisitorPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {siteOpen && (
+        <SiteViewer
+          eventId={eventId}
+          locale={locale}
+          onClose={() => setSiteOpen(false)}
+        />
       )}
     </main>
   );

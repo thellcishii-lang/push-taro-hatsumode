@@ -811,6 +811,24 @@ export const UI_TEXT = {
     zh: '返回参展商页面',
     ko: '출점자 화면으로 돌아가기',
   },
+  siteViewButton: {
+    ja: '特設サイトを見る',
+    en: 'View the special site',
+    zh: '查看特设网站',
+    ko: '특설 사이트 보기',
+  },
+  siteViewerTitle: {
+    ja: '特設サイト',
+    en: 'Special site',
+    zh: '特设网站',
+    ko: '특설 사이트',
+  },
+  siteViewerClose: {
+    ja: '閉じる',
+    en: 'Close',
+    zh: '关闭',
+    ko: '닫기',
+  },
   advertiserPageAds: {
     ja: '掲載中の広告',
     en: 'Published ad',
