@@ -1,12 +1,18 @@
 // app/api/ai/v1/events/[eventId]/site-pages/[pageId]/route.ts
-// AI編集: 説明ページ1件の取得・更新。削除は v1 では扱わない。
-// 検証・保存は管理画面の API と同じ経路
-// （normalizeSitePageInput → updateSitePage）を通す。
+// AI編集: 説明ページ1件の取得・更新・削除。
+// 検証・保存・削除は管理画面の API と同じ経路
+// （normalizeSitePageInput → updateSitePage / deleteSitePage）を通す。
+// 削除は取り消せないため、ガイドの確認ルール（確認カード＋明示的な
+// 承認がある場合だけ呼ぶ）を守る前提で用意する。
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/firebase-admin';
 import { requireAiEditKey } from '@/lib/event-auth';
 import { normalizeSitePageInput } from '@/lib/event-site';
-import { getSitePage, updateSitePage } from '@/lib/event-site-pages';
+import {
+  deleteSitePage,
+  getSitePage,
+  updateSitePage,
+} from '@/lib/event-site-pages';
 import { recordAiEditLog } from '@/lib/event-ai-edit';
 
 export const dynamic = 'force-dynamic';
@@ -83,4 +89,44 @@ export async function PUT(
     summary,
   });
   return NextResponse.json({ page, summary });
+}
+
+export async function DELETE(
+  request: Request,
+  { params }: { params: Promise<{ eventId: string; pageId: string }> },
+) {
+  const { eventId, pageId } = await params;
+  const guard = await requireAiEditKey(request, eventId);
+  if ('error' in guard) return guard.error;
+
+  const existing = await getSitePage(eventId, pageId);
+  if (!existing) {
+    return NextResponse.json(
+      {
+        error:
+          'そのページは見つかりません。先にページ一覧を取得して、idを確認してください。',
+      },
+      { status: 404 },
+    );
+  }
+
+  const deleted = await deleteSitePage(eventId, pageId);
+  if (!deleted) {
+    return NextResponse.json(
+      {
+        error:
+          'そのページは見つかりません。先にページ一覧を取得して、idを確認してください。',
+      },
+      { status: 404 },
+    );
+  }
+  const summary = `説明ページを削除しました（「${existing.title}」）`;
+  await recordAiEditLog(db, eventId, {
+    keyId: guard.keyId,
+    keyLabel: guard.keyLabel,
+    action: 'delete',
+    target: `site-pages/${pageId}`,
+    summary,
+  });
+  return NextResponse.json({ deleted: true, page: existing, summary });
 }

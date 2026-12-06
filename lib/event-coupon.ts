@@ -519,6 +519,39 @@ export async function updateCoupon(
   return updated;
 }
 
+export type DeleteCouponResult =
+  | { ok: true; coupon: EventCoupon }
+  | { ok: false; reason: 'not-found' }
+  | {
+      ok: false;
+      reason: 'has-claims';
+      coupon: EventCoupon;
+      claimedCount: number;
+      redeemedCount: number;
+    };
+
+/**
+ * クーポンの削除（AI編集 API 用に追加。管理画面にはクーポン削除自体が無い）。
+ * 参拝者の取得記録（claims）が残っているクーポンは消さない
+ * （出店者削除の「履歴があるものは消せない」と同じ鉄則。取得済みの
+ * クーポンは参拝者の手元にある資産で、消すと消込・集計の履歴が壊れる）。
+ * その場合は非公開化（active: false）で代替してもらう。
+ * 削除するのは coupons のドキュメントだけ（claims は件数0が前提）。
+ */
+export async function deleteCoupon(
+  eventId: string,
+  couponId: string,
+): Promise<DeleteCouponResult> {
+  const coupon = await getCoupon(eventId, couponId);
+  if (!coupon) return { ok: false, reason: 'not-found' };
+  const counts = await countClaimsByCoupon(eventId, couponId);
+  if (counts.claimedCount > 0) {
+    return { ok: false, reason: 'has-claims', coupon, ...counts };
+  }
+  await couponsRef(eventId).doc(couponId).delete();
+  return { ok: true, coupon };
+}
+
 // ─── 取得 ───
 
 export type ClaimResult =
@@ -627,6 +660,29 @@ export function tallyClaimsByCoupon(
     tally.set(claim.couponId, counts);
   }
   return tally;
+}
+
+/** 1クーポン分の取得・消込件数を返す（削除可否の判定用）。
+ * claims ドキュメントは couponId を保持するので、そのクーポンの分だけを
+ * 1クエリで読む。 */
+export async function countClaimsByCoupon(
+  eventId: string,
+  couponId: string,
+): Promise<CouponClaimCounts> {
+  const snap = await eventRef(eventId)
+    .collection(EVENT_SUBCOLLECTIONS.claims)
+    .where('couponId', '==', couponId)
+    .get();
+  const tally = tallyClaimsByCoupon(
+    snap.docs.map((doc) => {
+      const data = doc.data();
+      return {
+        couponId: String(data.couponId ?? ''),
+        status: (data.status === 'redeemed' ? 'redeemed' : 'claimed') as EventClaim['status'],
+      };
+    }),
+  );
+  return tally.get(couponId) ?? { claimedCount: 0, redeemedCount: 0 };
 }
 
 /** 1出店者分の取得・消込件数をクーポンごとに返す（出店者画面の件数表示用）。

@@ -75,4 +75,34 @@ describe('buildAiEditGuide（接続ガイド本文）', () => {
     const endpoints = aiEditEndpoints('https://example.com/', 'evt-1');
     expect(endpoints.events).toBe('https://example.com/api/ai/v1/events');
   });
+
+  it('即時送信と削除の案内と、確認カードのルールが入っている', () => {
+    const guide = buildAiEditGuide('https://example.com');
+    const endpoints = aiEditEndpoints('https://example.com/', 'evt-1');
+    expect(endpoints.pushSend).toBe(
+      'https://example.com/api/ai/v1/events/evt-1/push/send',
+    );
+    // 即時送信のエンドポイントが表とプッシュの説明に入っている
+    // （ガイド本文の {eventId} は URL エンコードされて出る）
+    expect(guide).toContain(
+      'POST https://example.com/api/ai/v1/events/%7BeventId%7D/push/send',
+    );
+    // 削除が各対象でできることが表に入っている
+    expect(guide).toContain('お知らせの変更・削除');
+    expect(guide).toContain('行事の変更・削除');
+    expect(guide).toContain('説明ページの取得・変更・削除');
+    expect(guide).toContain('クーポンの変更・公開/非公開・削除');
+    // 確認カード＋明示的な承認のルール（推測の承認で実行しない）
+    expect(guide).toContain('確認カードとして主催者に提示し');
+    expect(guide).toContain('主催者が明示的に承認');
+    expect(guide).toContain('主催者の承認を推測して実行してはいけません');
+    // 取得記録があるクーポンは削除できない決め
+    expect(guide).toContain('参拝者の取得記録が残っているクーポンは削除できません');
+    // 契約・オプションはAIでは扱わない明記
+    expect(guide).toContain('契約とオプション');
+    expect(guide).toContain('AIでは扱いません');
+    // 旧来の「削除はできません」「即時送信はできません」は残っていない
+    expect(guide).not.toContain('削除はできません');
+    expect(guide).not.toContain('即時送信はできません');
+  });
 });
