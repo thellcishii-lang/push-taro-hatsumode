@@ -248,6 +248,15 @@ const noticeStyle: React.CSSProperties = {
   fontSize: 13,
 };
 
+// ログイン画面のAI連携おすすめカード（ブランド色の淡い地で、フォームの邪魔をせず目立たせる）
+const aiRecommendCardStyle: React.CSSProperties = {
+  ...cardStyle,
+  padding: 20,
+  marginTop: 16,
+  backgroundColor: '#FBEEEC',
+  border: '1px solid #F2C4BE',
+};
+
 function statusBadgeColors(status: EventConfig['status']): {
   bg: string;
   color: string;
@@ -547,6 +556,14 @@ export default function EventAdminPage() {
           </button>
           {message && <p style={{ color: '#b91c1c', marginTop: 12, fontSize: 14 }}>{message}</p>}
           <AdminPasswordReset locale={locale} email={email} />
+        </section>
+        <section style={aiRecommendCardStyle}>
+          <h2 style={{ fontSize: 15, fontWeight: 800, margin: '0 0 8px', color: VIOLET }}>
+            {adminText(locale, 'loginAiRecommendTitle')}
+          </h2>
+          <p style={{ fontSize: 14, lineHeight: 1.7, margin: 0 }}>
+            {adminText(locale, 'loginAiRecommendBody')}
+          </p>
         </section>
       </main>
     );

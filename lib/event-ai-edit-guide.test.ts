@@ -188,4 +188,12 @@ describe('buildAiEditGuide（接続ガイド本文）', () => {
     // 旧来の「課金まわり、広告の承認も現時点では扱えません」は残っていない
     expect(guide).not.toContain('現時点では扱えません');
   });
+
+  it('接続直後の挨拶（ほとんどAI側でできる・必要なことを伝えるだけ）の案内が入っている', () => {
+    const guide = buildAiEditGuide('https://example.com');
+    // 接続方法のところで、つないだら主催者に挨拶する案内になっている
+    expect(guide).toContain('接続できたら、まず主催者に挨拶してください');
+    expect(guide).toContain('ほとんどは、このガイドの範囲でAI側から代わりに行えます');
+    expect(guide).toContain('必要なことを答えてくださいね');
+  });
 });
