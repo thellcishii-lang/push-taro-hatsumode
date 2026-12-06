@@ -11,6 +11,10 @@
 //   おり、表示名が無い参拝者は ID 末尾で区別する
 //   （lib/organizer-inbox.ts）。
 // - 右カラム = オープンチャットの管理（非表示／再表示）。
+// 各カラムは高さ固定の縦並びで、発言一覧だけが内部でスクロールし、
+// 入力欄は常にカラム下部に固定する（参拝者側アプリの会話画面と
+// 同じ作り。スクロール領域に minHeight: 0 を付けないと、発言が
+// 増えたときに入力欄が下へ押し出されて沈む）。
 // チャットの出し方の設定は特設サイト設定の「チャット」エリア。
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
@@ -97,6 +101,7 @@ const columnHeaderStyle: React.CSSProperties = {
   fontSize: 15,
   fontWeight: 800,
   margin: 0,
+  flexShrink: 0,
 };
 
 export default function EventChatAdminPage() {
@@ -420,7 +425,7 @@ export default function EventChatAdminPage() {
                     </span>
                   )}
                 </h2>
-                <div style={{ flex: 1, overflowY: 'auto' }}>
+                <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
                   {inboxRows.length === 0 && (
                     <p style={{ fontSize: 13.5, color: '#64748b', margin: 16 }}>
                       {adminText(locale, 'chatInboxEmpty')}
@@ -527,6 +532,7 @@ export default function EventChatAdminPage() {
                   style={{
                     borderTop: '1px solid #eef2f7',
                     padding: '12px 14px',
+                    flexShrink: 0,
                   }}
                 >
                   <label style={{ fontSize: 13, fontWeight: 700 }}>
@@ -573,6 +579,7 @@ export default function EventChatAdminPage() {
                     gap: 10,
                     padding: '10px 14px',
                     borderBottom: '1px solid #eef2f7',
+                    flexShrink: 0,
                   }}
                 >
                   <button
@@ -609,7 +616,12 @@ export default function EventChatAdminPage() {
                 </div>
                 <div
                   ref={messagesScrollRef}
-                  style={{ flex: 1, overflowY: 'auto', padding: '14px 16px' }}
+                  style={{
+                    flex: 1,
+                    minHeight: 0,
+                    overflowY: 'auto',
+                    padding: '14px 16px',
+                  }}
                 >
                   <ChatMessages
                     locale={locale}
@@ -649,6 +661,7 @@ export default function EventChatAdminPage() {
                     style={{
                       borderTop: '1px solid #eef2f7',
                       padding: '12px 14px',
+                      flexShrink: 0,
                     }}
                   >
                     <ChatComposer
@@ -671,6 +684,7 @@ export default function EventChatAdminPage() {
                       margin: 0,
                       borderTop: '1px solid #eef2f7',
                       padding: '12px 14px',
+                      flexShrink: 0,
                     }}
                   >
                     {adminText(locale, 'chatModerationNote')}
@@ -688,7 +702,7 @@ export default function EventChatAdminPage() {
             <h2 style={columnHeaderStyle}>
               {adminText(locale, 'chatModerationTitle')}
             </h2>
-            <div style={{ padding: '12px 14px 0' }}>
+            <div style={{ padding: '12px 14px 0', flexShrink: 0 }}>
               <select
                 value={modRoom}
                 onChange={(e) => setModRoom(e.target.value)}
@@ -712,6 +726,7 @@ export default function EventChatAdminPage() {
             <div
               style={{
                 flex: 1,
+                minHeight: 0,
                 overflowY: 'auto',
                 padding: '12px 14px',
                 display: 'flex',
