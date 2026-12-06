@@ -17,6 +17,7 @@ import {
   SITE_OPEN_ROOM_ID,
 } from '@/lib/event-chat';
 import { listOpenChatMessages } from '@/lib/event-chat-store';
+import { listExhibitors } from '@/lib/event-coupon';
 
 export const dynamic = 'force-dynamic';
 
@@ -58,6 +59,21 @@ export async function GET(
         limit: MAX_PUBLIC_OPEN_CHAT_MESSAGES,
       })
     : [];
+  // 出店者一覧（トップの出店者セクションと出店者一覧ページ用）。
+  // 出すのは出店（kind 'shop'）だけ。広告主（'advertiser'）は広告の
+  // 導線が別にあるため混ぜない。掲載停止中（billingSuspended）の
+  // お店は、参拝者カタログやお店ページ（どちらも出さない／404）と
+  // 揃えて出さない。並びは listExhibitors の返す順（既存の出店者
+  // 一覧の慣例どおり）。項目は表示に必要な公開項目だけ
+  // （メールアドレスやアクセスコードの有無などは出さない）。
+  const exhibitors = (await listExhibitors(eventId))
+    .filter((exhibitor) => exhibitor.kind === 'shop' && !exhibitor.billingSuspended)
+    .map((exhibitor) => ({
+      id: exhibitor.id,
+      name: exhibitor.name,
+      imageUrl: exhibitor.imageUrl,
+      chatComment: exhibitor.chatComment,
+    }));
   return NextResponse.json({
     event: {
       name: event.name,
@@ -164,5 +180,8 @@ export async function GET(
     // 保存値をそのまま渡し、null の項目は本家側が自動生成に倒す。
     siteSeo: settings.seo,
     pages: pages.map((page) => ({ id: page.id, title: page.title })),
+    // 出店者一覧（{ id, name, imageUrl, chatComment }）。
+    // 本家はトップの出店者セクションと出店者一覧ページに使う。
+    exhibitors,
   });
 }
