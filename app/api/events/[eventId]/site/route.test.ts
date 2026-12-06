@@ -1,6 +1,6 @@
 // app/api/events/[eventId]/site/route.test.ts
 // 特設サイト（本家）向け公開データに法務情報 siteLegal と SEO 設定
-// siteSeo が含まれること。
+// siteSeo、出店者一覧 exhibitors が含まれること。
 // null の項目は未編集で、本家側が既定文面・自動生成に倒す前提の形で渡る。
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   listThemePosts: vi.fn(),
   listPublicSocialPosts: vi.fn(),
   listOpenChatMessages: vi.fn(),
+  listExhibitors: vi.fn(),
 }));
 
 vi.mock('@/lib/firebase-admin', () => ({
@@ -27,6 +28,9 @@ vi.mock('@/lib/event-social', () => ({
 }));
 vi.mock('@/lib/event-chat-store', () => ({
   listOpenChatMessages: mocks.listOpenChatMessages,
+}));
+vi.mock('@/lib/event-coupon', () => ({
+  listExhibitors: mocks.listExhibitors,
 }));
 
 import { GET } from './route';
@@ -63,6 +67,7 @@ beforeEach(() => {
   mocks.listThemePosts.mockResolvedValue([]);
   mocks.listPublicSocialPosts.mockResolvedValue([]);
   mocks.listOpenChatMessages.mockResolvedValue([]);
+  mocks.listExhibitors.mockResolvedValue([]);
   mocks.getEvent.mockResolvedValue({
     id: EVENT_ID,
     name: '森里神社 初詣',
@@ -327,5 +332,70 @@ describe('GET /api/events/[eventId]/site', () => {
     const body = await response.json();
     expect(body.openChat).toEqual({ enabled: false, messages: [] });
     expect(mocks.listOpenChatMessages).not.toHaveBeenCalled();
+  });
+
+  function exhibitor(overrides: Record<string, unknown>) {
+    return {
+      id: 'ex-1',
+      kind: 'shop',
+      name: 'お店',
+      description: '紹介文',
+      chatComment: '',
+      imageUrl: null,
+      email: 'shop@example.com',
+      hasAccessCode: true,
+      lang: 'ja',
+      billingSuspended: false,
+      ...overrides,
+    };
+  }
+
+  it('exhibitors: 出店（shop）を公開項目だけでペイロードのルートに含める', async () => {
+    mocks.listExhibitors.mockResolvedValue([
+      exhibitor({
+        id: 'ex-1',
+        name: '甘酒茶屋',
+        imageUrl: 'https://example.com/shop1.jpg',
+        chatComment: '甘酒あります',
+      }),
+      exhibitor({ id: 'ex-2', name: '焼きそば一番', chatComment: '' }),
+    ]);
+    const response = await callGet();
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    // 形は { id, name, imageUrl, chatComment } のみ。
+    // email・hasAccessCode・description など非公開／不要な項目は出ない
+    // （toEqual の完全一致で漏れも検証する）。並びは listExhibitors の順。
+    expect(body.exhibitors).toEqual([
+      {
+        id: 'ex-1',
+        name: '甘酒茶屋',
+        imageUrl: 'https://example.com/shop1.jpg',
+        chatComment: '甘酒あります',
+      },
+      { id: 'ex-2', name: '焼きそば一番', imageUrl: null, chatComment: '' },
+    ]);
+    expect(mocks.listExhibitors).toHaveBeenCalledWith(EVENT_ID);
+  });
+
+  it('exhibitors: 広告主（advertiser）と掲載停止中のお店は含めない', async () => {
+    mocks.listExhibitors.mockResolvedValue([
+      exhibitor({ id: 'ex-1', name: '通常のお店' }),
+      exhibitor({ id: 'ex-2', name: '広告主', kind: 'advertiser' }),
+      exhibitor({ id: 'ex-3', name: '停止中のお店', billingSuspended: true }),
+    ]);
+    const response = await callGet();
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.exhibitors).toEqual([
+      { id: 'ex-1', name: '通常のお店', imageUrl: null, chatComment: '' },
+    ]);
+  });
+
+  it('exhibitors: 出店者がいなければ空配列', async () => {
+    const response = await callGet();
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.exhibitors).toEqual([]);
   });
 });
