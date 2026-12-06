@@ -28,6 +28,9 @@ export async function GET(
     threads: threads.map((thread) => ({
       id: thread.id,
       pairType: thread.pairType,
+      // 表示名が無い参拝者を行ごとに区別するため、受信箱にも載せる
+      // （端末認証の ID で、個人情報ではない）。
+      memberId: thread.memberId,
       memberName: thread.memberName,
       exhibitorId: thread.exhibitorId,
       exhibitorName: thread.exhibitorId
