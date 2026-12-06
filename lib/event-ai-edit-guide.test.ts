@@ -52,6 +52,20 @@ describe('buildAiEditGuide（接続ガイド本文）', () => {
     );
   });
 
+  it('サイトの色（colors）の案内が入っている', () => {
+    const guide = buildAiEditGuide('https://example.com');
+    expect(guide).toContain('colors');
+    expect(guide).toContain('registerButton');
+    expect(guide).toContain('pageBackground');
+    expect(guide).toContain('themeBox');
+    expect(guide).toContain('chatBox');
+    expect(guide).toContain('couponButton');
+    // ベースカラーだけを指定し、濃淡は自動計算という決め
+    expect(guide).toContain('自動で計算されます');
+    // 主催者の指示があるときだけ変える決め
+    expect(guide).toContain('主催者から指示があったときだけ変更してください');
+  });
+
   it('イベントIDはキーからの発見で得る案内になっている', () => {
     const guide = buildAiEditGuide('https://example.com');
     // 発見エンドポイント（eventId 不要）が接続手順の入口になっている

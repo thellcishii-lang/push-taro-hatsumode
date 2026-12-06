@@ -69,6 +69,10 @@ export async function GET(
     phase: sitePhaseFor(event, jstDateString(new Date())),
     site: {
       themeColor: settings.themeColor,
+      // エリア別の色（ベースカラーのみ）。null のキー・全体が null の
+      // ときは既定の見た目で、本家側が文字色やボタンの濃淡を
+      // ベースカラーから調和するよう計算する。
+      colors: settings.colors,
       topVisual: settings.topVisual,
       topBlocks: settings.topBlocks,
       mapAddress: settings.mapAddress,
