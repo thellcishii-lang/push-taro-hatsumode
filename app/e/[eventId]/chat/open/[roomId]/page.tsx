@@ -315,11 +315,12 @@ export default function OpenChatRoomPage() {
               marginTop: 4,
               padding: '8px 10px',
               fontSize: 14,
-              borderRadius: 10,
+              borderRadius: 12,
               border: '1px solid #404040',
               backgroundColor: '#171717',
               color: '#f5f5f5',
               boxSizing: 'border-box',
+              boxShadow: '0 3px 10px rgba(0, 0, 0, 0.35)',
             }}
           />
         </label>

@@ -172,9 +172,10 @@ export default function ThemePostsPage() {
         <div
           style={{
             backgroundColor: '#ffffff',
-            borderRadius: 12,
+            borderRadius: 16,
             padding: '12px 14px',
             marginTop: 14,
+            boxShadow: '0 2px 10px rgba(15, 23, 42, 0.07)',
           }}
         >
           <label
@@ -192,7 +193,7 @@ export default function ThemePostsPage() {
                 marginTop: 4,
                 padding: '8px 10px',
                 fontSize: 14,
-                borderRadius: 10,
+                borderRadius: 12,
                 border: '1px solid #cbd5e1',
                 boxSizing: 'border-box',
               }}
@@ -210,7 +211,7 @@ export default function ThemePostsPage() {
               marginTop: 10,
               padding: '9px 10px',
               fontSize: 14.5,
-              borderRadius: 10,
+              borderRadius: 12,
               border: '1px solid #cbd5e1',
               boxSizing: 'border-box',
               resize: 'vertical',
@@ -232,6 +233,7 @@ export default function ThemePostsPage() {
               color: '#ffffff',
               cursor: 'pointer',
               opacity: posting || !postText.trim() ? 0.5 : 1,
+              boxShadow: '0 4px 14px rgba(25, 184, 166, 0.35)',
             }}
           >
             {uiText(locale, 'themePostButton')}
@@ -250,9 +252,10 @@ export default function ThemePostsPage() {
             key={post.id}
             style={{
               backgroundColor: '#ffffff',
-              borderRadius: 12,
+              borderRadius: 16,
               padding: '12px 14px',
               marginTop: 10,
+              boxShadow: '0 2px 10px rgba(15, 23, 42, 0.07)',
             }}
           >
             <p style={{ fontSize: 14, margin: 0, whiteSpace: 'pre-wrap' }}>

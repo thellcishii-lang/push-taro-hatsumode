@@ -19,8 +19,8 @@ export interface VisitorScheduleEntry {
 const cardStyle: React.CSSProperties = {
   backgroundColor: '#ffffff',
   border: '1px solid #e2e8f0',
-  borderRadius: 16,
-  boxShadow: '0 1px 3px rgba(15, 23, 42, 0.08)',
+  borderRadius: 18,
+  boxShadow: '0 2px 10px rgba(15, 23, 42, 0.07)',
   padding: 16,
 };
 

@@ -45,8 +45,8 @@ export const adContainerStyle: React.CSSProperties = {
 export const adCardStyle: React.CSSProperties = {
   backgroundColor: '#ffffff',
   border: '1px solid #e2e8f0',
-  borderRadius: 16,
-  boxShadow: '0 1px 3px rgba(15, 23, 42, 0.08)',
+  borderRadius: 18,
+  boxShadow: '0 2px 10px rgba(15, 23, 42, 0.07)',
 };
 
 /** 公開ページ共通: イベント名・言語・広告一覧を読み込む。 */
@@ -236,8 +236,9 @@ export function CouponClaimButton({
             fontSize: 15,
             backgroundColor: AD_ACCENT,
             color: '#ffffff',
-            borderRadius: 12,
+            borderRadius: 14,
             textDecoration: 'none',
+            boxShadow: '0 4px 14px rgba(179, 53, 43, 0.35)',
           }}
         >
           {uiText(locale, 'adGoRegister')}
@@ -258,9 +259,10 @@ export function CouponClaimButton({
           backgroundColor: AD_ACCENT,
           color: '#ffffff',
           border: 'none',
-          borderRadius: 12,
+          borderRadius: 14,
           cursor: 'pointer',
           opacity: state === 'busy' ? 0.6 : 1,
+          boxShadow: '0 4px 14px rgba(179, 53, 43, 0.35)',
         }}
       >
         🎫 {uiText(locale, 'adClaimButton')}

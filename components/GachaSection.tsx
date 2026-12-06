@@ -21,8 +21,8 @@ const INK = '#2A1E17';
 const cardStyle: React.CSSProperties = {
   backgroundColor: '#ffffff',
   border: '1px solid #e2e8f0',
-  borderRadius: 16,
-  boxShadow: '0 1px 3px rgba(15, 23, 42, 0.08)',
+  borderRadius: 18,
+  boxShadow: '0 2px 10px rgba(15, 23, 42, 0.07)',
   padding: 16,
 };
 
@@ -185,8 +185,9 @@ export function GachaSection({
               backgroundColor: ACCENT,
               color: '#ffffff',
               border: 'none',
-              borderRadius: 10,
+              borderRadius: 14,
               cursor: 'pointer',
+              boxShadow: '0 4px 14px rgba(179, 53, 43, 0.35)',
             }}
           >
             {uiText(locale, 'gachaDrawButton')}
@@ -210,10 +211,10 @@ export function GachaSection({
         <div
           style={{
             marginTop: 8,
-            borderRadius: 16,
+            borderRadius: 18,
             border: '1px solid #E9D6AE',
             background: 'linear-gradient(180deg, #FFFBF0, #FBF3E2)',
-            boxShadow: '0 1px 3px rgba(15, 23, 42, 0.08)',
+            boxShadow: '0 2px 10px rgba(15, 23, 42, 0.07)',
             padding: 16,
             textAlign: 'center',
           }}
