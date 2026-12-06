@@ -8,6 +8,9 @@
 // 参拝者用QRコードだけに絞る（イベント名クリックもダッシュボードへ）。
 // イベントの中の操作（プッシュ・クーポン追加購入等）はダッシュボードと
 // 左サイドバーのイベントメニューから入る。
+// 例外として AI設定だけは、左サイドバーの「イベント設定」の下にも
+// 導線を出す（AdminNav の aiEvents）。AI設定はイベント単位なので、
+// イベントが1つならそのまま直行し、複数ならイベント名付きで並ぶ。
 // 編集はカードの「イベント編集」ボタンで選択してフォームへスクロール。
 // 公開（開催中にする）は編集フォームの状態変更から、削除は編集フォームから
 // できる（下書き・終了のみ。削除は DELETE /api/events/[eventId]）。
@@ -613,7 +616,13 @@ export default function EventAdminPage() {
       email={user.email}
       onLogout={() => void signOut(auth)}
       languageSelect={<AdminLanguageSelect locale={locale} onChange={setLocale} />}
-      nav={<AdminNav current="設定" locale={locale} />}
+      nav={
+        <AdminNav
+          current="設定"
+          locale={locale}
+          aiEvents={events.map((e) => ({ id: e.id, name: e.name }))}
+        />
+      }
     >
       <h1 style={adminPageTitleStyle}>{adminText(locale, 'adminTitle')}</h1>
 
