@@ -42,6 +42,11 @@ import {
 import { QRCodeSVG } from 'qrcode.react';
 import { Html5Qrcode } from 'html5-qrcode';
 import { SiteViewer } from '@/components/SiteViewer';
+import {
+  specialSiteUrl,
+  useEmbeddedView,
+  withEmbedMarker,
+} from '@/lib/site-viewer';
 
 interface PublicEventLink {
   title: string;
@@ -251,6 +256,9 @@ export default function EventVisitorPage() {
   const [chatUnread, setChatUnread] = useState(0);
   // 特設サイトビューアの開閉（入口は特設サイトが有効なイベントだけに出す）
   const [siteOpen, setSiteOpen] = useState(false);
+  // iframe の中で開かれた場合は、特設サイト入口を通常遷移にして
+  // iframe の入れ子を作らない（lib/site-viewer.ts 参照）
+  const embedded = useEmbeddedView();
   // 入場用QR（外部発行）の保存状態。null = 未取得
   const [admissionQr, setAdmissionQr] = useState<AdmissionQrState | null>(null);
   const [qrExpanded, setQrExpanded] = useState(false);
@@ -1070,23 +1078,44 @@ export default function EventVisitorPage() {
 
       {event.siteEnabled && (
         <section style={{ marginTop: 20 }}>
-          <button
-            type="button"
-            onClick={() => setSiteOpen(true)}
-            style={{
-              ...cardStyle,
-              display: 'block',
-              width: '100%',
-              padding: 14,
-              fontWeight: 700,
-              fontSize: 15,
-              color: ACCENT,
-              textAlign: 'left',
-              cursor: 'pointer',
-            }}
-          >
-            🌐 {uiText(locale, 'siteViewButton')}
-          </button>
+          {embedded ? (
+            <a
+              href={withEmbedMarker(specialSiteUrl(eventId))}
+              style={{
+                ...cardStyle,
+                display: 'block',
+                width: '100%',
+                padding: 14,
+                fontWeight: 700,
+                fontSize: 15,
+                color: ACCENT,
+                textAlign: 'left',
+                cursor: 'pointer',
+                textDecoration: 'none',
+                boxSizing: 'border-box',
+              }}
+            >
+              🌐 {uiText(locale, 'siteViewButton')}
+            </a>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setSiteOpen(true)}
+              style={{
+                ...cardStyle,
+                display: 'block',
+                width: '100%',
+                padding: 14,
+                fontWeight: 700,
+                fontSize: 15,
+                color: ACCENT,
+                textAlign: 'left',
+                cursor: 'pointer',
+              }}
+            >
+              🌐 {uiText(locale, 'siteViewButton')}
+            </button>
+          )}
         </section>
       )}
 

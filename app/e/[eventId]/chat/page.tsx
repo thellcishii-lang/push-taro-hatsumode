@@ -18,6 +18,11 @@ import { normalizeLocale, type Locale } from '@/lib/i18n';
 import { uiText } from '@/lib/ui-text';
 import { formatHubTime, sortHubRows, type HubRow } from '@/lib/chat-hub';
 import { SiteViewer } from '@/components/SiteViewer';
+import {
+  specialSiteUrl,
+  useEmbeddedView,
+  withEmbedMarker,
+} from '@/lib/site-viewer';
 import { adContainerStyle } from '@/components/AdsPublic';
 
 interface ChatShop {
@@ -86,6 +91,9 @@ export default function ChatHomePage() {
   const [busy, setBusy] = useState(false);
   const [actionMessage, setActionMessage] = useState('');
   const [siteOpen, setSiteOpen] = useState(false);
+  // iframe の中で開かれた場合は、特設サイト入口を通常遷移にして
+  // iframe の入れ子を作らない（lib/site-viewer.ts 参照）
+  const embedded = useEmbeddedView();
   const nameRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -345,25 +353,44 @@ export default function ChatHomePage() {
             </span>
           )}
         </h1>
-        {summary?.siteEnabled && (
-          <button
-            type="button"
-            onClick={() => setSiteOpen(true)}
-            style={{
-              padding: '7px 12px',
-              fontSize: 12.5,
-              fontWeight: 700,
-              borderRadius: 999,
-              border: '1px solid #404040',
-              backgroundColor: '#171717',
-              color: '#f5f5f5',
-              cursor: 'pointer',
-              flexShrink: 0,
-            }}
-          >
-            🌐 {uiText(locale, 'siteViewButton')}
-          </button>
-        )}
+        {summary?.siteEnabled &&
+          (embedded ? (
+            <a
+              href={withEmbedMarker(specialSiteUrl(eventId))}
+              style={{
+                padding: '7px 12px',
+                fontSize: 12.5,
+                fontWeight: 700,
+                borderRadius: 999,
+                border: '1px solid #404040',
+                backgroundColor: '#171717',
+                color: '#f5f5f5',
+                cursor: 'pointer',
+                flexShrink: 0,
+                textDecoration: 'none',
+              }}
+            >
+              🌐 {uiText(locale, 'siteViewButton')}
+            </a>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setSiteOpen(true)}
+              style={{
+                padding: '7px 12px',
+                fontSize: 12.5,
+                fontWeight: 700,
+                borderRadius: 999,
+                border: '1px solid #404040',
+                backgroundColor: '#171717',
+                color: '#f5f5f5',
+                cursor: 'pointer',
+                flexShrink: 0,
+              }}
+            >
+              🌐 {uiText(locale, 'siteViewButton')}
+            </button>
+          ))}
       </div>
 
       {summary === null && !loadFailed && (

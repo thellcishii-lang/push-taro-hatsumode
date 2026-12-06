@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Locale } from '@/lib/i18n';
 import { redeemText } from '@/lib/ui-text';
+import { redeemPrimaryButtonShadow } from '@/components/redeem-button-styles';
 
 interface AdCouponContent {
   title: string;
@@ -365,6 +366,7 @@ export default function ExhibitorAdSection({
             border: 'none',
             borderRadius: 12,
             cursor: 'pointer',
+            boxShadow: redeemPrimaryButtonShadow,
             marginTop: 18,
             opacity: busy || !title.trim() ? 0.6 : 1,
           }}

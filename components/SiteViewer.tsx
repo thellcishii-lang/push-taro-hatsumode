@@ -10,10 +10,13 @@
 // 許可されている。管理画面のプレビューと同じ仕組み）。
 // url を渡すと、アプリ内ページ（例：お店ページ）も同じ
 // 重ね表示で開ける。
+// 開く URL には埋め込みマーカー（?embed=1）を付ける。中で開かれた
+// 画面はそれを検知して、ビューア入口を通常遷移に切り替える
+// （iframe の入れ子禁止。lib/site-viewer.ts 参照）。
 import { useEffect } from 'react';
 import type { Locale } from '@/lib/i18n';
 import { uiText } from '@/lib/ui-text';
-import { specialSiteUrl } from '@/lib/site-viewer';
+import { specialSiteUrl, withEmbedMarker } from '@/lib/site-viewer';
 
 const ACCENT = '#B3352B';
 
@@ -95,7 +98,7 @@ export function SiteViewer({
         </button>
       </div>
       <iframe
-        src={url ?? specialSiteUrl(eventId)}
+        src={withEmbedMarker(url ?? specialSiteUrl(eventId))}
         title={heading}
         style={{
           flex: 1,
