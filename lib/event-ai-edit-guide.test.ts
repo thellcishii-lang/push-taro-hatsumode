@@ -131,4 +131,58 @@ describe('buildAiEditGuide（接続ガイド本文）', () => {
     // 出店者まわりは「現時点では扱えません」から外れている
     expect(guide).not.toContain('出店者のアカウントまわりも現時点では扱えません');
   });
+
+  it('広告の承認・却下・入金確認と、出店者課金（集金）の案内が入っている', () => {
+    const guide = buildAiEditGuide('https://example.com');
+    const endpoints = aiEditEndpoints('https://example.com/', 'evt-1');
+    expect(endpoints.ads).toBe(
+      'https://example.com/api/ai/v1/events/evt-1/ads',
+    );
+    expect(endpoints.adApprove).toBe(
+      'https://example.com/api/ai/v1/events/evt-1/ads/{exhibitorId}/approve',
+    );
+    expect(endpoints.adReject).toBe(
+      'https://example.com/api/ai/v1/events/evt-1/ads/{exhibitorId}/reject',
+    );
+    expect(endpoints.adPayment).toBe(
+      'https://example.com/api/ai/v1/events/evt-1/ads/{exhibitorId}/payment',
+    );
+    expect(endpoints.shopBillings).toBe(
+      'https://example.com/api/ai/v1/events/evt-1/shop-billings',
+    );
+    expect(endpoints.shopBilling).toBe(
+      'https://example.com/api/ai/v1/events/evt-1/shop-billings/{exhibitorId}',
+    );
+    expect(endpoints.shopBillingCancel).toBe(
+      'https://example.com/api/ai/v1/events/evt-1/shop-billings/{exhibitorId}/cancel',
+    );
+    // できることの表に広告と集金が入っている
+    expect(guide).toContain('広告の一覧（申請中・掲載中・入金状態）');
+    expect(guide).toContain('広告の承認');
+    expect(guide).toContain('広告の却下');
+    expect(guide).toContain('広告の入金確認（手動記録）');
+    expect(guide).toContain('出店者課金（集金）の状態確認');
+    expect(guide).toContain('出店者課金の発行');
+    expect(guide).toContain('出店者課金の解約');
+    // 有料広告は承認＋入金確認の両方がそろって掲載される決め
+    expect(guide).toContain('承認に加えて入金確認がそろって初めて掲載されます');
+    // 初詣の集金は一括払いのみ、オプション無効なら 404 の決め
+    expect(guide).toContain('初詣では一括払いのみ');
+    expect(guide).toContain('無効な契約では 404 が返ります');
+    // 承認・入金確認・課金の発行と解約も確認カード＋明示的な承認が要る決め
+    expect(guide).toContain('広告の承認・却下・入金確認は、実行前に内容');
+    expect(guide).toContain('出店者課金の発行と解約は、実行前に内容');
+    expect(guide).toContain('確認カードとして主催者に提示し');
+    // 発行した支払いページ URL はそのまま正確に伝える決め
+    expect(guide).toContain('checkoutUrl');
+    expect(guide).toContain('そのまま正確に伝えてください');
+    // Stripe キーの登録・変更は管理画面のみ（AIでは扱わない）
+    expect(guide).toContain('Stripe キー（集金設定）の登録・変更は管理画面でのみ行います');
+    // 残る対象外は契約とオプションだけ、という明記
+    expect(guide).toContain('契約とオプション');
+    expect(guide).toContain('AIでは扱いません');
+    expect(guide).toContain('この2つ以外の運営操作は、このガイドの範囲で AI が行えます');
+    // 旧来の「課金まわり、広告の承認も現時点では扱えません」は残っていない
+    expect(guide).not.toContain('現時点では扱えません');
+  });
 });

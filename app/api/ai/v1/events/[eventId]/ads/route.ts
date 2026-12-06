@@ -1,0 +1,31 @@
+// app/api/ai/v1/events/[eventId]/ads/route.ts
+// AI編集: 広告を持つ出店者の一覧（申請中・掲載中・入金状態）。
+// 管理画面の広告管理（GET /api/events/[eventId]/ads）とまったく同じ
+// 内容を返す（並び順・掲載可否の算出は lib/event-ads.ts の
+// listAdsForAdmin が正）。広告の設定（有効化・枠数・料金）と契約側の
+// 広告オプションの状態も、管理画面と同じく一緒に返す。
+import { NextResponse } from 'next/server';
+import { requireAiEditKey } from '@/lib/event-auth';
+import { isAdsOptionEnabledForEvent, listAdsForAdmin } from '@/lib/event-ads';
+
+export const dynamic = 'force-dynamic';
+
+export async function GET(
+  request: Request,
+  { params }: { params: Promise<{ eventId: string }> },
+) {
+  const { eventId } = await params;
+  const guard = await requireAiEditKey(request, eventId);
+  if ('error' in guard) return guard.error;
+
+  const ads = await listAdsForAdmin(eventId);
+  return NextResponse.json({
+    ads,
+    // 広告の設定も一緒に返す（管理画面と同じ）
+    adsEnabled: guard.event.adsEnabled,
+    adsSlots: guard.event.adsSlots,
+    adsPrice: guard.event.adsPrice,
+    // 契約側の広告オプションの状態。無効な間は広告枠自体が効かない。
+    adsOptionEnabled: await isAdsOptionEnabledForEvent(guard.event),
+  });
+}
