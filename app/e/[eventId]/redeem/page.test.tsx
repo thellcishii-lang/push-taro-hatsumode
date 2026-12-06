@@ -8,6 +8,10 @@
 // 消込画面の上に iframe で重ねて開く（2026-12-06 の E2E 指摘）。
 // 押すと重ね表示が開き、閉じると消込画面がそのまま残ることを守る。
 // 「チャットを開く」も同じ重ね表示に統一した（同日の追加指摘）。
+// 同日の追加指摘: 入口は影のある浮いたボタンに統一し、「チャットを
+// 開く」には未読バッジ（集計 API の totalUnread）を出す。重ね表示を
+// 閉じたら未読を取り直す。重ね表示の URL には埋め込みマーカー
+// （?embed=1）が付き、中の画面が iframe の入れ子を作らない。
 import { describe, it, vi, beforeEach, afterEach, expect } from 'vitest';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -54,6 +58,9 @@ vi.mock('html5-qrcode', () => ({
 
 let exhibitorKind = 'shop';
 let fetchUrls: string[] = [];
+// チャット集計 API の応答（未読バッジのテスト用）
+let chatTotalUnread = 0;
+let chatFetchCount = 0;
 
 function jsonResponse(body: unknown) {
   return {
@@ -67,6 +74,8 @@ beforeEach(() => {
   exhibitorKind = 'shop';
   fakeUid = `exhibitor:${EVENT_ID}:shop1`;
   fetchUrls = [];
+  chatTotalUnread = 0;
+  chatFetchCount = 0;
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: unknown) => {
@@ -86,6 +95,10 @@ beforeEach(() => {
       }
       if (url.includes('/exhibitor-coupons')) {
         return jsonResponse({ coupons: [] });
+      }
+      if (url.includes('/chat/exhibitor')) {
+        chatFetchCount += 1;
+        return jsonResponse({ totalUnread: chatTotalUnread });
       }
       if (url.includes('/shop-ad')) {
         return jsonResponse({ enabled: false, price: null, freeMode: false, ad: {} });
@@ -145,8 +158,9 @@ describe('消込ページのお店ページ導線', () => {
     });
     const iframe = container.querySelector('iframe');
     expect(iframe).not.toBeNull();
+    // 埋め込みマーカー付きで開く（中の画面が入れ子を作らないため）
     expect(iframe?.getAttribute('src')).toBe(
-      `/e/${EVENT_ID}/exhibitors/shop1`,
+      `/e/${EVENT_ID}/exhibitors/shop1?embed=1`,
     );
     // 背面の消込画面はアンマウントされず残っている
     expect(container.textContent).toContain('テスト屋台');
@@ -178,7 +192,9 @@ describe('消込ページのお店ページ導線', () => {
     });
     const iframe = container.querySelector('iframe');
     expect(iframe).not.toBeNull();
-    expect(iframe?.getAttribute('src')).toBe(`/e/${EVENT_ID}/exhibitor/chat`);
+    expect(iframe?.getAttribute('src')).toBe(
+      `/e/${EVENT_ID}/exhibitor/chat?embed=1`,
+    );
     const closeButton = Array.from(container.querySelectorAll('button')).find(
       (b) => b.textContent === '閉じる',
     );
@@ -198,6 +214,72 @@ describe('消込ページのお店ページ導線', () => {
     expect(findViewShopButton(container)).toBeUndefined();
     expect(container.querySelector('a[href="#exhibitor-profile"]')).toBeNull();
     expect(container.querySelector('section#exhibitor-profile')).toBeNull();
+    await act(async () => root.unmount());
+  });
+});
+
+describe('消込ページのチャット未読バッジと入口ボタン', () => {
+  function findChatButton(container: HTMLElement) {
+    return Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('チャットを開く'),
+    );
+  }
+
+  it('未読が1件以上あると「チャットを開く」に件数バッジが出る', async () => {
+    chatTotalUnread = 3;
+    const { container, root } = await renderRedeem();
+    const chatButton = findChatButton(container);
+    expect(chatButton).toBeDefined();
+    expect(chatButton?.textContent).toContain('3');
+    // 入口は影のある浮いたボタンになっている
+    expect(chatButton?.style.boxShadow).not.toBe('');
+    await act(async () => root.unmount());
+  });
+
+  it('未読が0ならバッジは出ない', async () => {
+    chatTotalUnread = 0;
+    const { container, root } = await renderRedeem();
+    const chatButton = findChatButton(container);
+    expect(chatButton).toBeDefined();
+    expect(chatButton?.textContent).not.toMatch(/\d/);
+    await act(async () => root.unmount());
+  });
+
+  it('チャットの重ね表示を閉じると未読を取り直してバッジが更新される', async () => {
+    chatTotalUnread = 2;
+    const { container, root } = await renderRedeem();
+    expect(chatFetchCount).toBe(1);
+    expect(findChatButton(container)?.textContent).toContain('2');
+    await act(async () => {
+      findChatButton(container)?.dispatchEvent(
+        new MouseEvent('click', { bubbles: true }),
+      );
+    });
+    expect(container.querySelector('iframe')).not.toBeNull();
+    // チャット側で既読になった想定
+    chatTotalUnread = 0;
+    const closeButton = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent === '閉じる',
+    );
+    await act(async () => {
+      closeButton?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(container.querySelector('iframe')).toBeNull();
+    expect(chatFetchCount).toBe(2);
+    expect(findChatButton(container)?.textContent).not.toMatch(/\d/);
+    await act(async () => root.unmount());
+  });
+
+  it('上部の入口はすべて影のある浮いたボタンになっている', async () => {
+    const { container, root } = await renderRedeem();
+    const viewButton = findViewShopButton(container);
+    expect(viewButton?.style.boxShadow).not.toBe('');
+    const editLink = container.querySelector('a[href="#exhibitor-profile"]');
+    expect((editLink as HTMLElement | null)?.style.boxShadow).not.toBe('');
+    expect((editLink as HTMLElement | null)?.style.boxShadow).toBeDefined();
     await act(async () => root.unmount());
   });
 });

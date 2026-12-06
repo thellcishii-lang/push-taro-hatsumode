@@ -30,6 +30,11 @@ import {
 } from '@/components/ChatMessages';
 import { ChatComposer } from '@/components/ChatComposer';
 import { SiteViewer } from '@/components/SiteViewer';
+import {
+  specialSiteUrl,
+  useEmbeddedView,
+  withEmbedMarker,
+} from '@/lib/site-viewer';
 import { adContainerStyle } from '@/components/AdsPublic';
 
 interface ThreadItem {
@@ -122,6 +127,9 @@ export default function ExhibitorChatPage() {
   const [actionMessage, setActionMessage] = useState('');
   const [roomMessages, setRoomMessages] = useState<OpenMessageItem[]>([]);
   const [siteOpen, setSiteOpen] = useState(false);
+  // 消込画面の重ね表示（iframe）の中で開かれた場合は、特設サイト入口を
+  // 通常遷移にして iframe の入れ子を作らない（lib/site-viewer.ts 参照）
+  const embedded = useEmbeddedView();
   const conversationRef = useRef<HTMLDivElement>(null);
   const threadListRef = useRef<HTMLDivElement>(null);
   const lastThreadMessageIdRef = useRef<string | null>(null);
@@ -537,25 +545,44 @@ export default function ExhibitorChatPage() {
             </span>
           )}
         </h1>
-        {summary?.siteEnabled && (
-          <button
-            type="button"
-            onClick={() => setSiteOpen(true)}
-            style={{
-              padding: '7px 12px',
-              fontSize: 12.5,
-              fontWeight: 700,
-              borderRadius: 999,
-              border: '1px solid #404040',
-              backgroundColor: '#171717',
-              color: '#f5f5f5',
-              cursor: 'pointer',
-              flexShrink: 0,
-            }}
-          >
-            🌐 {redeemText(locale, 'siteViewButton')}
-          </button>
-        )}
+        {summary?.siteEnabled &&
+          (embedded ? (
+            <a
+              href={withEmbedMarker(specialSiteUrl(eventId))}
+              style={{
+                padding: '7px 12px',
+                fontSize: 12.5,
+                fontWeight: 700,
+                borderRadius: 999,
+                border: '1px solid #404040',
+                backgroundColor: '#171717',
+                color: '#f5f5f5',
+                cursor: 'pointer',
+                flexShrink: 0,
+                textDecoration: 'none',
+              }}
+            >
+              🌐 {redeemText(locale, 'siteViewButton')}
+            </a>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setSiteOpen(true)}
+              style={{
+                padding: '7px 12px',
+                fontSize: 12.5,
+                fontWeight: 700,
+                borderRadius: 999,
+                border: '1px solid #404040',
+                backgroundColor: '#171717',
+                color: '#f5f5f5',
+                cursor: 'pointer',
+                flexShrink: 0,
+              }}
+            >
+              🌐 {redeemText(locale, 'siteViewButton')}
+            </button>
+          ))}
       </div>
 
       {loadFailed && (

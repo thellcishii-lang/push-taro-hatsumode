@@ -16,6 +16,10 @@
 // 緑の結果カード、自社クーポンはアイコン＋進捗バーつきの行で出す。
 // ブースで立ったまま使うため、スキャンボタンと結果表示は大きく作る。
 // 結果表示はスキャン部のすぐ下に出す（ページ末尾には出さない）。
+// 上部の入口（チャット・特設サイト・お店ページ）は、影のある
+// 「浮いたボタン」に統一する（components/redeem-button-styles.ts）。
+// チャットの入口には未読バッジを出す: 出所は出店者チャットと同じ
+// 集計 API の totalUnread で、表示時と重ね表示を閉じた時に取り直す。
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import {
@@ -41,6 +45,17 @@ import CouponImagePicker from '@/components/CouponImagePicker';
 import ExhibitorAdSection from '@/components/ExhibitorAdSection';
 import ExhibitorProfileSection from '@/components/ExhibitorProfileSection';
 import { SiteViewer } from '@/components/SiteViewer';
+import {
+  specialSiteUrl,
+  useEmbeddedView,
+  withEmbedMarker,
+} from '@/lib/site-viewer';
+import {
+  redeemEntryButtonStyle,
+  redeemNeutralButtonShadow,
+  redeemPrimaryButtonShadow,
+  redeemUnreadBadgeStyle,
+} from '@/components/redeem-button-styles';
 
 interface Exhibitor {
   id: string;
@@ -117,6 +132,7 @@ const primaryButtonStyle: React.CSSProperties = {
   border: 'none',
   borderRadius: 12,
   cursor: 'pointer',
+  boxShadow: redeemPrimaryButtonShadow,
 };
 
 const scanButtonStyle: React.CSSProperties = {
@@ -146,6 +162,7 @@ const stopButtonStyle: React.CSSProperties = {
   border: '2px solid #ef4444',
   borderRadius: 14,
   cursor: 'pointer',
+  boxShadow: redeemNeutralButtonShadow,
 };
 
 const logoutButtonStyle: React.CSSProperties = {
@@ -158,6 +175,7 @@ const logoutButtonStyle: React.CSSProperties = {
   color: '#475569',
   cursor: 'pointer',
   flexShrink: 0,
+  boxShadow: redeemNeutralButtonShadow,
 };
 
 function formatTime(date: Date): string {
@@ -190,6 +208,12 @@ export default function ExhibitorRedeemPage() {
   // 出店者チャットも同じ重ね表示で開く（消込画面から出る入口は
   // すべて重ね表示に統一し、閉じれば必ず消込画面に戻れるようにする）
   const [chatPreviewOpen, setChatPreviewOpen] = useState(false);
+  // チャットの未読合計（「チャットを開く」入口のバッジ用）。
+  // iframe を開かなくても新着が分かるように、消込画面の時点で出す。
+  const [chatUnread, setChatUnread] = useState(0);
+  // 万一この画面自体が iframe 内に出た場合は、入口を通常遷移にする
+  // （iframe の入れ子禁止。lib/site-viewer.ts 参照）
+  const embedded = useEmbeddedView();
   const scannerRef = useRef<Html5Qrcode | null>(null);
 
   useEffect(() => {
@@ -232,6 +256,25 @@ export default function ExhibitorRedeemPage() {
   const loadCoupons = useCallback(async () => {
     const data = await callApi(`/api/events/${eventId}/exhibitor-coupons`);
     setCoupons(data.coupons ?? []);
+  }, [callApi, eventId]);
+
+  // チャットの未読合計の取得。出所は出店者チャットのハブが使うのと
+  // 同じ集計 API（GET /api/events/{eventId}/chat/exhibitor）で、
+  // 応答の totalUnread（全スレッドの未読合計）をそのまま使う。
+  // 画面表示時と、チャットの重ね表示を閉じたタイミングで呼び直す。
+  // 取得に失敗したらバッジは出さない（入口自体はそのまま使う）。
+  const loadChatUnread = useCallback(async () => {
+    try {
+      const data = (await callApi(
+        `/api/events/${eventId}/chat/exhibitor`,
+      )) as { totalUnread?: unknown };
+      const total = data.totalUnread;
+      setChatUnread(
+        typeof total === 'number' && total > 0 ? Math.floor(total) : 0,
+      );
+    } catch {
+      setChatUnread(0);
+    }
   }, [callApi, eventId]);
 
   // クーポン画像のアップロード（出店者向け API）。FormData で送るため
@@ -310,6 +353,7 @@ export default function ExhibitorRedeemPage() {
         if (me.exhibitor?.lang) setLocale(normalizeLocale(me.exhibitor.lang));
         setExhibitorError('');
         await loadCoupons();
+        await loadChatUnread();
       } catch (e) {
         setExhibitor(null);
         setExhibitorError(
@@ -369,6 +413,7 @@ export default function ExhibitorRedeemPage() {
               border: 'none',
               backgroundColor: selected ? VIOLET : 'transparent',
               color: selected ? '#ffffff' : '#475569',
+              boxShadow: selected ? redeemPrimaryButtonShadow : 'none',
               cursor: 'pointer',
               whiteSpace: 'nowrap',
             }}
@@ -736,40 +781,48 @@ export default function ExhibitorRedeemPage() {
           </section>
 
           <p style={{ marginTop: 12 }}>
-            <button
-              type="button"
-              onClick={() => setChatPreviewOpen(true)}
-              style={{
-                padding: 0,
-                background: 'none',
-                border: 'none',
-                fontSize: 14,
-                fontWeight: 800,
-                color: '#0f766e',
-                cursor: 'pointer',
-              }}
-            >
-              💬 {redeemText(locale, 'chatOpenChatLink')}
-            </button>
+            {embedded ? (
+              <a
+                href={withEmbedMarker(`/e/${eventId}/exhibitor/chat`)}
+                style={{ ...redeemEntryButtonStyle, color: '#0f766e' }}
+              >
+                💬 {redeemText(locale, 'chatOpenChatLink')}
+                {chatUnread > 0 && (
+                  <span style={redeemUnreadBadgeStyle}>{chatUnread}</span>
+                )}
+              </a>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setChatPreviewOpen(true)}
+                style={{ ...redeemEntryButtonStyle, color: '#0f766e' }}
+              >
+                💬 {redeemText(locale, 'chatOpenChatLink')}
+                {chatUnread > 0 && (
+                  <span style={redeemUnreadBadgeStyle}>{chatUnread}</span>
+                )}
+              </button>
+            )}
           </p>
 
           {siteEnabled && (
             <p style={{ marginTop: 10 }}>
-              <button
-                type="button"
-                onClick={() => setSiteOpen(true)}
-                style={{
-                  padding: 0,
-                  background: 'none',
-                  border: 'none',
-                  fontSize: 14,
-                  fontWeight: 800,
-                  color: VIOLET,
-                  cursor: 'pointer',
-                }}
-              >
-                🌐 {uiText(locale, 'siteViewButton')}
-              </button>
+              {embedded ? (
+                <a
+                  href={withEmbedMarker(specialSiteUrl(eventId))}
+                  style={redeemEntryButtonStyle}
+                >
+                  🌐 {uiText(locale, 'siteViewButton')}
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setSiteOpen(true)}
+                  style={redeemEntryButtonStyle}
+                >
+                  🌐 {uiText(locale, 'siteViewButton')}
+                </button>
+              )}
             </p>
           )}
 
@@ -778,35 +831,29 @@ export default function ExhibitorRedeemPage() {
               style={{
                 marginTop: 10,
                 display: 'flex',
-                gap: 18,
+                gap: 12,
                 flexWrap: 'wrap',
               }}
             >
-              <button
-                type="button"
-                onClick={() => setShopPreviewOpen(true)}
-                style={{
-                  padding: 0,
-                  background: 'none',
-                  border: 'none',
-                  fontSize: 14,
-                  fontWeight: 800,
-                  color: VIOLET,
-                  cursor: 'pointer',
-                }}
-              >
-                🏠 {redeemText(locale, 'profileViewPage')}
-              </button>
-              <a
-                href="#exhibitor-profile"
-                style={{
-                  display: 'inline-block',
-                  fontSize: 14,
-                  fontWeight: 800,
-                  color: VIOLET,
-                  textDecoration: 'none',
-                }}
-              >
+              {embedded ? (
+                <a
+                  href={withEmbedMarker(
+                    `/e/${eventId}/exhibitors/${exhibitor.id}`,
+                  )}
+                  style={redeemEntryButtonStyle}
+                >
+                  🏠 {redeemText(locale, 'profileViewPage')}
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setShopPreviewOpen(true)}
+                  style={redeemEntryButtonStyle}
+                >
+                  🏠 {redeemText(locale, 'profileViewPage')}
+                </button>
+              )}
+              <a href="#exhibitor-profile" style={redeemEntryButtonStyle}>
                 ✏️ {redeemText(locale, 'profileEditLink')}
               </a>
             </p>
@@ -1080,7 +1127,11 @@ export default function ExhibitorRedeemPage() {
           locale={locale}
           url={`/e/${eventId}/exhibitor/chat`}
           title={redeemText(locale, 'chatOpenChatLink')}
-          onClose={() => setChatPreviewOpen(false)}
+          onClose={() => {
+            setChatPreviewOpen(false);
+            // 閉じたタイミングで未読を取り直し、バッジを最新化する
+            void loadChatUnread();
+          }}
         />
       )}
     </main>
