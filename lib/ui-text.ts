@@ -1893,6 +1893,18 @@ export const ADMIN_TEXT = {
     zh: '登录',
     ko: '로그인',
   },
+  loginAiRecommendTitle: {
+    ja: 'まずはじめにAI連携がオススメ！',
+    en: 'First step: connect your AI — recommended!',
+    zh: '第一步推荐：先连接您的AI！',
+    ko: '첫 단계로 AI 연결을 추천합니다!',
+  },
+  loginAiRecommendBody: {
+    ja: '連携したら、設定のほとんどはこちらでできます。あとはAIに、必要なことを伝えるだけです。',
+    en: 'Once connected, your AI can handle almost all of the setup from its side. Just tell your AI what you need.',
+    zh: '连接后，几乎所有设置都可以由AI这边代为完成。您只需把需要做的事情告诉AI即可。',
+    ko: '연결하면 설정의 대부분을 AI 쪽에서 대신할 수 있습니다. 필요한 것을 AI에게 알려주기만 하면 됩니다.',
+  },
   loginFailed: {
     ja: 'ログインに失敗しました。メールアドレスとパスワードを確認してください。',
     en: 'Login failed. Please check your email address and password.',
