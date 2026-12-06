@@ -29,6 +29,7 @@ import {
   type Locale,
 } from '@/lib/i18n';
 import { uiText } from '@/lib/ui-text';
+import { unifiedPortalSessionUrl } from '@/lib/portal-link-shared';
 import { buildCouponGroups } from '@/lib/coupon-groups';
 import { shouldShowNewYearGreeting } from '@/lib/new-year-greeting';
 import { NewYearSheepGreeting } from '@/components/NewYearSheepGreeting';
@@ -222,6 +223,9 @@ export default function EventVisitorPage() {
   const [event, setEvent] = useState<PublicEvent | null>(null);
   const [phase, setPhase] = useState<Phase>('loading');
   const [user, setUser] = useState<User | null>(null);
+  // 共通ポータル（本家）の入口リンクに使う本人キー。登録状態の確認や
+  // 登録の応答で返ってきたら保持する（分からない間は従来の /portal）。
+  const [memberId, setMemberId] = useState<string | null>(null);
   const [locale, setLocale] = useState<Locale>('ja');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -348,6 +352,9 @@ export default function EventVisitorPage() {
           headers: { Authorization: `Bearer ${idToken}` },
         });
         const data = await res.json().catch(() => ({}));
+        if (!cancelled && typeof data.memberId === 'string' && data.memberId) {
+          setMemberId(data.memberId);
+        }
         if (cancelled || !res.ok || data.registered !== true) return;
         setPhase('done');
         // トークンの付け直し（失敗しても利用画面はそのまま出す）
@@ -455,6 +462,9 @@ export default function EventVisitorPage() {
       if (!res.ok) {
         setMessage(data.error ?? uiText(locale, 'registerFailed'));
         return;
+      }
+      if (typeof data.memberId === 'string' && data.memberId) {
+        setMemberId(data.memberId);
       }
       setPhase('done');
     } catch {
@@ -895,7 +905,7 @@ export default function EventVisitorPage() {
           </div>
         </div>
         <a
-          href="/portal"
+          href={memberId ? unifiedPortalSessionUrl(memberId) : '/portal'}
           style={{
             flexShrink: 0,
             marginTop: 4,

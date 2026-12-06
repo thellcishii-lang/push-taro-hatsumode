@@ -35,6 +35,7 @@ import {
 import { trySendFinalReportEmail } from './event-report-send';
 import { findOrganizerByOwnerUid } from './organizers';
 import { cancelEventSubscriptionsForFinalization } from './event-billing';
+import { removeEventFromUnifiedPortal } from './portal-link';
 import { SCHEDULE_SUBCOLLECTION } from './event-schedule';
 import {
   CHAT_THREADS_COLLECTION,
@@ -451,6 +452,16 @@ export async function executeEventFinalization(
     }
   } catch (error) {
     console.error('[EVENT] 終了時の出店者課金の自動解約に失敗:', event.id, error);
+  }
+
+  // 共通ポータル（本家）の参加先タイルも、このイベント分を消す。
+  // members が消去で無くなる前に本人キーを集めて送る（ベストエフォート:
+  // 失敗しても終了処理自体は止めない。シークレット未設定の間は無動作）。
+  // 削除予算の範囲で送り、残りは次の tick の終了処理で続きを送る。
+  try {
+    await removeEventFromUnifiedPortal(event.id, { limit: budget });
+  } catch (error) {
+    console.error('[EVENT] 共通ポータルからの参加先削除に失敗:', event.id, error);
   }
 
   const result = await executeClear(event, 'finalize', budget);

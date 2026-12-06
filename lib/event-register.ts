@@ -17,6 +17,7 @@
 import { FieldValue } from 'firebase-admin/firestore';
 import { db, messaging } from './firebase-admin';
 import { isPortalEventMuted, recordPortalMembership } from './portal';
+import { syncUnifiedPortalTile } from './portal-link';
 import { EVENT_SUBCOLLECTIONS, EventConfig, jstDateString, localeTopic } from './event';
 import { isLocale, normalizeLocale, SUPPORTED_LOCALES, type Locale } from './i18n';
 import { getEvent } from './event-store';
@@ -180,6 +181,14 @@ export async function registerEventVisitor(
     await recordPortalMembership(memberId, eventId);
   } catch (error) {
     console.warn('[portal] 参加先の記録に失敗:', error);
+  }
+
+  // 共通ポータル（本家）へも参加先タイルを登録する（失敗しても登録自体は
+  // 成立させる。シークレット未設定の間は無動作）。
+  try {
+    await syncUnifiedPortalTile(event, memberId, { force: true });
+  } catch (error) {
+    console.warn('[portal-link] 共通ポータルへの登録に失敗:', error);
   }
 
   // 配信は言語別 FCM トピック宛て。所属を毎回揃え直す（失敗しても
