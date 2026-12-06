@@ -184,6 +184,12 @@ export default function ExhibitorRedeemPage() {
   // 特設サイト入口の表示判定（exhibitor-me の応答で決まる）とビューアの開閉
   const [siteEnabled, setSiteEnabled] = useState(false);
   const [siteOpen, setSiteOpen] = useState(false);
+  // お店ページの重ね表示（別タブで開くと戻り先が参拝者ページになるため、
+  // 消込画面の上に iframe で重ね、閉じれば元の状態に戻る）
+  const [shopPreviewOpen, setShopPreviewOpen] = useState(false);
+  // 出店者チャットも同じ重ね表示で開く（消込画面から出る入口は
+  // すべて重ね表示に統一し、閉じれば必ず消込画面に戻れるようにする）
+  const [chatPreviewOpen, setChatPreviewOpen] = useState(false);
   const scannerRef = useRef<Html5Qrcode | null>(null);
 
   useEffect(() => {
@@ -730,18 +736,21 @@ export default function ExhibitorRedeemPage() {
           </section>
 
           <p style={{ marginTop: 12 }}>
-            <a
-              href={`/e/${eventId}/exhibitor/chat`}
+            <button
+              type="button"
+              onClick={() => setChatPreviewOpen(true)}
               style={{
-                display: 'inline-block',
+                padding: 0,
+                background: 'none',
+                border: 'none',
                 fontSize: 14,
                 fontWeight: 800,
                 color: '#0f766e',
-                textDecoration: 'none',
+                cursor: 'pointer',
               }}
             >
               💬 {redeemText(locale, 'chatOpenChatLink')}
-            </a>
+            </button>
           </p>
 
           {siteEnabled && (
@@ -773,20 +782,21 @@ export default function ExhibitorRedeemPage() {
                 flexWrap: 'wrap',
               }}
             >
-              <a
-                href={`/e/${eventId}/exhibitors/${exhibitor.id}`}
-                target="_blank"
-                rel="noreferrer"
+              <button
+                type="button"
+                onClick={() => setShopPreviewOpen(true)}
                 style={{
-                  display: 'inline-block',
+                  padding: 0,
+                  background: 'none',
+                  border: 'none',
                   fontSize: 14,
                   fontWeight: 800,
                   color: VIOLET,
-                  textDecoration: 'none',
+                  cursor: 'pointer',
                 }}
               >
                 🏠 {redeemText(locale, 'profileViewPage')}
-              </a>
+              </button>
               <a
                 href="#exhibitor-profile"
                 style={{
@@ -1051,6 +1061,26 @@ export default function ExhibitorRedeemPage() {
           eventId={eventId}
           locale={locale}
           onClose={() => setSiteOpen(false)}
+        />
+      )}
+
+      {shopPreviewOpen && exhibitor && (
+        <SiteViewer
+          eventId={eventId}
+          locale={locale}
+          url={`/e/${eventId}/exhibitors/${exhibitor.id}`}
+          title={redeemText(locale, 'profileViewPage')}
+          onClose={() => setShopPreviewOpen(false)}
+        />
+      )}
+
+      {chatPreviewOpen && (
+        <SiteViewer
+          eventId={eventId}
+          locale={locale}
+          url={`/e/${eventId}/exhibitor/chat`}
+          title={redeemText(locale, 'chatOpenChatLink')}
+          onClose={() => setChatPreviewOpen(false)}
         />
       )}
     </main>

@@ -1,13 +1,15 @@
 'use client';
 
 // components/SiteViewer.tsx
-// 特設サイトをアプリの中で開く全画面オーバーレイ。
+// ページをアプリの中で開く全画面オーバーレイ。
 // 別タブや画面遷移にせず、呼び出し元の画面の上に重ねて出すことで、
 // 「閉じる」1タップで元の画面（状態・スクロール位置そのまま）に
 // 戻れるようにする。閉じると iframe ごとアンマウントされる。
-// 特設サイトは本家（push-taro.com）が配信し、本家側の
+// 既定は特設サイト（本家 push-taro.com 配信。本家側の
 // frame-ancestors でこのアプリのオリジンからの埋め込みが
-// 許可されている（管理画面のプレビューと同じ仕組み）。
+// 許可されている。管理画面のプレビューと同じ仕組み）。
+// url を渡すと、アプリ内ページ（例：お店ページ）も同じ
+// 重ね表示で開ける。
 import { useEffect } from 'react';
 import type { Locale } from '@/lib/i18n';
 import { uiText } from '@/lib/ui-text';
@@ -19,9 +21,23 @@ interface SiteViewerProps {
   eventId: string;
   locale: Locale;
   onClose: () => void;
+  /**
+   * 開く URL。省略時は特設サイト（specialSiteUrl(eventId)）。
+   * アプリ内ページ（例：お店ページ）を開くときに指定する。
+   */
+  url?: string;
+  /** ダイアログの見出し。省略時は「特設サイト」。 */
+  title?: string;
 }
 
-export function SiteViewer({ eventId, locale, onClose }: SiteViewerProps) {
+export function SiteViewer({
+  eventId,
+  locale,
+  onClose,
+  url,
+  title,
+}: SiteViewerProps) {
+  const heading = title ?? uiText(locale, 'siteViewerTitle');
   // 開いている間は背面の画面をスクロールさせない
   useEffect(() => {
     const prev = document.body.style.overflow;
@@ -35,7 +51,7 @@ export function SiteViewer({ eventId, locale, onClose }: SiteViewerProps) {
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={uiText(locale, 'siteViewerTitle')}
+      aria-label={heading}
       style={{
         position: 'fixed',
         inset: 0,
@@ -58,7 +74,7 @@ export function SiteViewer({ eventId, locale, onClose }: SiteViewerProps) {
         }}
       >
         <span style={{ fontSize: 15, fontWeight: 800, color: '#0f172a' }}>
-          {uiText(locale, 'siteViewerTitle')}
+          {heading}
         </span>
         <button
           type="button"
@@ -79,8 +95,8 @@ export function SiteViewer({ eventId, locale, onClose }: SiteViewerProps) {
         </button>
       </div>
       <iframe
-        src={specialSiteUrl(eventId)}
-        title={uiText(locale, 'siteViewerTitle')}
+        src={url ?? specialSiteUrl(eventId)}
+        title={heading}
         style={{
           flex: 1,
           width: '100%',

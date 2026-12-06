@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Locale } from '@/lib/i18n';
 import { redeemText } from '@/lib/ui-text';
+import { SiteViewer } from '@/components/SiteViewer';
 
 type CallApi = (path: string, init?: RequestInit) => Promise<unknown>;
 
@@ -62,6 +63,8 @@ export default function ExhibitorProfileSection({
   const [chatComment, setChatComment] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  // お店ページの重ね表示（消込画面の上に開き、閉じれば戻る）
+  const [previewOpen, setPreviewOpen] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -195,15 +198,31 @@ export default function ExhibitorProfileSection({
       )}
       {exhibitorId && (
         <p style={{ marginTop: 10 }}>
-          <a
-            href={`/e/${eventId}/exhibitors/${exhibitorId}`}
-            target="_blank"
-            rel="noreferrer"
-            style={{ fontSize: 13.5, fontWeight: 700, color: VIOLET }}
+          <button
+            type="button"
+            onClick={() => setPreviewOpen(true)}
+            style={{
+              padding: 0,
+              background: 'none',
+              border: 'none',
+              fontSize: 13.5,
+              fontWeight: 700,
+              color: VIOLET,
+              cursor: 'pointer',
+            }}
           >
             {redeemText(locale, 'profileViewPage')} →
-          </a>
+          </button>
         </p>
+      )}
+      {previewOpen && exhibitorId && (
+        <SiteViewer
+          eventId={eventId}
+          locale={locale}
+          url={`/e/${eventId}/exhibitors/${exhibitorId}`}
+          title={redeemText(locale, 'profileViewPage')}
+          onClose={() => setPreviewOpen(false)}
+        />
       )}
     </section>
   );

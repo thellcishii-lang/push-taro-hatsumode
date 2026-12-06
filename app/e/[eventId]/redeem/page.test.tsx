@@ -4,6 +4,10 @@
 // 見る」「お店ページを編集」の入口が無いと出店者がたどり着けなかった
 // （2026-12-05 の E2E 指摘）。上部の入口と、アンカー先のセクションが
 // 出ることを守る。広告主（kind 'advertiser'）には出さない。
+// 「お店ページを見る」は別タブで開くと戻り先が参拝者ページになるため、
+// 消込画面の上に iframe で重ねて開く（2026-12-06 の E2E 指摘）。
+// 押すと重ね表示が開き、閉じると消込画面がそのまま残ることを守る。
+// 「チャットを開く」も同じ重ね表示に統一した（同日の追加指摘）。
 import { describe, it, vi, beforeEach, afterEach, expect } from 'vitest';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -110,18 +114,78 @@ async function renderRedeem() {
   return { container, root };
 }
 
+function findViewShopButton(container: HTMLElement) {
+  return Array.from(container.querySelectorAll('button')).find((b) =>
+    b.textContent?.includes('お店ページを見る'),
+  );
+}
+
 describe('消込ページのお店ページ導線', () => {
   it('出店（shop）には上部に「お店ページを見る」「お店ページを編集」が出て、編集セクションにアンカーが付く', async () => {
     const { container, root } = await renderRedeem();
-    const viewLink = container.querySelector(
-      `a[href="/e/${EVENT_ID}/exhibitors/shop1"]`,
-    );
-    expect(viewLink?.textContent).toContain('お店ページを見る');
+    // 「お店ページを見る」は別タブのリンクではなくボタン（重ね表示の入口）
+    expect(findViewShopButton(container)).toBeDefined();
+    expect(
+      container.querySelector(`a[href="/e/${EVENT_ID}/exhibitors/shop1"]`),
+    ).toBeNull();
     const editLink = container.querySelector('a[href="#exhibitor-profile"]');
     expect(editLink?.textContent).toContain('お店ページを編集');
     const section = container.querySelector('section#exhibitor-profile');
     expect(section).not.toBeNull();
     expect(section?.textContent).toContain('お店ページ');
+    await act(async () => root.unmount());
+  });
+
+  it('「お店ページを見る」を押すとお店ページが重ねて開き、閉じると消込画面に戻る', async () => {
+    const { container, root } = await renderRedeem();
+    const viewButton = findViewShopButton(container);
+    expect(viewButton).toBeDefined();
+    await act(async () => {
+      viewButton?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    const iframe = container.querySelector('iframe');
+    expect(iframe).not.toBeNull();
+    expect(iframe?.getAttribute('src')).toBe(
+      `/e/${EVENT_ID}/exhibitors/shop1`,
+    );
+    // 背面の消込画面はアンマウントされず残っている
+    expect(container.textContent).toContain('テスト屋台');
+    const closeButton = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent === '閉じる',
+    );
+    expect(closeButton).toBeDefined();
+    await act(async () => {
+      closeButton?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    expect(container.querySelector('iframe')).toBeNull();
+    // 閉じた後も消込画面はそのまま使える
+    expect(findViewShopButton(container)).toBeDefined();
+    await act(async () => root.unmount());
+  });
+
+  it('「チャットを開く」を押すと出店者チャットが重ねて開き、閉じると消込画面に戻る', async () => {
+    const { container, root } = await renderRedeem();
+    const chatButton = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent?.includes('チャットを開く'),
+    );
+    expect(chatButton).toBeDefined();
+    // 画面遷移のリンクではなくなっている
+    expect(
+      container.querySelector(`a[href="/e/${EVENT_ID}/exhibitor/chat"]`),
+    ).toBeNull();
+    await act(async () => {
+      chatButton?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    const iframe = container.querySelector('iframe');
+    expect(iframe).not.toBeNull();
+    expect(iframe?.getAttribute('src')).toBe(`/e/${EVENT_ID}/exhibitor/chat`);
+    const closeButton = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent === '閉じる',
+    );
+    await act(async () => {
+      closeButton?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    expect(container.querySelector('iframe')).toBeNull();
     await act(async () => root.unmount());
   });
 
@@ -131,6 +195,7 @@ describe('消込ページのお店ページ導線', () => {
     expect(
       container.querySelector(`a[href="/e/${EVENT_ID}/exhibitors/shop1"]`),
     ).toBeNull();
+    expect(findViewShopButton(container)).toBeUndefined();
     expect(container.querySelector('a[href="#exhibitor-profile"]')).toBeNull();
     expect(container.querySelector('section#exhibitor-profile')).toBeNull();
     await act(async () => root.unmount());
