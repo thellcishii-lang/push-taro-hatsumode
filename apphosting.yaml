@@ -80,3 +80,5 @@ env:
     availability:
       - BUILD
       - RUNTIME
+  - variable: PORTAL_LINK_SECRET
+    secret: PORTAL_LINK_SECRET
