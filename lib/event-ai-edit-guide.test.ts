@@ -105,4 +105,30 @@ describe('buildAiEditGuide（接続ガイド本文）', () => {
     expect(guide).not.toContain('削除はできません');
     expect(guide).not.toContain('即時送信はできません');
   });
+
+  it('出店者の登録・変更・削除の案内と、ログイン情報の扱いが入っている', () => {
+    const guide = buildAiEditGuide('https://example.com');
+    const endpoints = aiEditEndpoints('https://example.com/', 'evt-1');
+    expect(endpoints.exhibitors).toBe(
+      'https://example.com/api/ai/v1/events/evt-1/exhibitors',
+    );
+    expect(endpoints.exhibitor).toBe(
+      'https://example.com/api/ai/v1/events/evt-1/exhibitors/{exhibitorId}',
+    );
+    // できることの表に出店者が入っている
+    expect(guide).toContain('出店者の取得・登録');
+    expect(guide).toContain('出店者の取得・変更・削除');
+    // ログイン情報は発行時しか分からず、そのまま正確に伝える決め
+    expect(guide).toContain('accessCode');
+    expect(guide).toContain('そのまま正確に伝えてください');
+    // 履歴がある出店者は削除できない決め
+    expect(guide).toContain(
+      'クーポン・店舗課金・広告の履歴がある出店者は削除できません',
+    );
+    // 登録も確認カード＋明示的な承認が要る決め
+    expect(guide).toContain('出店者の登録は、実行前に登録内容');
+    expect(guide).toContain('確認カードとして主催者に提示し');
+    // 出店者まわりは「現時点では扱えません」から外れている
+    expect(guide).not.toContain('出店者のアカウントまわりも現時点では扱えません');
+  });
 });

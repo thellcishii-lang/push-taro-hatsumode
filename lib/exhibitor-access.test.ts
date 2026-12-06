@@ -17,6 +17,7 @@ import {
   normalizeAccessCode,
   normalizeExhibitorEmail,
   registerExhibitor,
+  registerExhibitorWithAccessCode,
   reissueExhibitorPassword,
   requestExhibitorPasswordReset,
   resolveAppOrigin,
@@ -252,6 +253,43 @@ describe('registerExhibitor', () => {
     );
     expect(result.mailSent).toBe(false);
     expect(records.get(result.exhibitorId)?.accessCodeHash).toMatch(/^scrypt\$/);
+  });
+});
+
+describe('registerExhibitorWithAccessCode（AI編集経由）', () => {
+  it('発行したパスワードの平文が返り、メール本文のコードと一致し、保存ハッシュで照合できる', async () => {
+    const { deps, records, sent } = fakeDeps();
+    const result = await registerExhibitorWithAccessCode(
+      { eventId: EVENT_ID, name: 'テスト出店者', email: EMAIL },
+      deps,
+    );
+    expect(result.accessCode).toHaveLength(ACCESS_CODE_LENGTH);
+    expect(sent).toHaveLength(1);
+    expect(codeFromMail(sent[0].html)).toBe(result.accessCode);
+    const record = records.get(result.exhibitorId);
+    await expect(
+      verifyAccessCode(result.accessCode, record!.accessCodeHash),
+    ).resolves.toBe(true);
+  });
+
+  it('registerExhibitor（管理画面経由）の戻り値には平文は含まれない', async () => {
+    const { deps } = fakeDeps();
+    const result = await registerExhibitor(
+      { eventId: EVENT_ID, name: 'テスト出店者', email: EMAIL },
+      deps,
+    );
+    expect(result).not.toHaveProperty('accessCode');
+  });
+
+  it('検証は registerExhibitor と同じ（メール形式が不正なら 400 で作成しない）', async () => {
+    const { deps, store } = fakeDeps();
+    await expect(
+      registerExhibitorWithAccessCode(
+        { eventId: EVENT_ID, name: 'テスト出店者', email: 'not-an-email' },
+        deps,
+      ),
+    ).rejects.toMatchObject({ status: 400 });
+    expect(store.createExhibitor).not.toHaveBeenCalled();
   });
 });
 

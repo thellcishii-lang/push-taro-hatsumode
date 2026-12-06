@@ -405,12 +405,20 @@ mailSent: boolean;
 }
 
 /**
-* 出店者を登録し、イベント専用パスワードを発行してメールで送る。
-* - メール形式が不正なら 400。同一イベント内で同じメールが既にあれば 400。
-* - コード自体は戻り値に含めない（メールでのみ出店者に渡る）。
-* - メール送信の失敗は登録の失敗にしない（主催者は再発行で送り直せる）。
+* AI編集経由の登録の戻り値。発行したパスワード（アクセスコード）の
+* 平文を含む（registerExhibitorWithAccessCode 専用）。
 */
-export async function registerExhibitor(
+export interface RegisterExhibitorWithAccessCodeResult
+extends RegisterExhibitorResult {
+/** 発行したパスワードの平文。保存はハッシュのみで、この戻り値でしか分からない。 */
+accessCode: string;
+}
+
+/**
+* 登録の実体。発行したパスワードの平文も含めて返す。
+* 平文を外に出してよいかは、呼び出し側の公開関数が決める。
+*/
+async function registerExhibitorCore(
 input: {
 eventId: string;
 name: string;
@@ -420,7 +428,7 @@ kind?: ExhibitorKind;
 eventName?: string | null;
 },
 deps: ExhibitorAccessDeps = defaultDeps,
-): Promise<RegisterExhibitorResult> {
+): Promise<RegisterExhibitorWithAccessCodeResult> {
 const name = input.name.trim();
 if (!name) throw new ExhibitorAccessError('出店者名が必要です', 400);
 const rawEmail = input.email.trim();
@@ -471,7 +479,56 @@ console.error('[exhibitor-access] password email failed:', result.error);
 } catch (error) {
 console.error('[exhibitor-access] password email error:', error);
 }
-return { exhibitorId: created.id, email, mailSent};
+return { exhibitorId: created.id, email, mailSent, accessCode: code };
+}
+
+/**
+* 出店者を登録し、イベント専用パスワードを発行してメールで送る
+* （管理画面の登録はこちら）。
+* - メール形式が不正なら 400。同一イベント内で同じメールが既にあれば 400。
+* - コード自体は戻り値に含めない（メールでのみ出店者に渡る）。
+* - メール送信の失敗は登録の失敗にしない（主催者は再発行で送り直せる）。
+*/
+export async function registerExhibitor(
+input: {
+eventId: string;
+name: string;
+email: string;
+lang?: Locale;
+kind?: ExhibitorKind;
+eventName?: string | null;
+},
+deps: ExhibitorAccessDeps = defaultDeps,
+): Promise<RegisterExhibitorResult> {
+const result = await registerExhibitorCore(input, deps);
+return {
+exhibitorId: result.exhibitorId,
+email: result.email,
+mailSent: result.mailSent,
+};
+}
+
+/**
+* AI編集経由の出店者登録。実体は registerExhibitor と同じで、発行した
+* パスワードの平文も返す点だけが違う。
+* - 呼び出しは主催者本人の AI編集キーで認可された経路
+* （/api/ai/v1/...）からのみに限る。主催者は自分の AI から平文を
+* 受け取り、出店者へ正確に伝える（接続ガイドにも明記している）。
+* - 平文はこの戻り値でしか分からない（保存はハッシュのみ）。
+* メールでも従来どおり出店者へ送られる。
+*/
+export async function registerExhibitorWithAccessCode(
+input: {
+eventId: string;
+name: string;
+email: string;
+lang?: Locale;
+kind?: ExhibitorKind;
+eventName?: string | null;
+},
+deps: ExhibitorAccessDeps = defaultDeps,
+): Promise<RegisterExhibitorWithAccessCodeResult> {
+return registerExhibitorCore(input, deps);
 }
 
 // ─── ログイン照合 ───
