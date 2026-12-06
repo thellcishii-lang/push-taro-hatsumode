@@ -41,6 +41,7 @@ import { adminText, uiText } from '@/lib/ui-text';
 import { openHonkeLink } from '@/lib/honke-handoff-client';
 import { AdminShell } from '@/components/AdminShell';
 import { CapWarningBanner } from '@/components/CapWarningBanner';
+import CouponImagePicker from '@/components/CouponImagePicker';
 import { AdminNav } from '../AdminNav';
 
 interface Exhibitor {
@@ -60,6 +61,7 @@ interface Coupon {
   description: string;
   keywords: string[];
   active: boolean;
+  imageUrl: string | null;
 }
 
 const VIOLET = '#B3352B';
@@ -161,6 +163,8 @@ export default function EventCouponAdminPage() {
     description: '',
     keywords: '',
   });
+  // 登録フォームで選択中のクーポン画像（アップロード済み URL）。
+  const [couponImageUrl, setCouponImageUrl] = useState<string | null>(null);
   const [message, setMessage] = useState('');
   const [loadMessage, setLoadMessage] = useState('');
   const [exhibitorMessage, setExhibitorMessage] = useState('');
@@ -407,6 +411,60 @@ export default function EventCouponAdminPage() {
     }
   };
 
+  // クーポン画像のアップロード（主催者向け API）。FormData で送るため
+  // callApi（JSON 固定）ではなく、投稿写真と同じ生 fetch で行う。
+  const uploadCouponPhoto = useCallback(
+    async (file: File): Promise<string> => {
+      if (!user) throw new Error(adminText(locale, 'loginRequired'));
+      const idToken = await user.getIdToken();
+      const form = new FormData();
+      form.append('file', file);
+      const res = await fetch(`/api/events/${eventId}/coupons/photo`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${idToken}` },
+        body: form,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || typeof data.url !== 'string') {
+        throw new Error(
+          data.error ?? adminText(locale, 'couponImageUploadFailed'),
+        );
+      }
+      return data.url as string;
+    },
+    [user, eventId, locale],
+  );
+
+  // 一覧カードでの画像の差し替え・取り外し（その場で保存する）。
+  const handleCouponImageChange = async (
+    coupon: Coupon,
+    url: string | null,
+  ) => {
+    try {
+      const result = await callApi(
+        `/api/events/${eventId}/coupons/${coupon.id}`,
+        {
+          method: 'PUT',
+          body: JSON.stringify({ imageUrl: url }),
+        },
+      );
+      const saved = result?.coupon as Coupon | undefined;
+      setCoupons((current) =>
+        current.map((c) =>
+          c.id === coupon.id
+            ? { ...c, imageUrl: saved?.imageUrl ?? url }
+            : c,
+        ),
+      );
+    } catch (e) {
+      setCouponMessage(
+        e instanceof Error
+          ? e.message
+          : adminText(locale, 'couponImageSaveFailed'),
+      );
+    }
+  };
+
   const handleAddCoupon = async () => {
     setBusy(true);
     setPendingForm('coupon');
@@ -422,9 +480,11 @@ export default function EventCouponAdminPage() {
             .split(/[,、]/)
             .map((k) => k.trim())
             .filter(Boolean),
+          imageUrl: couponImageUrl ?? undefined,
         }),
       });
       setCouponForm({ ...couponForm, title: '', description: '', keywords: '' });
+      setCouponImageUrl(null);
       setCouponMessage(adminText(locale, 'couponAdded'));
       // 別出店者で絞り込み中だと新規行が見えないため、絞り込みを外してから表示する。
       setCouponExhibitorFilter(null);
@@ -993,6 +1053,20 @@ export default function EventCouponAdminPage() {
                 adminText(locale, 'keywordsSuffix', { keywords: coupon.keywords.join('、') })}
             </div>
             {coupon.description && <p style={{ fontSize: 13, marginTop: 2 }}>{coupon.description}</p>}
+            <div style={{ marginTop: 10 }}>
+              <CouponImagePicker
+                imageUrl={coupon.imageUrl ?? null}
+                onChange={(url) => void handleCouponImageChange(coupon, url)}
+                uploadFile={uploadCouponPhoto}
+                labels={{
+                  label: adminText(locale, 'couponImageLabel'),
+                  select: adminText(locale, 'couponImageSelectButton'),
+                  remove: adminText(locale, 'couponImageRemoveButton'),
+                  uploading: adminText(locale, 'couponImageUploading'),
+                  uploadFailed: adminText(locale, 'couponImageUploadFailed'),
+                }}
+              />
+            </div>
           </article>
         ))}
         <div style={{ ...cardStyle, marginTop: 12, padding: 24 }}>
@@ -1023,6 +1097,20 @@ export default function EventCouponAdminPage() {
             {adminText(locale, 'couponKeywordsLabel')}
             <input style={inputStyle} value={couponForm.keywords} onChange={(e) => setCouponForm({ ...couponForm, keywords: e.target.value })} placeholder={adminText(locale, 'couponKeywordsPlaceholder')} />
           </label>
+          <div style={{ marginBottom: 12 }}>
+            <CouponImagePicker
+              imageUrl={couponImageUrl}
+              onChange={setCouponImageUrl}
+              uploadFile={uploadCouponPhoto}
+              labels={{
+                label: adminText(locale, 'couponImageLabel'),
+                select: adminText(locale, 'couponImageSelectButton'),
+                remove: adminText(locale, 'couponImageRemoveButton'),
+                uploading: adminText(locale, 'couponImageUploading'),
+                uploadFailed: adminText(locale, 'couponImageUploadFailed'),
+              }}
+            />
+          </div>
           <button
             onClick={handleAddCoupon}
             disabled={busy || !couponForm.exhibitorId || !couponForm.title.trim() || coupons.length >= couponCap}

@@ -6,13 +6,16 @@ import {
   EventExhibitor,
   MAX_EXHIBITOR_CHAT_COMMENT_LENGTH,
   claimIdFor,
+  couponPhotoStoragePath,
   evaluateRedemption,
   filterCoupons,
   isCouponCapReached,
   memberIdForDevice,
+  normalizeCouponImageUrl,
   normalizeExhibitorChatComment,
   normalizeExhibitorProfileInput,
   tallyClaimsByCoupon,
+  validateCouponPhoto,
   visibleCatalogCoupons,
 } from './event-coupon';
 
@@ -26,6 +29,7 @@ const couponA: EventCoupon = {
   descriptionI18n: {},
   keywords: ['飲み物', '無料'],
   active: true,
+  imageUrl: null,
 };
 const couponB: EventCoupon = {
   id: 'coupon-b',
@@ -37,6 +41,7 @@ const couponB: EventCoupon = {
   descriptionI18n: {},
   keywords: ['グッズ'],
   active: true,
+  imageUrl: 'https://example.com/coupon-b.jpg',
 };
 const claimedClaim: Pick<EventClaim, 'status'> = { status: 'claimed' };
 const redeemedClaim: Pick<EventClaim, 'status'> = { status: 'redeemed' };
@@ -234,5 +239,60 @@ describe('normalizeExhibitorChatComment（出店者のひとこと）', () => {
       ),
     ).toThrow();
     expect(() => normalizeExhibitorChatComment(42)).toThrow();
+  });
+});
+
+describe('normalizeCouponImageUrl（クーポン画像URLの検証）', () => {
+  it('未指定・空・非文字列は null（画像なし）にする', () => {
+    expect(normalizeCouponImageUrl(undefined)).toBeNull();
+    expect(normalizeCouponImageUrl(null)).toBeNull();
+    expect(normalizeCouponImageUrl('')).toBeNull();
+    expect(normalizeCouponImageUrl('   ')).toBeNull();
+    expect(normalizeCouponImageUrl(42)).toBeNull();
+  });
+
+  it('https のURLは前後空白を除いて通す', () => {
+    expect(normalizeCouponImageUrl(' https://example.com/c.jpg ')).toBe(
+      'https://example.com/c.jpg',
+    );
+  });
+
+  it('https で始まらないURLは弾く', () => {
+    expect(() => normalizeCouponImageUrl('http://example.com/c.jpg')).toThrow();
+    expect(() => normalizeCouponImageUrl('example.com/c.jpg')).toThrow();
+  });
+});
+
+describe('validateCouponPhoto（クーポン画像のアップロード検証）', () => {
+  it('jpg/png/webp は拡張子を返す', () => {
+    expect(validateCouponPhoto({ contentType: 'image/jpeg', size: 100 })).toEqual({
+      ok: true,
+      extension: 'jpg',
+    });
+    expect(validateCouponPhoto({ contentType: 'image/png', size: 100 })).toEqual({
+      ok: true,
+      extension: 'png',
+    });
+    expect(validateCouponPhoto({ contentType: 'image/webp', size: 100 })).toEqual({
+      ok: true,
+      extension: 'webp',
+    });
+  });
+
+  it('対応外の形式・空・5MB超は弾く', () => {
+    expect(validateCouponPhoto({ contentType: 'image/gif', size: 100 }).ok).toBe(false);
+    expect(validateCouponPhoto({ contentType: 'image/png', size: 0 }).ok).toBe(false);
+    expect(
+      validateCouponPhoto({ contentType: 'image/png', size: 5 * 1024 * 1024 + 1 }).ok,
+    ).toBe(false);
+    expect(
+      validateCouponPhoto({ contentType: 'image/png', size: 5 * 1024 * 1024 }).ok,
+    ).toBe(true);
+  });
+
+  it('保存先パスは events/{eventId}/coupon-photos/ 配下', () => {
+    expect(couponPhotoStoragePath('event-1', 'a.jpg')).toBe(
+      'events/event-1/coupon-photos/a.jpg',
+    );
   });
 });

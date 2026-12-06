@@ -25,6 +25,7 @@ interface ExhibitorCoupon {
   id: string;
   title: string;
   description: string;
+  imageUrl: string | null;
 }
 
 export default function ExhibitorPage() {
@@ -253,6 +254,19 @@ export default function ExhibitorPage() {
                   key={coupon.id}
                   style={{ ...adCardStyle, padding: '14px 16px', marginTop: 10 }}
                 >
+                  {coupon.imageUrl && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={coupon.imageUrl}
+                      alt=""
+                      style={{
+                        width: '100%',
+                        borderRadius: 10,
+                        display: 'block',
+                        marginBottom: 10,
+                      }}
+                    />
+                  )}
                   <h3 style={{ fontSize: 15.5, fontWeight: 800, margin: 0 }}>
                     {coupon.title}
                   </h3>

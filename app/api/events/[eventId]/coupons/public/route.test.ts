@@ -51,6 +51,7 @@ function coupon(id: string, exhibitorId: string, active = true) {
     descriptionI18n: {},
     keywords: [],
     active,
+    imageUrl: id === 'c1' ? 'https://example.com/c1.jpg' : null,
   };
 }
 
@@ -75,6 +76,23 @@ describe('GET /api/events/[eventId]/coupons/public（課金停止の除外）', 
     const body = await res.json();
     const ids = body.coupons.map((c: { id: string }) => c.id);
     expect(ids).toEqual(['c1']); // c2 は停止中、c3 は非公開
+  });
+
+  it('クーポン画像の URL がそのまま返る（未設定は null）', async () => {
+    mocks.listExhibitors.mockResolvedValue([
+      { id: 'shop-1', name: '出店者A', email: 'a@example.com', billingSuspended: false },
+      { id: 'shop-2', name: '出店者B', email: 'b@example.com', billingSuspended: false },
+    ]);
+    const res = await GET(request(), params());
+    const body = await res.json();
+    const byId = new Map(
+      body.coupons.map((c: { id: string; imageUrl: string | null }) => [
+        c.id,
+        c.imageUrl,
+      ]),
+    );
+    expect(byId.get('c1')).toBe('https://example.com/c1.jpg');
+    expect(byId.get('c2')).toBeNull();
   });
 
   it('誰も停止していなければ従来どおり有効なクーポン全件が返る', async () => {
