@@ -68,6 +68,41 @@ export function sortHubRows(rows: HubRow[]): HubRow[] {
     .map((entry) => entry.row);
 }
 
+/** 投稿画面（お題・SNS）への入口がどちらのハブか。 */
+export type PostingOrigin = 'visitor' | 'exhibitor';
+
+/**
+ * ハブの行から投稿画面（お題・SNS）へのリンク（純粋関数）。
+ * 出店者ハブから入る場合は ?from=exhibitor を付け、投稿画面の
+ * 「チャットに戻る」が来た側のハブへ戻れるようにする
+ * （2026-12-06 石井さん指摘: 出店者ハブからお題投稿へ入ると、
+ *   戻り先が参拝者側のトーク一覧になっていた）。
+ * 参拝者ハブからは従来どおりパラメータ無し。
+ */
+export function postingScreenHref(
+  eventId: string,
+  screen: 'theme' | 'sns',
+  origin: PostingOrigin,
+): string {
+  const base =
+    screen === 'theme' ? `/e/${eventId}/theme` : `/e/${eventId}/chat/sns`;
+  return origin === 'exhibitor' ? `${base}?from=exhibitor` : base;
+}
+
+/**
+ * 投稿画面（お題・SNS）の「チャットに戻る」の戻り先（純粋関数）。
+ * 入口パラメータ ?from=exhibitor のときだけ出店者ハブへ戻し、
+ * それ以外（参拝者から・入口不明）は参拝者ハブを既定にする。
+ */
+export function resolvePostingBackHref(
+  eventId: string,
+  from: string | null | undefined,
+): string {
+  return from === 'exhibitor'
+    ? `/e/${eventId}/exhibitor/chat`
+    : `/e/${eventId}/chat`;
+}
+
 /**
  * 行の右端に出す時刻表示（LINE 式）。
  * 今日は「HH:mm」、昨日は各言語の「昨日」、それ以前は「M/D」。

@@ -13,6 +13,7 @@ import { auth } from '@/lib/firebase-client';
 import { ensureVisitorUser } from '@/lib/visitor-session';
 import { normalizeLocale, type Locale } from '@/lib/i18n';
 import { uiText } from '@/lib/ui-text';
+import { resolvePostingBackHref } from '@/lib/chat-hub';
 import { adContainerStyle } from '@/components/AdsPublic';
 
 const MAX_PHOTOS = 4;
@@ -26,7 +27,6 @@ export default function SnsComposerPage() {
   const params = useParams<{ eventId: string }>();
   const searchParams = useSearchParams();
   const eventId = params.eventId;
-  const fromExhibitor = searchParams.get('from') === 'exhibitor';
   const [locale, setLocale] = useState<Locale>('ja');
   const [user, setUser] = useState<User | null>(null);
   const [isExhibitor, setIsExhibitor] = useState(false);
@@ -144,9 +144,8 @@ export default function SnsComposerPage() {
     }
   };
 
-  const backHref = fromExhibitor
-    ? `/e/${eventId}/exhibitor/chat`
-    : `/e/${eventId}/chat`;
+  // 戻り先は入ってきた側のハブ（入口不明なら参拝者ハブ）
+  const backHref = resolvePostingBackHref(eventId, searchParams.get('from'));
 
   return (
     <main style={containerStyle}>

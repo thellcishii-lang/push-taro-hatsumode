@@ -4,6 +4,8 @@
 // この画面からはチャットメインに戻る導線が無かった（下部は
 // 「イベントページに戻る」だけ）。戻り先はチャットメイン
 // （/e/{eventId}/chat）に置き換える。
+// 同日の追加指摘: 出店者ハブから入った場合（?from=exhibitor）は
+// 参拝者側ではなく出店者ハブ（/e/{eventId}/exhibitor/chat）へ戻す。
 import { describe, it, vi, beforeEach, afterEach, expect } from 'vitest';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -11,6 +13,9 @@ import { createRoot, type Root } from 'react-dom/client';
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
 const EVENT_ID = 'S4G1nGh3lnmlgJEPC3W2';
+
+// テストごとに ?from= の値を差し替えるための共有ホルダ
+const navState = vi.hoisted(() => ({ search: '' }));
 
 vi.mock('firebase/auth', () => ({
   User: class {},
@@ -28,6 +33,7 @@ vi.mock('@/lib/visitor-session', () => ({
 
 vi.mock('next/navigation', () => ({
   useParams: () => ({ eventId: EVENT_ID }),
+  useSearchParams: () => new URLSearchParams(navState.search),
 }));
 
 function jsonResponse(body: unknown) {
@@ -39,6 +45,7 @@ function jsonResponse(body: unknown) {
 }
 
 beforeEach(() => {
+  navState.search = '';
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: unknown) => {
@@ -86,6 +93,18 @@ describe('お題投稿画面の戻り先', () => {
     expect(chatBack).not.toBeNull();
     expect(chatBack?.textContent).toContain('チャットに戻る');
     expect(container.querySelector(`a[href="/e/${EVENT_ID}"]`)).toBeNull();
+    await act(async () => root.unmount());
+  });
+
+  it('出店者ハブから入ったら（?from=exhibitor）、戻るリンクは出店者ハブを指す', async () => {
+    navState.search = 'from=exhibitor';
+    const { container, root } = await renderPage();
+    const chatBack = container.querySelector(
+      `a[href="/e/${EVENT_ID}/exhibitor/chat"]`,
+    );
+    expect(chatBack).not.toBeNull();
+    expect(chatBack?.textContent).toContain('チャットに戻る');
+    expect(container.querySelector(`a[href="/e/${EVENT_ID}/chat"]`)).toBeNull();
     await act(async () => root.unmount());
   });
 });

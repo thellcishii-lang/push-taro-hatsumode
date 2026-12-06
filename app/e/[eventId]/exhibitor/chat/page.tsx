@@ -18,7 +18,12 @@ import { auth } from '@/lib/firebase-client';
 import { normalizeLocale, type Locale } from '@/lib/i18n';
 import { redeemText } from '@/lib/ui-text';
 import { parseExhibitorSessionUid } from '@/lib/exhibitor-session-uid';
-import { formatHubTime, sortHubRows, type HubRow } from '@/lib/chat-hub';
+import {
+  formatHubTime,
+  postingScreenHref,
+  sortHubRows,
+  type HubRow,
+} from '@/lib/chat-hub';
 import {
   ChatMessages,
   type ChatMessageItem,
@@ -463,11 +468,11 @@ export default function ExhibitorChatPage() {
       return;
     }
     if (row.kind === 'theme') {
-      window.location.href = `/e/${eventId}/theme`;
+      window.location.href = postingScreenHref(eventId, 'theme', 'exhibitor');
       return;
     }
     if (row.kind === 'sns') {
-      window.location.href = `/e/${eventId}/chat/sns?from=exhibitor`;
+      window.location.href = postingScreenHref(eventId, 'sns', 'exhibitor');
     }
   };
 

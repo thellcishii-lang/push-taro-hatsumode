@@ -16,7 +16,12 @@ import { ensureVisitorUser } from '@/lib/visitor-session';
 import { useExternalReturnBack } from '@/lib/external-return';
 import { normalizeLocale, type Locale } from '@/lib/i18n';
 import { uiText } from '@/lib/ui-text';
-import { formatHubTime, sortHubRows, type HubRow } from '@/lib/chat-hub';
+import {
+  formatHubTime,
+  postingScreenHref,
+  sortHubRows,
+  type HubRow,
+} from '@/lib/chat-hub';
 import { SiteViewer } from '@/components/SiteViewer';
 import { adContainerStyle } from '@/components/AdsPublic';
 
@@ -284,8 +289,12 @@ export default function ChatHomePage() {
       return `/e/${eventId}/chat/open/${row.key.split(':')[1]}`;
     }
     if (row.kind === 'open') return `/e/${eventId}/chat/open/${data.siteRoom.roomId}`;
-    if (row.kind === 'theme') return `/e/${eventId}/theme`;
-    if (row.kind === 'sns') return `/e/${eventId}/chat/sns`;
+    if (row.kind === 'theme') {
+      return postingScreenHref(eventId, 'theme', 'visitor');
+    }
+    if (row.kind === 'sns') {
+      return postingScreenHref(eventId, 'sns', 'visitor');
+    }
     return null;
   };
 
