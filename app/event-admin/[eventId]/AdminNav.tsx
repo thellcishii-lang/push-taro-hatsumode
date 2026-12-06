@@ -12,7 +12,12 @@
 // を並べ、今どのイベントの中にいるかがサイドバーで分かるようにする。
 // イベントのダッシュボード（/event-admin/[eventId]）を開いた時点で
 // サイドバーがこのイベントメニューに切り替わる。
-// eventId が無い場合（主催者トップ）はイベント設定のみを現在地として出す。
+// eventId が無い場合（主催者トップ）はイベント設定を現在地として出し、
+// その下に AI設定への導線を出す。AI設定はイベント単位（キーはイベント
+// ごとに発行）なので、トップからは対象イベントを選んで渡す必要があり、
+// aiEvents で受け取ったイベントが1つならそのイベントの AI設定へ直行、
+// 複数ならイベント名付きで1行ずつ並べて選べるようにする。
+// イベントが無い場合は AI設定の行自体を出さない。
 // 上限警告バナー（CapWarningBanner）は各画面のコンテンツ側で描画する。
 import type { ReactNode } from 'react';
 import { adminText } from '@/lib/ui-text';
@@ -181,6 +186,7 @@ export function AdminNav({
   current,
   locale,
   plain = false,
+  aiEvents,
 }: {
   eventId?: string;
   /** イベント内の画面で、メニューの見出しとしてそのイベント名を出す。 */
@@ -189,6 +195,8 @@ export function AdminNav({
   locale: Locale;
   /** サイドバー内ではカード枠なしにする（AdminShell が指定）。 */
   plain?: boolean;
+  /** 主催者トップ（eventId なし）でのみ使う、AI設定への導線の対象イベント。 */
+  aiEvents?: Array<{ id: string; name: string }>;
 }) {
   const items: Array<{
     key: string;
@@ -215,6 +223,20 @@ export function AdminNav({
       ]
     : [
         { key: '設定', href: '/event-admin', label: adminText(locale, 'navSettings'), icon: settingsIcon },
+        // AI設定はイベント単位なので、トップではイベント設定の直下に
+        // 対象イベントへの行を出す（1つなら素の「AI設定」、複数なら
+        // イベント名付きで1行ずつ）。ラベルは AI設定画面の見出しと
+        // 同じ aiSettingsTitle を使う（番号付きの navAiSettings は
+        // イベント内メニュー専用）。
+        ...(aiEvents ?? []).map((ev) => ({
+          key: `AI設定:${ev.id}`,
+          href: `/event-admin/${ev.id}/ai`,
+          label:
+            (aiEvents ?? []).length > 1
+              ? `${adminText(locale, 'aiSettingsTitle')}（${ev.name}）`
+              : adminText(locale, 'aiSettingsTitle'),
+          icon: aiIcon,
+        })),
       ];
   return (
     <nav style={plain ? plainNavStyle : cardNavStyle}>
