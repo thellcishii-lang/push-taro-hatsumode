@@ -118,6 +118,8 @@ export default function ExhibitorChatPage() {
   const [roomMessages, setRoomMessages] = useState<OpenMessageItem[]>([]);
   const [siteOpen, setSiteOpen] = useState(false);
   const conversationRef = useRef<HTMLDivElement>(null);
+  const threadListRef = useRef<HTMLDivElement>(null);
+  const lastThreadMessageIdRef = useRef<string | null>(null);
 
   // 別イベントの出店者セッション保持中は、このイベントのチャット API が
   // 403 になる（Auth のセッションはオリジンに1つだけ）。その場合は
@@ -210,6 +212,18 @@ export default function ExhibitorChatPage() {
   useEffect(() => {
     void loadRoom();
   }, [loadRoom]);
+
+  // 新しい発言が来たら会話の一覧を一番下に合わせる（LINE と同じ挙動）。
+  // 一覧の末尾が変わったときだけ動かすので、定期読み込みで
+  // 同じ内容が来てもスクロール位置は動かない。
+  useEffect(() => {
+    const lastId =
+      messages.length > 0 ? messages[messages.length - 1].id : null;
+    if (lastId === lastThreadMessageIdRef.current) return;
+    lastThreadMessageIdRef.current = lastId;
+    const el = threadListRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [messages]);
 
   const selectedThread =
     summary?.threads.find((t) => t.id === selectedId) ?? null;
@@ -723,8 +737,22 @@ export default function ExhibitorChatPage() {
 
       <div ref={conversationRef}>
         {selectedThread && (
-          <section style={darkCardStyle}>
-            <h2 style={{ fontSize: 15.5, fontWeight: 800, margin: 0 }}>
+          <section
+            style={{
+              ...darkCardStyle,
+              display: 'flex',
+              flexDirection: 'column',
+              height: 'min(600px, 72dvh)',
+            }}
+          >
+            <h2
+              style={{
+                fontSize: 15.5,
+                fontWeight: 800,
+                margin: 0,
+                flexShrink: 0,
+              }}
+            >
               <span aria-hidden style={{ marginRight: 6 }}>
                 {selectedThread.pairType === 'exhibitor-organizer'
                   ? '⛩️'
@@ -732,7 +760,15 @@ export default function ExhibitorChatPage() {
               </span>
               {threadTitle(selectedThread)}
             </h2>
-            <div style={{ marginTop: 12 }}>
+            <div
+              ref={threadListRef}
+              style={{
+                flex: 1,
+                minHeight: 0,
+                overflowY: 'auto',
+                marginTop: 12,
+              }}
+            >
               <ChatMessages
                 locale={locale}
                 dict="redeem"
@@ -741,7 +777,7 @@ export default function ExhibitorChatPage() {
                 onTranslate={translate}
               />
             </div>
-            <div style={{ marginTop: 14 }}>
+            <div style={{ flexShrink: 0, marginTop: 14 }}>
               <ChatComposer
                 locale={locale}
                 dict="redeem"
