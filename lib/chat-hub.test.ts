@@ -5,7 +5,13 @@
 // - 活動の無い行は下に、既定の順序（defaultOrder）で並ぶ
 // - 元の配列は書き換えない
 import { describe, expect, it } from 'vitest';
-import { formatHubTime, sortHubRows, type HubRow } from './chat-hub';
+import {
+  formatHubTime,
+  postingScreenHref,
+  resolvePostingBackHref,
+  sortHubRows,
+  type HubRow,
+} from './chat-hub';
 
 function row(partial: Partial<HubRow> & { key: string }): HubRow {
   return {
@@ -109,5 +115,54 @@ describe('formatHubTime（行の右端の時刻）', () => {
   it('活動なし・不正な日時は空文字', () => {
     expect(formatHubTime(null, now, '昨日')).toBe('');
     expect(formatHubTime('not-a-date', now, '昨日')).toBe('');
+  });
+});
+
+describe('postingScreenHref（ハブから投稿画面へのリンク）', () => {
+  const EVENT_ID = 'evt1';
+  it('参拝者ハブからはパラメータ無しで両画面へ', () => {
+    expect(postingScreenHref(EVENT_ID, 'theme', 'visitor')).toBe(
+      `/e/${EVENT_ID}/theme`,
+    );
+    expect(postingScreenHref(EVENT_ID, 'sns', 'visitor')).toBe(
+      `/e/${EVENT_ID}/chat/sns`,
+    );
+  });
+
+  it('出店者ハブからは ?from=exhibitor を付けて両画面へ', () => {
+    expect(postingScreenHref(EVENT_ID, 'theme', 'exhibitor')).toBe(
+      `/e/${EVENT_ID}/theme?from=exhibitor`,
+    );
+    expect(postingScreenHref(EVENT_ID, 'sns', 'exhibitor')).toBe(
+      `/e/${EVENT_ID}/chat/sns?from=exhibitor`,
+    );
+  });
+});
+
+describe('resolvePostingBackHref（投稿画面の戻り先）', () => {
+  const EVENT_ID = 'evt1';
+  it('出店者から入ったら出店者ハブへ戻る', () => {
+    expect(resolvePostingBackHref(EVENT_ID, 'exhibitor')).toBe(
+      `/e/${EVENT_ID}/exhibitor/chat`,
+    );
+  });
+
+  it('参拝者から入ったら参拝者ハブへ戻る', () => {
+    expect(resolvePostingBackHref(EVENT_ID, 'visitor')).toBe(
+      `/e/${EVENT_ID}/chat`,
+    );
+  });
+
+  it('入口が分からなければ参拝者ハブを既定にする', () => {
+    expect(resolvePostingBackHref(EVENT_ID, null)).toBe(
+      `/e/${EVENT_ID}/chat`,
+    );
+    expect(resolvePostingBackHref(EVENT_ID, undefined)).toBe(
+      `/e/${EVENT_ID}/chat`,
+    );
+    expect(resolvePostingBackHref(EVENT_ID, '')).toBe(`/e/${EVENT_ID}/chat`);
+    expect(resolvePostingBackHref(EVENT_ID, 'unknown')).toBe(
+      `/e/${EVENT_ID}/chat`,
+    );
   });
 });

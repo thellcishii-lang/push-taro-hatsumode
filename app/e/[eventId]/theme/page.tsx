@@ -8,13 +8,16 @@
 // 投稿でき、その場合は店舗名で投稿される）。
 // お題がオフのときはその旨を表示する。
 // 投稿の内容は原文のまま、画面の固定文だけ4言語辞書で出す。
+// 下部の「チャットに戻る」は、入ってきた側のハブへ戻す
+// （出店者ハブから ?from=exhibitor で入った場合は出店者ハブへ）。
 import { useEffect, useState } from 'react';
-import { useParams } from 'next/navigation';
+import { useParams, useSearchParams } from 'next/navigation';
 import { User, onAuthStateChanged } from 'firebase/auth';
 import { auth } from '@/lib/firebase-client';
 import { ensureVisitorUser } from '@/lib/visitor-session';
 import { normalizeLocale, type Locale } from '@/lib/i18n';
 import { uiText } from '@/lib/ui-text';
+import { resolvePostingBackHref } from '@/lib/chat-hub';
 import { adContainerStyle } from '@/components/AdsPublic';
 
 interface ThemePostItem {
@@ -26,7 +29,10 @@ interface ThemePostItem {
 
 export default function ThemePostsPage() {
   const params = useParams<{ eventId: string }>();
+  const searchParams = useSearchParams();
   const eventId = params.eventId;
+  // 戻り先は入ってきた側のハブ（入口不明なら参拝者ハブ）
+  const backHref = resolvePostingBackHref(eventId, searchParams.get('from'));
   const [locale, setLocale] = useState<Locale>('ja');
   const [eventName, setEventName] = useState('');
   const [themeTitle, setThemeTitle] = useState('');
@@ -266,7 +272,7 @@ export default function ThemePostsPage() {
 
       <p style={{ marginTop: 24 }}>
         <a
-          href={`/e/${eventId}/chat`}
+          href={backHref}
           style={{ fontSize: 14, fontWeight: 700, color: '#475569' }}
         >
           ← {uiText(locale, 'themeBackToChat')}
