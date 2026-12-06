@@ -89,8 +89,9 @@ export default function AdDetailPage() {
                   backgroundColor: '#ffffff',
                   color: AD_ACCENT,
                   border: `2px solid ${AD_ACCENT}`,
-                  borderRadius: 12,
+                  borderRadius: 14,
                   textDecoration: 'none',
+                  boxShadow: '0 3px 10px rgba(15, 23, 42, 0.10)',
                 }}
               >
                 {uiText(locale, 'adOfficialLink')}

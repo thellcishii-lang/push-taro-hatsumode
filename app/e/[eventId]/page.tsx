@@ -71,13 +71,6 @@ interface PublicEvent {
   siteChat?: { visible: boolean } | null;
 }
 
-interface ThemePost {
-  id: string;
-  name: string;
-  text: string;
-  createdAt: string;
-}
-
 interface AdmissionQrState {
   stored: boolean;
   content: string | null;
@@ -155,8 +148,8 @@ const containerStyle: React.CSSProperties = {
 const cardStyle: React.CSSProperties = {
   backgroundColor: '#ffffff',
   border: '1px solid #e2e8f0',
-  borderRadius: 16,
-  boxShadow: '0 1px 3px rgba(15, 23, 42, 0.08)',
+  borderRadius: 18,
+  boxShadow: '0 2px 10px rgba(15, 23, 42, 0.07)',
 };
 
 const inputStyle: React.CSSProperties = {
@@ -165,7 +158,7 @@ const inputStyle: React.CSSProperties = {
   padding: '10px 12px',
   marginTop: 6,
   border: '1px solid #cbd5e1',
-  borderRadius: 10,
+  borderRadius: 12,
   fontSize: 16,
   backgroundColor: '#ffffff',
   boxSizing: 'border-box',
@@ -180,8 +173,9 @@ const buttonStyle: React.CSSProperties = {
   backgroundColor: ACCENT,
   color: '#ffffff',
   border: 'none',
-  borderRadius: 10,
+  borderRadius: 14,
   cursor: 'pointer',
+  boxShadow: '0 4px 14px rgba(179, 53, 43, 0.35)',
 };
 
 const feedbackStyle: React.CSSProperties = {
@@ -234,12 +228,6 @@ export default function EventVisitorPage() {
   const [coupons, setCoupons] = useState<PublicCoupon[]>([]);
   // 掲載中の広告があるかどうか（広告一覧への入口の表示判定）
   const [hasAds, setHasAds] = useState(false);
-  // 特設サイトのお題への投稿（お題が有効なイベントでのみ使う）
-  const [themePosts, setThemePosts] = useState<ThemePost[]>([]);
-  const [themeName, setThemeName] = useState('');
-  const [themeText, setThemeText] = useState('');
-  const [themeMessage, setThemeMessage] = useState('');
-  const [themeBusy, setThemeBusy] = useState(false);
   const [myClaims, setMyClaims] = useState<MemberClaim[]>([]);
   const [notices, setNotices] = useState<EventNotice[]>([]);
   const [scheduleEntries, setScheduleEntries] = useState<VisitorScheduleEntry[]>([]);
@@ -249,6 +237,8 @@ export default function EventVisitorPage() {
   // QRを開いている取得済みクーポン。undefined = 未操作（先頭の未使用分を開く）
   const [openClaimId, setOpenClaimId] = useState<string | null | undefined>(undefined);
   const [chatUnread, setChatUnread] = useState(0);
+  // SNS投稿が有効か（チャットボタンの中身チップ表示用。ハブと同じ応答から取る）
+  const [chatSnsEnabled, setChatSnsEnabled] = useState(false);
   // 特設サイトビューアの開閉（入口は特設サイトが有効なイベントだけに出す）
   const [siteOpen, setSiteOpen] = useState(false);
   // 入場用QR（外部発行）の保存状態。null = 未取得
@@ -568,56 +558,8 @@ export default function EventVisitorPage() {
     })();
   }, [eventId]);
 
-  // お題の投稿一覧は、お題が有効なイベントでだけ取得する（公開 API）。
-  const loadThemePosts = useCallback(async () => {
-    try {
-      const res = await fetch(`/api/events/${eventId}/site/theme`);
-      const data = await res.json().catch(() => ({}));
-      if (res.ok && Array.isArray(data.posts)) {
-        setThemePosts(data.posts as ThemePost[]);
-      }
-    } catch {
-      // お題が読めなくても参拝者画面は止めない
-    }
-  }, [eventId]);
-
-  useEffect(() => {
-    if (!event?.siteTheme?.enabled) return;
-    void loadThemePosts();
-  }, [event?.siteTheme?.enabled, loadThemePosts]);
-
-  const submitThemePost = async () => {
-    if (!user || !themeText.trim()) return;
-    setThemeBusy(true);
-    setThemeMessage('');
-    try {
-      const idToken = await user.getIdToken();
-      const res = await fetch(`/api/events/${eventId}/site/theme`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${idToken}`,
-        },
-        body: JSON.stringify({ name: themeName, text: themeText }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setThemeMessage(
-          typeof data.error === 'string' ? data.error : uiText(locale, 'themePostFailed'),
-        );
-        return;
-      }
-      setThemeText('');
-      setThemeMessage(uiText(locale, 'themePosted'));
-      await loadThemePosts();
-    } catch {
-      setThemeMessage(uiText(locale, 'themePostFailed'));
-    } finally {
-      setThemeBusy(false);
-    }
-  };
-
-  // チャットの未読数（チャットボタンに出すバッジ用）。
+  // チャットの未読数（チャットボタンに出すバッジ用）。あわせて
+  // SNS投稿が有効かどうかも受け取り、チャットボタンの中身表示に使う。
   useEffect(() => {
     if (!user || phase !== 'done' || !event?.siteChat?.visible) return;
     let cancelled = false;
@@ -632,6 +574,7 @@ export default function EventVisitorPage() {
           setChatUnread(
             typeof data.totalUnread === 'number' ? data.totalUnread : 0,
           );
+          setChatSnsEnabled(data.social?.enabled === true);
         }
       } catch {
         // 失敗しても画面は止めない
@@ -917,6 +860,7 @@ export default function EventVisitorPage() {
             fontSize: 12.5,
             fontWeight: 800,
             textDecoration: 'none',
+            boxShadow: '0 4px 12px rgba(217, 58, 43, 0.35)',
           }}
         >
           {uiText(locale, 'portalLink')}
@@ -938,7 +882,7 @@ export default function EventVisitorPage() {
             backgroundColor: '#ffffff',
             color: INK,
             cursor: 'pointer',
-            boxShadow: '0 1px 2px rgba(23, 18, 43, 0.12)',
+            boxShadow: '0 2px 6px rgba(23, 18, 43, 0.10)',
           }}
         >
           <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24">
@@ -954,10 +898,10 @@ export default function EventVisitorPage() {
       <header
         style={{
           background: HERO_GRADIENT,
-          borderRadius: 18,
+          borderRadius: 20,
           padding: '18px 16px',
           marginTop: 14,
-          boxShadow: '0 4px 14px rgba(179, 53, 43, 0.18)',
+          boxShadow: '0 6px 18px rgba(179, 53, 43, 0.20)',
         }}
       >
         <h1 style={{ fontSize: 23, fontWeight: 800, margin: 0, color: INK }}>{event.name}</h1>
@@ -985,7 +929,9 @@ export default function EventVisitorPage() {
                   color: selected ? '#ffffff' : '#2e2a3f',
                   fontWeight: 700,
                   cursor: 'pointer',
-                  boxShadow: selected ? 'none' : '0 1px 2px rgba(23, 18, 43, 0.12)',
+                  boxShadow: selected
+                    ? '0 4px 12px rgba(179, 53, 43, 0.35)'
+                    : '0 2px 6px rgba(23, 18, 43, 0.10)',
                 }}
               >
                 {PILL_LABELS[l]}
@@ -1090,111 +1036,72 @@ export default function EventVisitorPage() {
         </section>
       )}
 
-      {event.siteTheme?.enabled && (
-        <section style={{ marginTop: 20 }}>
-          <h2 style={{ fontSize: 16, fontWeight: 800 }}>
-            {uiText(locale, 'themeSectionTitle')}
-          </h2>
-          <div style={{ ...cardStyle, padding: 14, marginTop: 8 }}>
-            <p style={{ fontSize: 15, fontWeight: 700, margin: 0 }}>
-              {event.siteTheme.title}
-            </p>
-            {themePosts.length === 0 ? (
-              <p style={{ fontSize: 13, color: '#6b6156', marginTop: 10 }}>
-                {uiText(locale, 'themePostsEmpty')}
-              </p>
-            ) : (
-              themePosts.map((post) => (
-                <div
-                  key={post.id}
-                  style={{
-                    backgroundColor: '#ffffff',
-                    borderRadius: 10,
-                    padding: '10px 12px',
-                    marginTop: 10,
-                  }}
-                >
-                  <p style={{ fontSize: 14, margin: 0, whiteSpace: 'pre-wrap' }}>
-                    {post.text}
-                  </p>
-                  <p style={{ fontSize: 11, color: '#8a7f6d', margin: '4px 0 0' }}>
-                    {post.name || uiText(locale, 'themeAnonymous')}
-                  </p>
-                </div>
-              ))
+      {phase === 'done' && event.siteChat?.visible && (
+        <section style={{ marginTop: 12 }}>
+          <a
+            href={`/e/${eventId}/chat`}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 8,
+              backgroundColor: '#19b8a6',
+              color: '#ffffff',
+              fontSize: 17,
+              fontWeight: 800,
+              borderRadius: 14,
+              padding: '16px',
+              textDecoration: 'none',
+              boxShadow: '0 4px 14px rgba(25, 184, 166, 0.35)',
+            }}
+          >
+            <span>💬 {uiText(locale, 'chatButtonLabel')}</span>
+            {chatSnsEnabled && (
+              <span
+                style={{
+                  backgroundColor: 'rgba(255, 255, 255, 0.22)',
+                  color: '#ffffff',
+                  fontSize: 12.5,
+                  fontWeight: 700,
+                  borderRadius: 999,
+                  padding: '3px 10px',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                📣 {uiText(locale, 'hubSnsRow')}
+              </span>
             )}
-            {themePosts.length > 0 && (
-              <p style={{ marginTop: 12, textAlign: 'right' }}>
-                <a
-                  href={`/e/${eventId}/theme`}
-                  style={{ fontSize: 13.5, fontWeight: 700, color: ACCENT }}
-                >
-                  {uiText(locale, 'themeViewAll')} →
-                </a>
-              </p>
+            {event.siteTheme?.enabled && (
+              <span
+                style={{
+                  backgroundColor: 'rgba(255, 255, 255, 0.22)',
+                  color: '#ffffff',
+                  fontSize: 12.5,
+                  fontWeight: 700,
+                  borderRadius: 999,
+                  padding: '3px 10px',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                📝 {uiText(locale, 'themeSectionTitle')}
+              </span>
             )}
-            {user && (phase === 'register' || phase === 'done') && (
-              <div style={{ marginTop: 14 }}>
-                <input
-                  value={themeName}
-                  onChange={(e) => setThemeName(e.target.value)}
-                  placeholder={uiText(locale, 'themePostNamePlaceholder')}
-                  maxLength={20}
-                  style={{
-                    display: 'block',
-                    width: '100%',
-                    padding: '10px 12px',
-                    border: '1px solid #d8cfc0',
-                    borderRadius: 10,
-                    fontSize: 14,
-                    boxSizing: 'border-box',
-                    backgroundColor: '#ffffff',
-                  }}
-                />
-                <textarea
-                  value={themeText}
-                  onChange={(e) => setThemeText(e.target.value)}
-                  placeholder={uiText(locale, 'themePostPlaceholder')}
-                  maxLength={200}
-                  style={{
-                    display: 'block',
-                    width: '100%',
-                    padding: '10px 12px',
-                    marginTop: 8,
-                    border: '1px solid #d8cfc0',
-                    borderRadius: 10,
-                    fontSize: 14,
-                    minHeight: 70,
-                    boxSizing: 'border-box',
-                    backgroundColor: '#ffffff',
-                  }}
-                />
-                <button
-                  onClick={() => void submitThemePost()}
-                  disabled={themeBusy || !themeText.trim()}
-                  style={{
-                    display: 'block',
-                    width: '100%',
-                    marginTop: 10,
-                    padding: '12px',
-                    border: 'none',
-                    borderRadius: 12,
-                    backgroundColor: ACCENT,
-                    color: '#ffffff',
-                    fontWeight: 700,
-                    fontSize: 15,
-                    cursor: 'pointer',
-                    opacity: themeBusy || !themeText.trim() ? 0.6 : 1,
-                  }}
-                >
-                  {uiText(locale, 'themePostButton')}
-                </button>
-                {themeMessage && (
-                  <p style={{ fontSize: 13, marginTop: 8 }}>{themeMessage}</p>
-                )}
-              </div>
+            {chatUnread > 0 && (
+              <span
+                style={{
+                  backgroundColor: '#dc2626',
+                  color: '#ffffff',
+                  fontSize: 12.5,
+                  fontWeight: 800,
+                  borderRadius: 999,
+                  padding: '2px 9px',
+                  boxShadow: '0 2px 6px rgba(220, 38, 38, 0.45)',
+                }}
+              >
+                {chatUnread}
+              </span>
             )}
-          </div>
+          </a>
         </section>
       )}
 
@@ -1223,43 +1130,6 @@ export default function EventVisitorPage() {
               ? uiText(locale, 'keepPhonesNote')
               : uiText(locale, 'fullDailyNote')}
           </p>
-        </section>
-      )}
-
-      {phase === 'done' && event.siteChat?.visible && (
-        <section style={{ marginTop: 20 }}>
-          <a
-            href={`/e/${eventId}/chat`}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 8,
-              backgroundColor: '#19b8a6',
-              color: '#ffffff',
-              fontSize: 16,
-              fontWeight: 800,
-              borderRadius: 12,
-              padding: '14px 16px',
-              textDecoration: 'none',
-            }}
-          >
-            💬 {uiText(locale, 'chatButtonLabel')}
-            {chatUnread > 0 && (
-              <span
-                style={{
-                  backgroundColor: '#dc2626',
-                  color: '#ffffff',
-                  fontSize: 12.5,
-                  fontWeight: 800,
-                  borderRadius: 999,
-                  padding: '2px 9px',
-                }}
-              >
-                {chatUnread}
-              </span>
-            )}
-          </a>
         </section>
       )}
 
@@ -1306,9 +1176,10 @@ export default function EventVisitorPage() {
                       backgroundColor: ACCENT,
                       color: '#ffffff',
                       border: 'none',
-                      borderRadius: 10,
+                      borderRadius: 12,
                       cursor: 'pointer',
                       whiteSpace: 'nowrap',
+                      boxShadow: '0 4px 12px rgba(179, 53, 43, 0.30)',
                     }}
                   >
                     {uiText(locale, 'admissionQrRegisterButton')}
@@ -1325,9 +1196,10 @@ export default function EventVisitorPage() {
                       backgroundColor: ACCENT,
                       color: '#ffffff',
                       border: 'none',
-                      borderRadius: 10,
+                      borderRadius: 12,
                       cursor: 'pointer',
                       whiteSpace: 'nowrap',
+                      boxShadow: '0 4px 12px rgba(179, 53, 43, 0.30)',
                     }}
                   >
                     {qrExpanded
@@ -1389,8 +1261,9 @@ export default function EventVisitorPage() {
                         backgroundColor: '#ffffff',
                         color: ACCENT,
                         border: `1px solid ${ACCENT}`,
-                        borderRadius: 10,
+                        borderRadius: 12,
                         cursor: 'pointer',
+                        boxShadow: '0 3px 10px rgba(15, 23, 42, 0.10)',
                       }}
                     >
                       {uiText(locale, 'admissionQrRescanButton')}
@@ -1405,8 +1278,9 @@ export default function EventVisitorPage() {
                         backgroundColor: '#ffffff',
                         color: '#b91c1c',
                         border: '1px solid #fecaca',
-                        borderRadius: 10,
+                        borderRadius: 12,
                         cursor: 'pointer',
+                        boxShadow: '0 3px 10px rgba(15, 23, 42, 0.10)',
                       }}
                     >
                       {uiText(locale, 'admissionQrDeleteButton')}
@@ -1489,6 +1363,7 @@ export default function EventVisitorPage() {
                         backgroundColor: '#ffffff',
                         color: ACCENT,
                         border: `1px solid ${ACCENT}`,
+                        boxShadow: '0 3px 10px rgba(15, 23, 42, 0.10)',
                       }}
                     >
                       {uiText(locale, 'admissionQrCameraStop')}
@@ -1516,9 +1391,10 @@ export default function EventVisitorPage() {
                         backgroundColor: ACCENT,
                         color: '#ffffff',
                         border: 'none',
-                        borderRadius: 10,
+                        borderRadius: 12,
                         cursor: 'pointer',
                         opacity: qrBusy || !qrManual.trim() ? 0.6 : 1,
+                        boxShadow: '0 4px 12px rgba(179, 53, 43, 0.30)',
                       }}
                     >
                       {uiText(locale, 'admissionQrSaveButton')}
@@ -1741,8 +1617,9 @@ export default function EventVisitorPage() {
                           backgroundColor: ACCENT,
                           color: '#ffffff',
                           border: 'none',
-                          borderRadius: 10,
+                          borderRadius: 12,
                           cursor: 'pointer',
+                          boxShadow: '0 4px 12px rgba(179, 53, 43, 0.30)',
                         }}
                       >
                         {uiText(locale, 'showQr')}
@@ -2046,11 +1923,14 @@ export default function EventVisitorPage() {
                               padding: '10px 22px',
                               fontWeight: 700,
                               fontSize: 15,
-                              borderRadius: 10,
+                              borderRadius: 12,
                               border: 'none',
                               backgroundColor: claim ? '#e2e8f0' : CLAIM_BLUE,
                               color: claim ? '#64748b' : '#ffffff',
                               cursor: claim ? 'default' : 'pointer',
+                              boxShadow: claim
+                                ? 'none'
+                                : '0 4px 12px rgba(37, 99, 235, 0.35)',
                             }}
                           >
                             {claim
@@ -2146,11 +2026,12 @@ export default function EventVisitorPage() {
                   backgroundColor: ACCENT,
                   color: '#ffffff',
                   border: 'none',
-                  borderRadius: 12,
+                  borderRadius: 14,
                   cursor: 'pointer',
                   whiteSpace: 'nowrap',
                   flexShrink: 0,
                   opacity: busy ? 0.6 : 1,
+                  boxShadow: '0 4px 14px rgba(179, 53, 43, 0.40)',
                 }}
               >
                 {uiText(locale, 'pushBannerButton')}

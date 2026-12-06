@@ -195,7 +195,7 @@ export default function SnsComposerPage() {
               marginTop: 4,
               padding: '8px 10px',
               fontSize: 14,
-              borderRadius: 10,
+              borderRadius: 12,
               border: '1px solid #cbd5e1',
               boxSizing: 'border-box',
             }}
@@ -256,6 +256,7 @@ export default function SnsComposerPage() {
                   color: '#fff',
                   fontSize: 12,
                   cursor: 'pointer',
+                  boxShadow: '0 2px 6px rgba(15, 23, 42, 0.25)',
                 }}
               >
                 ×
@@ -280,6 +281,7 @@ export default function SnsComposerPage() {
             color: '#334155',
             cursor: 'pointer',
             opacity: uploading || photoUrls.length >= MAX_PHOTOS ? 0.5 : 1,
+            boxShadow: '0 3px 10px rgba(15, 23, 42, 0.10)',
           }}
         >
           🖼️ {uiText(locale, 'snsPhotoAdd')}
@@ -304,6 +306,7 @@ export default function SnsComposerPage() {
               submitting || (!text.trim() && photoUrls.length === 0)
                 ? 0.5
                 : 1,
+            boxShadow: '0 4px 14px rgba(25, 184, 166, 0.35)',
           }}
         >
           {uiText(locale, 'snsSubmitButton')}

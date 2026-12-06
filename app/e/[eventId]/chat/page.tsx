@@ -348,6 +348,7 @@ export default function ChatHomePage() {
                 borderRadius: 999,
                 padding: '2px 8px',
                 verticalAlign: 'middle',
+                boxShadow: '0 2px 6px rgba(220, 38, 38, 0.45)',
               }}
             >
               {summary.totalUnread}
@@ -368,6 +369,7 @@ export default function ChatHomePage() {
               color: '#f5f5f5',
               cursor: 'pointer',
               flexShrink: 0,
+              boxShadow: '0 3px 10px rgba(0, 0, 0, 0.40)',
             }}
           >
             🌐 {uiText(locale, 'siteViewButton')}
@@ -412,11 +414,12 @@ export default function ChatHomePage() {
                 marginTop: 6,
                 padding: '9px 10px',
                 fontSize: 14,
-                borderRadius: 10,
+                borderRadius: 12,
                 border: '1px solid #404040',
                 backgroundColor: '#171717',
                 color: '#f5f5f5',
                 boxSizing: 'border-box',
+                boxShadow: '0 3px 10px rgba(0, 0, 0, 0.35)',
               }}
             />
           </label>
@@ -514,6 +517,7 @@ export default function ChatHomePage() {
                           fontWeight: 800,
                           borderRadius: 999,
                           padding: '1px 7px',
+                          boxShadow: '0 2px 6px rgba(220, 38, 38, 0.45)',
                         }}
                       >
                         {row.unread}

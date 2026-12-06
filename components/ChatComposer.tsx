@@ -104,11 +104,14 @@ export function ChatComposer({
     padding: '12px 8px',
     fontSize: 13.5,
     fontWeight: 700,
-    borderRadius: 12,
+    borderRadius: 14,
     border: `1px solid ${dark ? '#333333' : '#cbd5e1'}`,
     backgroundColor: dark ? '#171717' : '#ffffff',
     color: dark ? '#f5f5f5' : '#0f172a',
     cursor: 'pointer',
+    boxShadow: dark
+      ? '0 3px 10px rgba(0, 0, 0, 0.40)'
+      : '0 3px 10px rgba(15, 23, 42, 0.10)',
   };
 
   return (
@@ -140,6 +143,9 @@ export function ChatComposer({
               backgroundColor: 'transparent',
               color: dark ? '#e5e5e5' : '#334155',
               cursor: 'pointer',
+              boxShadow: dark
+                ? '0 2px 6px rgba(0, 0, 0, 0.35)'
+                : '0 2px 6px rgba(15, 23, 42, 0.08)',
             }}
           >
             {dictText(dict, locale, 'chatRemovePhoto')}
@@ -206,6 +212,9 @@ export function ChatComposer({
             fontSize: 22,
             lineHeight: 1,
             cursor: 'pointer',
+            boxShadow: dark
+              ? '0 3px 10px rgba(0, 0, 0, 0.40)'
+              : '0 3px 10px rgba(15, 23, 42, 0.10)',
           }}
         >
           +
@@ -229,6 +238,9 @@ export function ChatComposer({
             backgroundColor: dark ? '#171717' : '#ffffff',
             color: dark ? '#f5f5f5' : '#0f172a',
             boxSizing: 'border-box',
+            boxShadow: dark
+              ? '0 3px 10px rgba(0, 0, 0, 0.35)'
+              : '0 3px 10px rgba(15, 23, 42, 0.08)',
           }}
         />
         <button
@@ -246,6 +258,7 @@ export function ChatComposer({
             color: '#ffffff',
             cursor: 'pointer',
             opacity: canSend ? 1 : 0.5,
+            boxShadow: '0 4px 12px rgba(25, 184, 166, 0.45)',
           }}
         >
           {sendLabel}

@@ -137,9 +137,10 @@ export default function ExhibitorPage() {
               color: '#ffffff',
               fontSize: 15,
               fontWeight: 800,
-              borderRadius: 12,
+              borderRadius: 14,
               padding: '12px 16px',
               textDecoration: 'none',
+              boxShadow: '0 4px 14px rgba(179, 53, 43, 0.35)',
             }}
           >
             {uiText(locale, 'backToExhibitor')}
@@ -171,7 +172,7 @@ export default function ExhibitorPage() {
               alt={exhibitor.name}
               style={{
                 width: '100%',
-                borderRadius: 14,
+                borderRadius: 16,
                 marginTop: 12,
                 display: 'block',
               }}
@@ -210,9 +211,10 @@ export default function ExhibitorPage() {
                       color: '#ffffff',
                       fontSize: 15,
                       fontWeight: 800,
-                      borderRadius: 12,
+                      borderRadius: 14,
                       padding: '12px 16px',
                       textDecoration: 'none',
+                      boxShadow: '0 4px 14px rgba(25, 184, 166, 0.35)',
                     }}
                   >
                     💬 {uiText(locale, 'chatInquiryToShop')}
@@ -228,10 +230,11 @@ export default function ExhibitorPage() {
                       color: '#0f766e',
                       fontSize: 15,
                       fontWeight: 800,
-                      borderRadius: 12,
+                      borderRadius: 14,
                       padding: '12px 16px',
                       textDecoration: 'none',
                       border: '2px solid #19b8a6',
+                      boxShadow: '0 3px 10px rgba(15, 23, 42, 0.10)',
                     }}
                   >
                     💬 {uiText(locale, 'chatOpenShopTitle')}

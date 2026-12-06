@@ -107,7 +107,7 @@ export function ChatMessages({
                     display: 'block',
                     maxWidth: 220,
                     width: '100%',
-                    borderRadius: 14,
+                    borderRadius: 16,
                     marginBottom: message.text ? 6 : 0,
                   }}
                 />
@@ -117,11 +117,12 @@ export function ChatMessages({
                   style={{
                     backgroundColor: '#19b8a6',
                     color: '#ffffff',
-                    borderRadius: 14,
+                    borderRadius: 18,
                     padding: '8px 12px',
                     fontSize: 14.5,
                     whiteSpace: 'pre-wrap',
                     wordBreak: 'break-word',
+                    boxShadow: '0 2px 8px rgba(25, 184, 166, 0.30)',
                   }}
                 >
                   {message.text}
@@ -152,6 +153,9 @@ export function ChatMessages({
                 alignItems: 'center',
                 justifyContent: 'center',
                 fontSize: 17,
+                boxShadow: dark
+                  ? '0 2px 6px rgba(0, 0, 0, 0.40)'
+                  : '0 2px 6px rgba(15, 23, 42, 0.10)',
               }}
             >
               {message.icon}
@@ -177,7 +181,7 @@ export function ChatMessages({
                     display: 'block',
                     maxWidth: 220,
                     width: '100%',
-                    borderRadius: 14,
+                    borderRadius: 16,
                     marginBottom: message.text ? 6 : 0,
                   }}
                 />
@@ -187,14 +191,14 @@ export function ChatMessages({
                   style={{
                     backgroundColor: dark ? '#262626' : '#ffffff',
                     color: dark ? '#f5f5f5' : '#0f172a',
-                    borderRadius: 14,
+                    borderRadius: 18,
                     padding: '8px 12px',
                     fontSize: 14.5,
                     whiteSpace: 'pre-wrap',
                     wordBreak: 'break-word',
                     boxShadow: dark
-                      ? 'none'
-                      : '0 1px 2px rgba(15,23,42,0.08)',
+                      ? '0 2px 8px rgba(0, 0, 0, 0.35)'
+                      : '0 2px 8px rgba(15, 23, 42, 0.10)',
                   }}
                 >
                   {message.text}
