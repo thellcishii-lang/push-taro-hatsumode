@@ -9,6 +9,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   requireAiEditKey: vi.fn(),
+  getCoupon: vi.fn(),
+  updateCoupon: vi.fn(),
   deleteCoupon: vi.fn(),
   recordAiEditLog: vi.fn(),
 }));
@@ -18,15 +20,15 @@ vi.mock('@/lib/event-auth', () => ({
   requireAiEditKey: mocks.requireAiEditKey,
 }));
 vi.mock('@/lib/event-coupon', () => ({
-  getCoupon: vi.fn(),
-  updateCoupon: vi.fn(),
+  getCoupon: mocks.getCoupon,
+  updateCoupon: mocks.updateCoupon,
   deleteCoupon: mocks.deleteCoupon,
 }));
 vi.mock('@/lib/event-ai-edit', () => ({
   recordAiEditLog: mocks.recordAiEditLog,
 }));
 
-import { DELETE } from './route';
+import { DELETE, PUT } from './route';
 
 const EVENT_ID = 'event-1';
 const COUPON_ID = 'coupon-1';
@@ -41,6 +43,7 @@ const COUPON = {
   descriptionI18n: {},
   keywords: [],
   active: true,
+  imageUrl: null,
 };
 
 function deleteRequest() {
@@ -48,6 +51,23 @@ function deleteRequest() {
     `http://localhost/api/ai/v1/events/${EVENT_ID}/coupons/${COUPON_ID}`,
     { method: 'DELETE', headers: { 'X-AI-Key': 'secret' } },
   );
+}
+
+function putRequest(body: unknown) {
+  return new Request(
+    `http://localhost/api/ai/v1/events/${EVENT_ID}/coupons/${COUPON_ID}`,
+    {
+      method: 'PUT',
+      headers: { 'X-AI-Key': 'secret', 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    },
+  );
+}
+
+function callPut(body: unknown) {
+  return PUT(putRequest(body), {
+    params: Promise.resolve({ eventId: EVENT_ID, couponId: COUPON_ID }),
+  });
 }
 
 beforeEach(() => {
@@ -58,6 +78,18 @@ beforeEach(() => {
     event: { id: EVENT_ID, ownerUid: 'owner-1' },
   });
   mocks.deleteCoupon.mockResolvedValue({ ok: true, coupon: COUPON });
+  mocks.getCoupon.mockResolvedValue(COUPON);
+  mocks.updateCoupon.mockImplementation(
+    async (
+      _eventId: string,
+      _couponId: string,
+      input: { imageUrl?: string | null },
+    ) => ({
+      ...COUPON,
+      imageUrl:
+        input.imageUrl !== undefined ? input.imageUrl : COUPON.imageUrl,
+    }),
+  );
   mocks.recordAiEditLog.mockResolvedValue(undefined);
 });
 
@@ -121,5 +153,66 @@ describe('DELETE /api/ai/v1/events/[eventId]/coupons/[couponId]', () => {
     expect(body.error).toContain('消込済み2件');
     expect(body.error).toContain('非公開化');
     expect(mocks.recordAiEditLog).not.toHaveBeenCalled();
+  });
+});
+
+describe('PUT /api/ai/v1/events/[eventId]/coupons/[couponId]（画像）', () => {
+  it('imageUrl を updateCoupon に渡し、変更後のクーポンを返す', async () => {
+    const response = await callPut({
+      imageUrl: 'https://example.com/new.jpg',
+    });
+    expect(response.status).toBe(200);
+    expect(mocks.updateCoupon).toHaveBeenCalledWith(
+      EVENT_ID,
+      COUPON_ID,
+      expect.objectContaining({ imageUrl: 'https://example.com/new.jpg' }),
+    );
+    const body = await response.json();
+    expect(body.coupon.imageUrl).toBe('https://example.com/new.jpg');
+    expect(mocks.recordAiEditLog).toHaveBeenCalledWith(
+      {},
+      EVENT_ID,
+      expect.objectContaining({
+        action: 'update',
+        target: `coupons/${COUPON_ID}`,
+      }),
+    );
+  });
+
+  it('imageUrl: null で画像を外し、省略したら変更しない', async () => {
+    const cleared = await callPut({ imageUrl: null });
+    expect(cleared.status).toBe(200);
+    expect(mocks.updateCoupon).toHaveBeenLastCalledWith(
+      EVENT_ID,
+      COUPON_ID,
+      expect.objectContaining({ imageUrl: null }),
+    );
+    const kept = await callPut({ active: false });
+    expect(kept.status).toBe(200);
+    expect(mocks.updateCoupon).toHaveBeenLastCalledWith(
+      EVENT_ID,
+      COUPON_ID,
+      expect.objectContaining({ imageUrl: undefined }),
+    );
+  });
+
+  it('認証で弾かれたら変更しない', async () => {
+    mocks.requireAiEditKey.mockResolvedValue({
+      error: NextResponse.json({ error: 'キー不一致' }, { status: 401 }),
+    });
+    const response = await callPut({
+      imageUrl: 'https://example.com/new.jpg',
+    });
+    expect(response.status).toBe(401);
+    expect(mocks.updateCoupon).not.toHaveBeenCalled();
+  });
+
+  it('存在しないクーポンは 404', async () => {
+    mocks.getCoupon.mockResolvedValue(null);
+    const response = await callPut({
+      imageUrl: 'https://example.com/new.jpg',
+    });
+    expect(response.status).toBe(404);
+    expect(mocks.updateCoupon).not.toHaveBeenCalled();
   });
 });

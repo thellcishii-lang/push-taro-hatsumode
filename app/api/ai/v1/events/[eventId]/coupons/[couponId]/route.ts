@@ -51,6 +51,10 @@ export async function PUT(
         ? body.keywords.filter((k): k is string => typeof k === 'string')
         : undefined,
       active: typeof body.active === 'boolean' ? body.active : undefined,
+      imageUrl:
+        typeof body.imageUrl === 'string' || body.imageUrl === null
+          ? (body.imageUrl as string | null)
+          : undefined,
     });
     if (!coupon) {
       return NextResponse.json(

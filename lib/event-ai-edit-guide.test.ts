@@ -98,6 +98,9 @@ describe('buildAiEditGuide（接続ガイド本文）', () => {
     expect(guide).toContain('主催者の承認を推測して実行してはいけません');
     // 取得記録があるクーポンは削除できない決め
     expect(guide).toContain('参拝者の取得記録が残っているクーポンは削除できません');
+    // クーポン画像（imageUrl）の付け方・外し方が入っている
+    expect(guide).toContain('クーポンには画像を1枚付けられます');
+    expect(guide).toContain('`imageUrl`');
     // 契約・オプションはAIでは扱わない明記
     expect(guide).toContain('契約とオプション');
     expect(guide).toContain('AIでは扱いません');

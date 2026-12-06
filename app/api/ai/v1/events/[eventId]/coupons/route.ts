@@ -62,6 +62,10 @@ export async function POST(
       keywords: Array.isArray(body.keywords)
         ? body.keywords.filter((k): k is string => typeof k === 'string')
         : undefined,
+      imageUrl:
+        typeof body.imageUrl === 'string' || body.imageUrl === null
+          ? (body.imageUrl as string | null)
+          : undefined,
     });
     const summary = `クーポンを作成しました（${coupon.exhibitorName}：「${coupon.title}」・公開中）`;
     await recordAiEditLog(db, eventId, {

@@ -67,6 +67,7 @@ export async function GET(
         ) || coupon.description,
       exhibitorName: coupon.exhibitorName,
       exhibitorId: coupon.exhibitorId,
+      imageUrl: coupon.imageUrl,
     }));
   return NextResponse.json({ coupons });
 }

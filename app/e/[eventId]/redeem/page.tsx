@@ -37,6 +37,7 @@ import {
   parseExhibitorSessionUid,
 } from '@/lib/exhibitor-session-uid';
 import PasswordInput from '@/components/PasswordInput';
+import CouponImagePicker from '@/components/CouponImagePicker';
 import ExhibitorAdSection from '@/components/ExhibitorAdSection';
 import ExhibitorProfileSection from '@/components/ExhibitorProfileSection';
 import { SiteViewer } from '@/components/SiteViewer';
@@ -54,6 +55,7 @@ interface OwnCoupon {
   title: string;
   description: string;
   active: boolean;
+  imageUrl?: string | null;
   claimedCount?: number;
   redeemedCount?: number;
 }
@@ -225,6 +227,65 @@ export default function ExhibitorRedeemPage() {
     const data = await callApi(`/api/events/${eventId}/exhibitor-coupons`);
     setCoupons(data.coupons ?? []);
   }, [callApi, eventId]);
+
+  // クーポン画像のアップロード（出店者向け API）。FormData で送るため
+  // callApi（JSON 固定）ではなく、SNS投稿写真と同じ生 fetch で行う。
+  const uploadCouponPhoto = useCallback(
+    async (file: File): Promise<string> => {
+      if (!user) throw new Error(redeemText(locale, 'loginRequired'));
+      const idToken = await user.getIdToken();
+      const form = new FormData();
+      form.append('file', file);
+      const res = await fetch(
+        `/api/events/${eventId}/exhibitor-coupons/photo`,
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${idToken}` },
+          body: form,
+        },
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || typeof data.url !== 'string') {
+        throw new Error(
+          data.error ?? redeemText(locale, 'couponImageUploadFailed'),
+        );
+      }
+      return data.url as string;
+    },
+    [user, eventId, locale],
+  );
+
+  // 自社クーポンの画像の差し替え・取り外し（その場で保存する）。
+  const [couponImageMessage, setCouponImageMessage] = useState('');
+  const handleCouponImageChange = async (
+    coupon: OwnCoupon,
+    url: string | null,
+  ) => {
+    setCouponImageMessage('');
+    try {
+      const data = (await callApi(
+        `/api/events/${eventId}/exhibitor-coupons/${coupon.id}`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ imageUrl: url }),
+        },
+      )) as { coupon?: OwnCoupon };
+      setCoupons((current) =>
+        current.map((c) =>
+          c.id === coupon.id
+            ? { ...c, imageUrl: data.coupon?.imageUrl ?? url }
+            : c,
+        ),
+      );
+      setCouponImageMessage(redeemText(locale, 'couponImageSaved'));
+    } catch (e) {
+      setCouponImageMessage(
+        e instanceof Error
+          ? e.message
+          : redeemText(locale, 'couponImageSaveFailed'),
+      );
+    }
+  };
 
   useEffect(() => {
     if (!user) return;
@@ -861,6 +922,9 @@ export default function ExhibitorRedeemPage() {
           {coupons.length === 0 && (
             <p style={{ fontSize: 14, color: '#64748b' }}>{redeemText(locale, 'noOwnCoupons')}</p>
           )}
+          {couponImageMessage && (
+            <p style={{ fontSize: 13, color: '#475569', marginTop: 8 }}>{couponImageMessage}</p>
+          )}
           {coupons.map((coupon) => {
             const claimed = coupon.claimedCount ?? 0;
             const redeemed = coupon.redeemedCount ?? 0;
@@ -918,6 +982,20 @@ export default function ExhibitorRedeemPage() {
                       {redeemText(locale, 'couponInactive')}
                     </p>
                   )}
+                  <div style={{ marginTop: 10 }}>
+                    <CouponImagePicker
+                      imageUrl={coupon.imageUrl ?? null}
+                      onChange={(url) => void handleCouponImageChange(coupon, url)}
+                      uploadFile={uploadCouponPhoto}
+                      labels={{
+                        label: redeemText(locale, 'couponImageLabel'),
+                        select: redeemText(locale, 'couponImageSelectButton'),
+                        remove: redeemText(locale, 'couponImageRemoveButton'),
+                        uploading: redeemText(locale, 'couponImageUploading'),
+                        uploadFailed: redeemText(locale, 'couponImageUploadFailed'),
+                      }}
+                    />
+                  </div>
                 </div>
                 <div style={{ flexShrink: 0, textAlign: 'right' }}>
                   <p style={{ fontSize: 13, fontWeight: 700, color: '#334155', margin: 0 }}>

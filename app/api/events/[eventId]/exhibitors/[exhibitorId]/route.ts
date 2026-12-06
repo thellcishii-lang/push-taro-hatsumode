@@ -73,6 +73,7 @@ export async function GET(
           locale,
           event?.defaultLocale,
         ) || coupon.description,
+      imageUrl: coupon.imageUrl,
     }));
 
   const chatSettings = event?.siteSettings.chat;

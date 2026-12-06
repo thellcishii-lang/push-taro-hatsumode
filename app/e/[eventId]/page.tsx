@@ -97,6 +97,7 @@ interface PublicCoupon {
   exhibitorName: string;
   exhibitorId: string;
   keywords: string[];
+  imageUrl: string | null;
 }
 
 interface MemberClaim {
@@ -2001,6 +2002,19 @@ export default function EventVisitorPage() {
                         key={coupon.id}
                         style={{ padding: '13px 14px 15px', borderTop: '1px solid #f1f5f9' }}
                       >
+                        {coupon.imageUrl && (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={coupon.imageUrl}
+                            alt=""
+                            style={{
+                              width: '100%',
+                              borderRadius: 10,
+                              display: 'block',
+                              marginBottom: 10,
+                            }}
+                          />
+                        )}
                         {coupon.keywords[0] && (
                           <span
                             style={{
