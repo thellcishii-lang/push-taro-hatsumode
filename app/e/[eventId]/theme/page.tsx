@@ -266,10 +266,10 @@ export default function ThemePostsPage() {
 
       <p style={{ marginTop: 24 }}>
         <a
-          href={`/e/${eventId}`}
+          href={`/e/${eventId}/chat`}
           style={{ fontSize: 14, fontWeight: 700, color: '#475569' }}
         >
-          ← {uiText(locale, 'themeListBack')}
+          ← {uiText(locale, 'themeBackToChat')}
         </a>
       </p>
     </main>

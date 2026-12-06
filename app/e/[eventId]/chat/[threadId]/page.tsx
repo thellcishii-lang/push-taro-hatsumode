@@ -7,7 +7,10 @@
 // 「＋」でカメラ/写真を添付でき、画像メッセージも送れる。
 // 相手の文には「翻訳」タップがあり、押したときだけ自分の言語に
 // 翻訳して原文の下に表示する（結果は発言にキャッシュされる）。
-import { useCallback, useEffect, useState } from 'react';
+// 画面は高さ固定の縦並びで、発言一覧だけが内部でスクロールし、
+// 入力欄は常に画面下部に固定する（LINE と同じ作り）。
+// 背景はトーク一覧（ハブ）と同じ黒で統一する。
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { User, onAuthStateChanged } from 'firebase/auth';
 import { auth } from '@/lib/firebase-client';
@@ -41,7 +44,13 @@ interface ChatThread {
 
 const containerStyle: React.CSSProperties = {
   ...adContainerStyle,
-  backgroundColor: '#f8fafc',
+  backgroundColor: '#0a0a0a',
+  color: '#f5f5f5',
+  display: 'flex',
+  flexDirection: 'column',
+  height: '100dvh',
+  minHeight: 0,
+  padding: '16px 16px 12px',
 };
 
 export default function ChatThreadPage() {
@@ -97,6 +106,21 @@ export default function ChatThreadPage() {
     const timer = setInterval(() => void load(), 10000);
     return () => clearInterval(timer);
   }, [load]);
+
+  const listRef = useRef<HTMLDivElement>(null);
+  const lastMessageIdRef = useRef<string | null>(null);
+
+  // 新しい発言が来たら一覧を一番下に合わせる（LINE と同じ挙動）。
+  // 一覧の末尾が変わったときだけ動かすので、定期読み込みで
+  // 同じ内容が来てもスクロール位置は動かない。
+  useEffect(() => {
+    const lastId =
+      messages.length > 0 ? messages[messages.length - 1].id : null;
+    if (lastId === lastMessageIdRef.current) return;
+    lastMessageIdRef.current = lastId;
+    const el = listRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [messages]);
 
   const uploadImage = async (file: File): Promise<string> => {
     if (!user) throw new Error('not signed in');
@@ -202,13 +226,20 @@ export default function ChatThreadPage() {
 
   return (
     <main style={containerStyle}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8,
+          flexShrink: 0,
+        }}
+      >
         <a
           href={`/e/${eventId}/chat`}
           style={{
             fontSize: 18,
             fontWeight: 700,
-            color: '#0f172a',
+            color: '#f5f5f5',
             textDecoration: 'none',
             padding: '2px 4px 2px 0',
           }}
@@ -232,34 +263,40 @@ export default function ChatThreadPage() {
         </h1>
       </div>
 
-      <div style={{ marginTop: 16 }}>
+      <div
+        ref={listRef}
+        style={{
+          flex: 1,
+          minHeight: 0,
+          overflowY: 'auto',
+          marginTop: 16,
+        }}
+      >
         <ChatMessages
           locale={locale}
           dict="ui"
-          tone="light"
+          tone="dark"
           messages={items}
           onTranslate={translate}
         />
+        {messages.length === 0 && (
+          <p style={{ fontSize: 13.5, color: '#a3a3a3', marginTop: 12 }}>
+            {uiText(locale, 'chatNoThreads')}
+          </p>
+        )}
       </div>
-      {messages.length === 0 && (
-        <p style={{ fontSize: 13.5, color: '#64748b', marginTop: 12 }}>
-          {uiText(locale, 'chatNoThreads')}
-        </p>
-      )}
 
       <div
         style={{
-          position: 'sticky',
-          bottom: 0,
-          backgroundColor: '#f8fafc',
-          padding: '10px 0 4px',
-          marginTop: 16,
+          flexShrink: 0,
+          backgroundColor: '#0a0a0a',
+          paddingTop: 10,
         }}
       >
         <ChatComposer
           locale={locale}
           dict="ui"
-          tone="light"
+          tone="dark"
           placeholder={uiText(locale, 'chatMessagePlaceholder')}
           sendLabel={uiText(locale, 'chatSend')}
           disabled={thread?.status !== 'open'}
@@ -267,7 +304,7 @@ export default function ChatThreadPage() {
           uploadImage={uploadImage}
         />
         {message && (
-          <p style={{ fontSize: 13, color: '#b91c1c', margin: '8px 0 0' }}>
+          <p style={{ fontSize: 13, color: '#f87171', margin: '8px 0 0' }}>
             {message}
           </p>
         )}
