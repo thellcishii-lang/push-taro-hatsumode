@@ -5,6 +5,8 @@
 import { NextResponse } from 'next/server';
 import { memberIdFromRequest } from '@/lib/event-member-auth';
 import { getVisitorRegistrationStatus } from '@/lib/event-register';
+import { getEvent } from '@/lib/event-store';
+import { syncUnifiedPortalTile } from '@/lib/portal-link';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,5 +23,22 @@ export async function GET(
   if (!result.ok) {
     return NextResponse.json({ error: result.error }, { status: result.status });
   }
-  return NextResponse.json({ registered: result.registered });
+
+  // 来場者トップを開くたびに呼ばれるので、登録済みなら共通ポータルの
+  // バッジ件数をここで同期する（件数が変わったときだけ送信される。
+  // シークレット未設定の間は無動作で、失敗しても状態確認は成立させる）。
+  if (result.registered) {
+    try {
+      const event = await getEvent(eventId);
+      if (event) await syncUnifiedPortalTile(event, auth.memberId);
+    } catch (error) {
+      console.warn('[portal-link] バッジ同期に失敗:', error);
+    }
+  }
+
+  // memberId は、画面が共通ポータルの入口リンク（本人キーの紐付け）に使う。
+  return NextResponse.json({
+    registered: result.registered,
+    memberId: auth.memberId,
+  });
 }

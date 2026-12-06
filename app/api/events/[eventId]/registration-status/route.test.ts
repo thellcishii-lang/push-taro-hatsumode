@@ -86,13 +86,13 @@ describe('GET /api/events/[eventId]/registration-status', () => {
     });
     const res = await GET(request('token'), params());
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ registered: true });
+    expect(await res.json()).toEqual({ registered: true, memberId: MEMBER_ID });
   });
 
   it('購読者レコードが無ければ registered: false（リセット後はこの状態）', async () => {
     const res = await GET(request('token'), params());
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ registered: false });
+    expect(await res.json()).toEqual({ registered: false, memberId: MEMBER_ID });
   });
 
   it('年越しの前倒しリセットをまたいだ登録（registeredDate は前日）も登録済みとして扱う', async () => {
@@ -107,7 +107,7 @@ describe('GET /api/events/[eventId]/registration-status', () => {
     });
     const res = await GET(request('token'), params());
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ registered: true });
+    expect(await res.json()).toEqual({ registered: true, memberId: MEMBER_ID });
   });
 
   it('存在しないイベントは 404', async () => {

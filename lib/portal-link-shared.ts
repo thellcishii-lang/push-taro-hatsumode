@@ -1,0 +1,140 @@
+// lib/portal-link-shared.ts
+// 共通ポータル（本家 push-taro.com の「Push-taro ポータル」）連携の共有定義。
+//
+// サーバー専用の送信・同期処理は lib/portal-link.ts に置く。ここには
+// Firebase Admin や Node の crypto に触れない純粋関数だけを置き、
+// 参拝者画面（クライアント）からもそのまま import できるようにする。
+//
+// 契約の正本は本家（push-taro リポジトリ）の lib/unified-portal.ts /
+// lib/unified-portal-shared.ts:
+// - 登録 API: POST https://push-taro.com/api/portal/link
+//   ヘッダー x-portal-secret に製品ごとの共有シークレットを入れる。
+//   body は { action, product, identityKey, destination? / destinationId? }。
+// - 入口: GET https://push-taro.com/api/portal/session
+//   ?link_product=<product>&link_key=<本人キー> で共通会員へ紐付けてから
+//   /portal へ戻す。
+// 個人情報（電話番号・メール）は渡さない。本人キーは端末認証の memberId
+// （端末 uid の SHA-256 ハッシュ）そのもの。
+
+/** 共通ポータルでの製品 ID（本家 PORTAL_PRODUCTS の 'hatsumode'） */
+export const PORTAL_LINK_PRODUCT = 'hatsumode' as const;
+
+export const PORTAL_LINK_API_URL = 'https://push-taro.com/api/portal/link';
+export const PORTAL_SESSION_URL = 'https://push-taro.com/api/portal/session';
+
+/** 登録 API の upsert で送る参加先タイル（本家 LinkRequestDestination と同形） */
+export interface PortalLinkDestination {
+  destinationId: string;
+  name: string;
+  iconUrl: string;
+  themeColor: string | null;
+  url: string;
+  unreadCount: number;
+  couponCount: number;
+}
+
+/** upsert のリクエストボディを組み立てる（純粋関数）。 */
+export function buildUpsertLinkBody(
+  identityKey: string,
+  destination: PortalLinkDestination,
+): Record<string, unknown> {
+  return {
+    action: 'upsert',
+    product: PORTAL_LINK_PRODUCT,
+    identityKey,
+    destination: { ...destination },
+  };
+}
+
+/** remove のリクエストボディを組み立てる（純粋関数）。 */
+export function buildRemoveLinkBody(
+  identityKey: string,
+  destinationId: string,
+): Record<string, unknown> {
+  return {
+    action: 'remove',
+    product: PORTAL_LINK_PRODUCT,
+    identityKey,
+    destinationId,
+  };
+}
+
+/**
+ * 共通ポータルの入口 URL。本人の memberId を本人キーとして渡し、
+ * 共通会員への紐付けまで済ませてからポータルを開く。
+ */
+export function unifiedPortalSessionUrl(identityKey: string): string {
+  const params = new URLSearchParams({
+    link_product: PORTAL_LINK_PRODUCT,
+    link_key: identityKey,
+  });
+  return `${PORTAL_SESSION_URL}?${params.toString()}`;
+}
+
+/** バッジ件数の控え（購読者レコードに保存するスナップショット） */
+export interface PortalBadgeSnapshot {
+  unreadCount: number;
+  couponCount: number;
+}
+
+/** Firestore のデータをバッジの控えに寄せる（欠けていたら null）。 */
+export function parseBadgeSnapshot(
+  value: unknown,
+): PortalBadgeSnapshot | null {
+  if (!value || typeof value !== 'object') return null;
+  const v = value as Record<string, unknown>;
+  if (typeof v.unreadCount !== 'number' || typeof v.couponCount !== 'number') {
+    return null;
+  }
+  return { unreadCount: v.unreadCount, couponCount: v.couponCount };
+}
+
+/** 前回送った件数から変わっているか（純粋関数）。控えが無ければ「変わった」扱い。 */
+export function badgeSnapshotChanged(
+  previous: PortalBadgeSnapshot | null,
+  next: PortalBadgeSnapshot,
+): boolean {
+  if (!previous) return true;
+  return (
+    previous.unreadCount !== next.unreadCount ||
+    previous.couponCount !== next.couponCount
+  );
+}
+
+type FetchFn = (url: string, init: RequestInit) => Promise<{ ok: boolean; status: number }>;
+
+/**
+ * 登録 API へ POST する。シークレット未設定なら何もせず false
+ * （連携の準備がまだの環境では完全に無動作にする）。
+ * 失敗しても例外は投げない（呼び出し側の本処理を止めないため）。
+ */
+export async function postPortalLink(
+  body: Record<string, unknown>,
+  options?: { secret?: string | null; fetchFn?: FetchFn },
+): Promise<boolean> {
+  const secret =
+    options?.secret ??
+    (typeof process !== 'undefined'
+      ? process.env.PORTAL_LINK_SECRET?.trim() || null
+      : null);
+  if (!secret) return false;
+  const doFetch: FetchFn = options?.fetchFn ?? ((url, init) => fetch(url, init));
+  try {
+    const res = await doFetch(PORTAL_LINK_API_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-portal-secret': secret,
+      },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) {
+      console.warn('[portal-link] 共通ポータルへの送信が失敗:', res.status);
+      return false;
+    }
+    return true;
+  } catch (error) {
+    console.warn('[portal-link] 共通ポータルへの送信でエラー:', error);
+    return false;
+  }
+}
