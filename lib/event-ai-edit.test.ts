@@ -313,6 +313,25 @@ describe('summarizeSiteSettingsDiff（差分要約）', () => {
     ).toEqual(['お題を「今年の抱負」に変更しました']);
   });
 
+  it('サイトの色の変更を要約する', () => {
+    const after: SiteSettings = {
+      ...base,
+      colors: {
+        registerButton: '#ff4500',
+        pageBackground: null,
+        themeBox: null,
+        chatBox: null,
+        couponButton: null,
+      },
+    };
+    expect(
+      summarizeSiteSettingsDiff(
+        { siteEnabled: true, siteSettings: base },
+        { siteEnabled: true, siteSettings: after },
+      ),
+    ).toEqual(['サイトの色を変更しました']);
+  });
+
   it('SEO設定の変更を要約する（null の項目は「自動」と出す）', () => {
     const after: SiteSettings = {
       ...base,

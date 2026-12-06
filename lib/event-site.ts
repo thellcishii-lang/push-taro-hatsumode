@@ -155,6 +155,27 @@ export interface SiteSeo {
   keywords: string | null;
 }
 
+/**
+ * 特設サイトのエリア別の色（ベースカラーのみ、#RRGGBB）。
+ * 色はエリアごとに1つのベースカラーだけを持ち、文字色やボタンの
+ * 濃淡は本家側がベースカラーから調和するよう自動で計算する
+ * （テーマカラーから accent を導出するのと同じ考え方）。
+ * 各キーが null のエリアは既定の見た目になり、colors 自体が
+ * null なら全エリアが既定の見た目になる。
+ */
+export interface SiteColors {
+  /** 「参拝者登録をする」ボタンの色 */
+  registerButton: string | null;
+  /** ページ全体の背景色 */
+  pageBackground: string | null;
+  /** お題の箱の色 */
+  themeBox: string | null;
+  /** オープンチャットの箱の色 */
+  chatBox: string | null;
+  /** クーポンの「取得する」ボタンの色 */
+  couponButton: string | null;
+}
+
 /** 特設サイトの表示設定一式（イベントドキュメントの siteSettings 項目）。 */
 export interface SiteSettings {
   /**
@@ -162,6 +183,11 @@ export interface SiteSettings {
    * 未設定は null で、本家側が初詣の赤（#d93a2b）に倒す。
    */
   themeColor: string | null;
+  /**
+   * エリア別の色（ベースカラー）。AI連携からのみ変更する想定で、
+   * 管理画面には編集欄を持たない。null = 全エリア既定の見た目。
+   */
+  colors: SiteColors | null;
   topVisual: SiteTopVisual;
   /** トップの説明エリアのブロック（終了後のトップの主体） */
   topBlocks: SiteBlock[];
@@ -405,6 +431,7 @@ export function emptySiteSeo(): SiteSeo {
 export function emptySiteSettings(): SiteSettings {
   return {
     themeColor: null,
+    colors: null,
     topVisual: { mode: 'single', images: [] },
     topBlocks: [],
     mapAddress: '',
@@ -738,6 +765,39 @@ export function parseThemeColor(value: unknown): string | null {
   return THEME_COLOR_PATTERN.test(trimmed) ? trimmed.toLowerCase() : null;
 }
 
+function siteColorsFromRecord(
+  record: Record<string, unknown>,
+): SiteColors {
+  return {
+    registerButton: parseThemeColor(record.registerButton),
+    pageBackground: parseThemeColor(record.pageBackground),
+    themeBox: parseThemeColor(record.themeBox),
+    chatBox: parseThemeColor(record.chatBox),
+    couponButton: parseThemeColor(record.couponButton),
+  };
+}
+
+/**
+ * 保存時検証: エリア別の色一式。colors 自体が未指定・null・
+ * オブジェクトでなければ null（= 全エリア既定の見た目）。
+ * 各キーは #RRGGBB のときだけ小文字化して残し、それ以外
+ * （未指定・null・形式違い）は null に倒す。AI の一式置き換えで
+ * 1キーの形式違いが他の設定まで巻き込んで弾かないよう、
+ * テーマカラーと違って例外にはしない。
+ */
+export function normalizeSiteColors(input: unknown): SiteColors | null {
+  const record = asRecord(input);
+  if (!record) return null;
+  return siteColorsFromRecord(record);
+}
+
+/** 読み取り用: エリア別の色一式。保存時と同じく寛容に倒す。 */
+export function parseSiteColors(value: unknown): SiteColors | null {
+  const record = asRecord(value);
+  if (!record) return null;
+  return siteColorsFromRecord(record);
+}
+
 function normalizeNotices(input: unknown): SiteNotice[] {
   if (input === undefined || input === null) return [];
   if (!Array.isArray(input)) throw new Error('告知の形式が不正です');
@@ -980,6 +1040,7 @@ export function normalizeSiteSettings(input: unknown): SiteSettings {
   if (!record) throw new Error('特設サイト設定の形式が不正です');
   return {
     themeColor: normalizeThemeColor(record.themeColor),
+    colors: normalizeSiteColors(record.colors),
     topVisual: normalizeTopVisual(record.topVisual),
     topBlocks: normalizeSiteBlocks(record.topBlocks),
     mapAddress: normalizeShortText(record.mapAddress, '住所', MAX_MAP_ADDRESS_LENGTH),
@@ -1002,6 +1063,7 @@ export function parseSiteSettings(value: unknown): SiteSettings {
   if (!record) return emptySiteSettings();
   return {
     themeColor: parseThemeColor(record.themeColor),
+    colors: parseSiteColors(record.colors),
     topVisual: parseTopVisual(record.topVisual),
     topBlocks: parseSiteBlocks(record.topBlocks),
     mapAddress: parseShortText(record.mapAddress, MAX_MAP_ADDRESS_LENGTH),

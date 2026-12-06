@@ -12,6 +12,7 @@ import {
   emptySiteSettings,
   extractAreaNames,
   normalizeSiteBlocks,
+  normalizeSiteColors,
   normalizeSiteEnabled,
   normalizeSiteLegal,
   normalizeSitePageInput,
@@ -21,6 +22,7 @@ import {
   normalizeThemePostInput,
   normalizeTokusho,
   parseSiteBlocks,
+  parseSiteColors,
   parseSiteEnabled,
   parseSiteLegal,
   parseSitePage,
@@ -227,6 +229,61 @@ describe('settings', () => {
     expect(settings.themeColor).toBe('#83406a');
     expect(parseSiteSettings(settings)).toEqual(settings);
     expect(parseSiteSettings({ themeColor: '変な色' }).themeColor).toBeNull();
+  });
+
+  it('サイトの色はキーごとに #RRGGBB だけ残し、それ以外は null に倒す', () => {
+    // colors 自体が無い・null・オブジェクトでない場合は null（全エリア既定）
+    expect(normalizeSiteColors(undefined)).toBeNull();
+    expect(normalizeSiteColors(null)).toBeNull();
+    expect(normalizeSiteColors('red')).toBeNull();
+    expect(parseSiteColors(undefined)).toBeNull();
+    expect(parseSiteColors(null)).toBeNull();
+    // 空オブジェクトは全キー null のオブジェクトになる
+    expect(normalizeSiteColors({})).toEqual({
+      registerButton: null,
+      pageBackground: null,
+      themeBox: null,
+      chatBox: null,
+      couponButton: null,
+    });
+    // 有効なキーは小文字化して残り、無効・型違い・未指定は null
+    // （1キーの形式違いで全体を弾かない）
+    expect(
+      normalizeSiteColors({
+        registerButton: '#FF4500',
+        pageBackground: '変な色',
+        themeBox: null,
+        chatBox: 123,
+        couponButton: '#19B8A6',
+      }),
+    ).toEqual({
+      registerButton: '#ff4500',
+      pageBackground: null,
+      themeBox: null,
+      chatBox: null,
+      couponButton: '#19b8a6',
+    });
+    expect(parseSiteColors({ registerButton: '#FF4500' })).toEqual({
+      registerButton: '#ff4500',
+      pageBackground: null,
+      themeBox: null,
+      chatBox: null,
+      couponButton: null,
+    });
+    // 設定一式の往復でも落ちない
+    const settings = normalizeSiteSettings({
+      colors: { pageBackground: '#FFF8EE', themeBox: '#8A5A2B' },
+    });
+    expect(settings.colors).toEqual({
+      registerButton: null,
+      pageBackground: '#fff8ee',
+      themeBox: '#8a5a2b',
+      chatBox: null,
+      couponButton: null,
+    });
+    expect(parseSiteSettings(settings)).toEqual(settings);
+    expect(parseSiteSettings({}).colors).toBeNull();
+    expect(emptySiteSettings().colors).toBeNull();
   });
 
   it('告知の日付形式が違うと弾き、空行は捨てる', () => {

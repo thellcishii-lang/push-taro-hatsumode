@@ -122,6 +122,60 @@ describe('PUT /api/ai/v1/events/[eventId]/site-settings', () => {
     expect(patch.siteSettings.seo.title).toBe('AIが書いたタイトル');
   });
 
+  it('サイトの色（colors）を読み書きできる', async () => {
+    const siteSettings = {
+      ...emptySiteSettings(),
+      colors: {
+        registerButton: '#FF4500',
+        pageBackground: null,
+        themeBox: '#8A5A2B',
+        chatBox: null,
+        couponButton: null,
+      },
+    };
+    const response = await PUT(putRequest({ siteSettings }), {
+      params: Promise.resolve({ eventId: EVENT_ID }),
+    });
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    // 有効なキーは小文字化して往復し、null のキーはそのまま残る
+    expect(body.siteSettings.colors).toEqual({
+      registerButton: '#ff4500',
+      pageBackground: null,
+      themeBox: '#8a5a2b',
+      chatBox: null,
+      couponButton: null,
+    });
+    expect(body.summary).toContain('サイトの色を変更しました');
+    const [, patch] = mocks.updateEvent.mock.calls[0];
+    expect(patch.siteSettings.colors.registerButton).toBe('#ff4500');
+  });
+
+  it('色のキーが形式違いでも null に倒して保存する（全体は弾かない）', async () => {
+    const siteSettings = {
+      ...emptySiteSettings(),
+      colors: {
+        registerButton: 'orange',
+        pageBackground: '#FFF8EE',
+        themeBox: null,
+        chatBox: null,
+        couponButton: null,
+      },
+    };
+    const response = await PUT(putRequest({ siteSettings }), {
+      params: Promise.resolve({ eventId: EVENT_ID }),
+    });
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.siteSettings.colors).toEqual({
+      registerButton: null,
+      pageBackground: '#fff8ee',
+      themeBox: null,
+      chatBox: null,
+      couponButton: null,
+    });
+  });
+
   it('SEO の上限を超えるタイトルは 400 で保存しない', async () => {
     const siteSettings = {
       ...emptySiteSettings(),

@@ -221,6 +221,9 @@ export function summarizeSiteSettingsDiff(
         : 'テーマカラーを未設定（既定の赤）に戻しました',
     );
   }
+  if (!same(b.colors, a.colors)) {
+    lines.push('サイトの色を変更しました');
+  }
   if (!same(b.topVisual, a.topVisual)) {
     lines.push(
       a.topVisual.mode === 'scrub'

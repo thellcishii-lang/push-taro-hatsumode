@@ -117,6 +117,25 @@ describe('GET /api/events/[eventId]/site', () => {
     expect(body.siteSeo).toEqual(seo);
   });
 
+  it('colors を保存値のまま site に含める（未設定は null）', async () => {
+    // 既定（未設定）は null のまま渡り、本家側が既定の見た目に倒す
+    const defaultBody = await (await callGet()).json();
+    expect(defaultBody.site.colors).toBeNull();
+
+    const colors = {
+      registerButton: '#ff4500',
+      pageBackground: '#fff8ee',
+      themeBox: null,
+      chatBox: null,
+      couponButton: null,
+    };
+    mocks.getEvent.mockResolvedValue(eventWithSocial({ colors }));
+    const response = await callGet();
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.site.colors).toEqual(colors);
+  });
+
   it('social: お題と SNS が有効なら現在の単一お題グループと SNS 投稿を返す', async () => {
     mocks.getEvent.mockResolvedValue(
       eventWithSocial({
