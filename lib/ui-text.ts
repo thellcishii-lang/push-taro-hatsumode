@@ -901,12 +901,6 @@ export const UI_TEXT = {
     zh: '返回活动页面',
     ko: '이벤트 페이지로 돌아가기',
   },
-  themeBackToChat: {
-    ja: 'チャットに戻る',
-    en: 'Back to chat',
-    zh: '返回聊天',
-    ko: '채팅으로 돌아가기',
-  },
   themeDisabledNote: {
     ja: 'お題は現在受け付けていません。',
     en: 'The theme is not open right now.',
@@ -5882,6 +5876,18 @@ export const ADMIN_TEXT = {
     en: 'Closed',
     zh: '已结束',
     ko: '종료',
+  },
+  chatBackToList: {
+    ja: '一覧に戻る',
+    en: 'Back to list',
+    zh: '返回列表',
+    ko: '목록으로 돌아가기',
+  },
+  chatYesterdayLabel: {
+    ja: '昨日',
+    en: 'Yesterday',
+    zh: '昨天',
+    ko: '어제',
   },
   chatModerationTitle: {
     ja: 'オープンチャットの管理',
