@@ -14,6 +14,11 @@ import { useCallback, useEffect, useState } from 'react';
 import type { Locale } from '@/lib/i18n';
 import { redeemText } from '@/lib/ui-text';
 import { SiteViewer } from '@/components/SiteViewer';
+import { useEmbeddedView, withEmbedMarker } from '@/lib/site-viewer';
+import {
+  redeemEntryButtonStyle,
+  redeemPrimaryButtonShadow,
+} from '@/components/redeem-button-styles';
 
 type CallApi = (path: string, init?: RequestInit) => Promise<unknown>;
 
@@ -65,6 +70,8 @@ export default function ExhibitorProfileSection({
   const [busy, setBusy] = useState(false);
   // お店ページの重ね表示（消込画面の上に開き、閉じれば戻る）
   const [previewOpen, setPreviewOpen] = useState(false);
+  // iframe 内に出ている場合は重ね表示にせず通常遷移にする（入れ子禁止）
+  const embedded = useEmbeddedView();
 
   const load = useCallback(async () => {
     try {
@@ -188,6 +195,7 @@ export default function ExhibitorProfileSection({
           fontWeight: 700,
           fontSize: 15,
           cursor: 'pointer',
+          boxShadow: redeemPrimaryButtonShadow,
           opacity: busy ? 0.6 : 1,
         }}
       >
@@ -197,22 +205,25 @@ export default function ExhibitorProfileSection({
         <p style={{ fontSize: 13, color: '#475569', marginTop: 10 }}>{message}</p>
       )}
       {exhibitorId && (
-        <p style={{ marginTop: 10 }}>
-          <button
-            type="button"
-            onClick={() => setPreviewOpen(true)}
-            style={{
-              padding: 0,
-              background: 'none',
-              border: 'none',
-              fontSize: 13.5,
-              fontWeight: 700,
-              color: VIOLET,
-              cursor: 'pointer',
-            }}
-          >
-            {redeemText(locale, 'profileViewPage')} →
-          </button>
+        <p style={{ marginTop: 12 }}>
+          {embedded ? (
+            <a
+              href={withEmbedMarker(
+                `/e/${eventId}/exhibitors/${exhibitorId}`,
+              )}
+              style={redeemEntryButtonStyle}
+            >
+              {redeemText(locale, 'profileViewPage')} →
+            </a>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setPreviewOpen(true)}
+              style={redeemEntryButtonStyle}
+            >
+              {redeemText(locale, 'profileViewPage')} →
+            </button>
+          )}
         </p>
       )}
       {previewOpen && exhibitorId && (

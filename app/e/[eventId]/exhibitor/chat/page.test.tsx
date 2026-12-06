@@ -4,6 +4,9 @@
 // あり、発言が増えると入力欄が下がってしまう。会話セクションは
 // 高さ固定の縦並びにし、発言一覧だけが内部でスクロールして、
 // 入力欄はセクションの下部に固定する。
+// 同日の追加指摘: この画面は消込画面の重ね表示（iframe）の中で開かれる
+// ため、特設サイト入口は埋め込み表示では通常リンクに切り替わり、
+// iframe の入れ子を作らないことを守る。
 import { describe, it, vi, beforeEach, afterEach, expect } from 'vitest';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -70,7 +73,11 @@ const SUMMARY = {
   social: { enabled: false, lastPostAt: '' },
 };
 
+// テストごとに特設サイト入口の有無を切り替える
+let summarySiteEnabled = false;
+
 beforeEach(() => {
+  summarySiteEnabled = false;
   // jsdom には scrollIntoView が無いので、行タップ時のスクロールを無効化
   Element.prototype.scrollIntoView = () => {};
   vi.stubGlobal(
@@ -100,7 +107,7 @@ beforeEach(() => {
         });
       }
       if (url.includes('/chat/exhibitor')) {
-        return jsonResponse(SUMMARY);
+        return jsonResponse({ ...SUMMARY, siteEnabled: summarySiteEnabled });
       }
       return jsonResponse({});
     }),
@@ -109,6 +116,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  window.history.replaceState(null, '', '/');
 });
 
 async function renderPage() {
@@ -165,6 +173,46 @@ describe('出店者チャットの会話セクション', () => {
       block = block.parentElement!;
     }
     expect(block.style.flexShrink).toBe('0');
+    await act(async () => root.unmount());
+  });
+});
+
+describe('特設サイト入口と iframe の入れ子禁止', () => {
+  it('通常表示ではボタンで、押すと特設サイトが重ねて開く', async () => {
+    summarySiteEnabled = true;
+    const { container, root } = await renderPage();
+    const button = [...container.querySelectorAll('button')].find((b) =>
+      b.textContent?.includes('特設サイトを見る'),
+    );
+    expect(button).toBeDefined();
+    expect(
+      container.querySelector('a[href^="https://push-taro.com"]'),
+    ).toBeNull();
+    await act(async () => {
+      button!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    const iframe = container.querySelector('iframe');
+    expect(iframe).not.toBeNull();
+    expect(iframe?.getAttribute('src')).toBe(
+      `https://push-taro.com/hatsumode/site/${EVENT_ID}?embed=1`,
+    );
+    await act(async () => root.unmount());
+  });
+
+  it('埋め込み表示（?embed=1）では入口が通常リンクになり、重ね表示は開かない', async () => {
+    summarySiteEnabled = true;
+    window.history.replaceState(null, '', '/?embed=1');
+    const { container, root } = await renderPage();
+    const link = container.querySelector(
+      `a[href="https://push-taro.com/hatsumode/site/${EVENT_ID}?embed=1"]`,
+    );
+    expect(link).not.toBeNull();
+    expect(link?.textContent).toContain('特設サイトを見る');
+    const button = [...container.querySelectorAll('button')].find((b) =>
+      b.textContent?.includes('特設サイトを見る'),
+    );
+    expect(button).toBeUndefined();
+    expect(container.querySelector('iframe')).toBeNull();
     await act(async () => root.unmount());
   });
 });
