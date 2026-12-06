@@ -1,10 +1,13 @@
 // app/api/ai/v1/events/[eventId]/schedule/[entryId]/route.ts
-// AI編集: 行事1件の変更。削除は v1 では扱わない（管理画面だけ）。
-// 検証・保存は管理画面と同じ lib/event-schedule.ts を通す。
+// AI編集: 行事1件の変更と削除。
+// 検証・保存・削除は管理画面と同じ lib/event-schedule.ts を通す。
+// 削除は取り消せないため、ガイドの確認ルール（確認カード＋明示的な
+// 承認がある場合だけ呼ぶ）を守る前提で用意する。
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/firebase-admin';
 import { requireAiEditKey } from '@/lib/event-auth';
 import {
+  deleteScheduleEntry,
   getScheduleEntry,
   updateScheduleEntry,
   validateScheduleEntryInput,
@@ -79,6 +82,58 @@ export async function PUT(
           error instanceof Error
             ? error.message
             : '行事の変更に失敗しました。時間をおいて再試行してください。',
+      },
+      { status: 400 },
+    );
+  }
+}
+
+export async function DELETE(
+  request: Request,
+  { params }: { params: Promise<{ eventId: string; entryId: string }> },
+) {
+  const { eventId, entryId } = await params;
+  const guard = await requireAiEditKey(request, eventId);
+  if ('error' in guard) return guard.error;
+
+  const existing = await getScheduleEntry(eventId, entryId);
+  if (!existing) {
+    return NextResponse.json(
+      {
+        error:
+          'その行事は見つかりません。先に行事一覧を取得して、idを確認してください。',
+      },
+      { status: 404 },
+    );
+  }
+
+  try {
+    const deleted = await deleteScheduleEntry(eventId, entryId);
+    if (!deleted) {
+      return NextResponse.json(
+        {
+          error:
+            'その行事は見つかりません。先に行事一覧を取得して、idを確認してください。',
+        },
+        { status: 404 },
+      );
+    }
+    const summary = `行事を削除しました（${existing.date} ${existing.startTime}：${existing.title}）`;
+    await recordAiEditLog(db, eventId, {
+      keyId: guard.keyId,
+      keyLabel: guard.keyLabel,
+      action: 'delete',
+      target: `schedule/${entryId}`,
+      summary,
+    });
+    return NextResponse.json({ deleted: true, entry: existing, summary });
+  } catch (error) {
+    return NextResponse.json(
+      {
+        error:
+          error instanceof Error
+            ? error.message
+            : '行事の削除に失敗しました。時間をおいて再試行してください。',
       },
       { status: 400 },
     );

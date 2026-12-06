@@ -5,7 +5,8 @@
 //   event-tick が自動で送信する。
 // - scheduledAt が無い場合は「下書き」（status='draft'）として保存され、
 //   送信されない。下書きを送るには主催者が管理画面で配信を作り直す。
-// - 即時送信は v1 の対象外（エンドポイント自体を用意しない）。
+// - 即時送信は別のエンドポイント（POST ../push/send）が担う。
+//   ここでは下書き・予約だけを作る。
 // 添付ファイルは AI からは扱わない（管理画面でアップロードするもの）。
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/firebase-admin';
