@@ -48,6 +48,12 @@ import {
   useEmbeddedView,
   withEmbedMarker,
 } from '@/lib/site-viewer';
+import {
+  redeemEntryGridStyle,
+  redeemEntryTileBadgeStyle,
+  redeemEntryTileIconStyle,
+  redeemEntryTileStyle,
+} from '@/components/redeem-button-styles';
 
 interface PublicEventLink {
   title: string;
@@ -156,6 +162,19 @@ const cardStyle: React.CSSProperties = {
   border: '1px solid #e2e8f0',
   borderRadius: 18,
   boxShadow: '0 2px 10px rgba(15, 23, 42, 0.07)',
+};
+
+// チャットタイルの中身チップ（SNS投稿・お題）。タイルの薄い色地の上でも
+// 読めるよう、白地＋緑系の文字・枠線にする。
+const topTileChipStyle: React.CSSProperties = {
+  backgroundColor: 'rgba(255, 255, 255, 0.7)',
+  color: '#0f766e',
+  border: '1px solid rgba(15, 118, 110, 0.4)',
+  fontSize: 12,
+  fontWeight: 700,
+  borderRadius: 999,
+  padding: '2px 9px',
+  whiteSpace: 'nowrap',
 };
 
 const inputStyle: React.CSSProperties = {
@@ -1025,115 +1044,76 @@ export default function EventVisitorPage() {
         </section>
       )}
 
-      {event.siteEnabled && (
-        <section style={{ marginTop: 20 }}>
-          {embedded ? (
-            <a
-              href={withEmbedMarker(specialSiteUrl(eventId))}
-              style={{
-                ...cardStyle,
-                display: 'block',
-                width: '100%',
-                padding: 14,
-                fontWeight: 700,
-                fontSize: 15,
-                color: ACCENT,
-                textAlign: 'left',
-                cursor: 'pointer',
-                textDecoration: 'none',
-                boxSizing: 'border-box',
-              }}
-            >
-              🌐 {uiText(locale, 'siteViewButton')}
-            </a>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setSiteOpen(true)}
-              style={{
-                ...cardStyle,
-                display: 'block',
-                width: '100%',
-                padding: 14,
-                fontWeight: 700,
-                fontSize: 15,
-                color: ACCENT,
-                textAlign: 'left',
-                cursor: 'pointer',
-              }}
-            >
-              🌐 {uiText(locale, 'siteViewButton')}
-            </button>
-          )}
-        </section>
-      )}
+      {/* 特設サイトとチャットの入口は2列タイルで並べる（2026-12-07 の
+          E2E 指摘: 縦積みの大きなボタンは古く見える。消込画面の入口
+          タイルと同じ見た目に統一する）。どちらか片方だけのときは
+          1列にしてタイルが幅いっぱいになるようにする。 */}
+      {(event.siteEnabled ||
+        (phase === 'done' && event.siteChat?.visible)) && (
+        <section
+          style={{
+            ...redeemEntryGridStyle,
+            marginTop: 20,
+            ...(event.siteEnabled &&
+            phase === 'done' &&
+            event.siteChat?.visible
+              ? {}
+              : { gridTemplateColumns: '1fr' }),
+          }}
+        >
+          {event.siteEnabled &&
+            (embedded ? (
+              <a
+                href={withEmbedMarker(specialSiteUrl(eventId))}
+                style={redeemEntryTileStyle}
+              >
+                <span style={redeemEntryTileIconStyle}>🌐</span>
+                <span>{uiText(locale, 'siteViewButton')}</span>
+              </a>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setSiteOpen(true)}
+                style={redeemEntryTileStyle}
+              >
+                <span style={redeemEntryTileIconStyle}>🌐</span>
+                <span>{uiText(locale, 'siteViewButton')}</span>
+              </button>
+            ))}
 
-      {phase === 'done' && event.siteChat?.visible && (
-        <section style={{ marginTop: 12 }}>
-          <a
-            href={`/e/${eventId}/chat`}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 8,
-              backgroundColor: '#19b8a6',
-              color: '#ffffff',
-              fontSize: 17,
-              fontWeight: 800,
-              borderRadius: 14,
-              padding: '16px',
-              textDecoration: 'none',
-              boxShadow: '0 4px 14px rgba(25, 184, 166, 0.35)',
-            }}
-          >
-            <span>💬 {uiText(locale, 'chatButtonLabel')}</span>
-            {chatSnsEnabled && (
-              <span
-                style={{
-                  backgroundColor: 'rgba(255, 255, 255, 0.22)',
-                  color: '#ffffff',
-                  fontSize: 12.5,
-                  fontWeight: 700,
-                  borderRadius: 999,
-                  padding: '3px 10px',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                📣 {uiText(locale, 'hubSnsRow')}
-              </span>
-            )}
-            {event.siteTheme?.enabled && (
-              <span
-                style={{
-                  backgroundColor: 'rgba(255, 255, 255, 0.22)',
-                  color: '#ffffff',
-                  fontSize: 12.5,
-                  fontWeight: 700,
-                  borderRadius: 999,
-                  padding: '3px 10px',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                📝 {uiText(locale, 'themeSectionTitle')}
-              </span>
-            )}
-            {chatUnread > 0 && (
-              <span
-                style={{
-                  backgroundColor: '#dc2626',
-                  color: '#ffffff',
-                  fontSize: 12.5,
-                  fontWeight: 800,
-                  borderRadius: 999,
-                  padding: '2px 9px',
-                  boxShadow: '0 2px 6px rgba(220, 38, 38, 0.45)',
-                }}
-              >
-                {chatUnread}
-              </span>
-            )}
-          </a>
+          {phase === 'done' && event.siteChat?.visible && (
+            <a
+              href={`/e/${eventId}/chat`}
+              style={{ ...redeemEntryTileStyle, color: '#0f766e' }}
+            >
+              <span style={redeemEntryTileIconStyle}>💬</span>
+              <span>{uiText(locale, 'chatButtonLabel')}</span>
+              {(chatSnsEnabled || event.siteTheme?.enabled) && (
+                <span
+                  style={{
+                    display: 'flex',
+                    gap: 6,
+                    flexWrap: 'wrap',
+                    justifyContent: 'center',
+                  }}
+                >
+                  {chatSnsEnabled && (
+                    <span style={topTileChipStyle}>
+                      📣 {uiText(locale, 'hubSnsRow')}
+                    </span>
+                  )}
+                  {event.siteTheme?.enabled && (
+                    <span style={topTileChipStyle}>
+                      📝 {uiText(locale, 'themeSectionTitle')}
+                    </span>
+                  )}
+                </span>
+              )}
+              {chatUnread > 0 && (
+                <span style={redeemEntryTileBadgeStyle}>{chatUnread}</span>
+              )}
+            </a>
+          )}
         </section>
       )}
 
