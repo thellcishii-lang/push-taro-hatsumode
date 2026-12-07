@@ -9,7 +9,8 @@
 // 押すと重ね表示が開き、閉じると消込画面がそのまま残ることを守る。
 // 「チャットを開く」も同じ重ね表示に統一した（同日の追加指摘）。
 // 同日の追加指摘: 入口は影のある浮いたボタンに統一し、「チャットを
-// 開く」には未読バッジ（集計 API の totalUnread）を出す。重ね表示を
+// 開く」には未読バッジ（集計 API の totalUnread）を出す。入口の並びは
+// 2列グリッドの角丸タイルにする（ピルの縦並びは古く見えるため）。重ね表示を
 // 閉じたら未読を取り直す。重ね表示の URL には埋め込みマーカー
 // （?embed=1）が付き、中の画面が iframe の入れ子を作らない。
 import { describe, it, vi, beforeEach, afterEach, expect } from 'vitest';
@@ -280,6 +281,29 @@ describe('消込ページのチャット未読バッジと入口ボタン', () =
     const editLink = container.querySelector('a[href="#exhibitor-profile"]');
     expect((editLink as HTMLElement | null)?.style.boxShadow).not.toBe('');
     expect((editLink as HTMLElement | null)?.style.boxShadow).toBeDefined();
+    await act(async () => root.unmount());
+  });
+
+  it('上部の入口は2列グリッドの角丸タイルで並ぶ', async () => {
+    const { container, root } = await renderRedeem();
+    const chatButton = findChatButton(container);
+    expect(chatButton).toBeDefined();
+    const grid = chatButton?.parentElement as HTMLElement | null;
+    expect(grid?.style.display).toBe('grid');
+    expect(grid?.style.gridTemplateColumns).toBe('1fr 1fr');
+    // ハーネスでは特設サイトが無効なので、タイルは3つ（チャット・
+    // お店ページを見る・お店ページを編集）。有効な実画面では
+    // 特設サイトが加わって4つ（2列×2段）になる。
+    const tiles = Array.from(grid?.children ?? []);
+    expect(tiles.length).toBe(3);
+    expect(tiles).toContain(chatButton);
+    expect(tiles).toContain(findViewShopButton(container));
+    expect(tiles).toContain(
+      container.querySelector('a[href="#exhibitor-profile"]'),
+    );
+    for (const tile of tiles) {
+      expect((tile as HTMLElement).style.borderRadius).toBe('16px');
+    }
     await act(async () => root.unmount());
   });
 });

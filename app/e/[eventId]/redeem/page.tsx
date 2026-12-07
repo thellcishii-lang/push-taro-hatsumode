@@ -18,6 +18,7 @@
 // 結果表示はスキャン部のすぐ下に出す（ページ末尾には出さない）。
 // 上部の入口（チャット・特設サイト・お店ページ）は、影のある
 // 「浮いたボタン」に統一する（components/redeem-button-styles.ts）。
+// 並びは2列×2段の角丸タイル（グリッド）。
 // チャットの入口には未読バッジを出す: 出所は出店者チャットと同じ
 // 集計 API の totalUnread で、表示時と重ね表示を閉じた時に取り直す。
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -51,10 +52,12 @@ import {
   withEmbedMarker,
 } from '@/lib/site-viewer';
 import {
-  redeemEntryButtonStyle,
+  redeemEntryGridStyle,
+  redeemEntryTileBadgeStyle,
+  redeemEntryTileIconStyle,
+  redeemEntryTileStyle,
   redeemNeutralButtonShadow,
   redeemPrimaryButtonShadow,
-  redeemUnreadBadgeStyle,
 } from '@/components/redeem-button-styles';
 
 interface Exhibitor {
@@ -808,84 +811,81 @@ export default function ExhibitorRedeemPage() {
             {languagePills}
           </section>
 
-          <p style={{ marginTop: 12 }}>
+          <div style={redeemEntryGridStyle}>
             {embedded ? (
               <a
                 href={withEmbedMarker(`/e/${eventId}/exhibitor/chat`)}
-                style={{ ...redeemEntryButtonStyle, color: '#0f766e' }}
+                style={{ ...redeemEntryTileStyle, color: '#0f766e' }}
               >
-                💬 {redeemText(locale, 'chatOpenChatLink')}
+                <span style={redeemEntryTileIconStyle}>💬</span>
+                <span>{redeemText(locale, 'chatOpenChatLink')}</span>
                 {chatUnread > 0 && (
-                  <span style={redeemUnreadBadgeStyle}>{chatUnread}</span>
+                  <span style={redeemEntryTileBadgeStyle}>{chatUnread}</span>
                 )}
               </a>
             ) : (
               <button
                 type="button"
                 onClick={() => setChatPreviewOpen(true)}
-                style={{ ...redeemEntryButtonStyle, color: '#0f766e' }}
+                style={{ ...redeemEntryTileStyle, color: '#0f766e' }}
               >
-                💬 {redeemText(locale, 'chatOpenChatLink')}
+                <span style={redeemEntryTileIconStyle}>💬</span>
+                <span>{redeemText(locale, 'chatOpenChatLink')}</span>
                 {chatUnread > 0 && (
-                  <span style={redeemUnreadBadgeStyle}>{chatUnread}</span>
+                  <span style={redeemEntryTileBadgeStyle}>{chatUnread}</span>
                 )}
               </button>
             )}
-          </p>
 
-          {siteEnabled && (
-            <p style={{ marginTop: 10 }}>
-              {embedded ? (
+            {siteEnabled &&
+              (embedded ? (
                 <a
                   href={withEmbedMarker(specialSiteUrl(eventId))}
-                  style={redeemEntryButtonStyle}
+                  style={redeemEntryTileStyle}
                 >
-                  🌐 {uiText(locale, 'siteViewButton')}
+                  <span style={redeemEntryTileIconStyle}>🌐</span>
+                  <span>{uiText(locale, 'siteViewButton')}</span>
                 </a>
               ) : (
                 <button
                   type="button"
                   onClick={() => setSiteOpen(true)}
-                  style={redeemEntryButtonStyle}
+                  style={redeemEntryTileStyle}
                 >
-                  🌐 {uiText(locale, 'siteViewButton')}
+                  <span style={redeemEntryTileIconStyle}>🌐</span>
+                  <span>{uiText(locale, 'siteViewButton')}</span>
                 </button>
-              )}
-            </p>
-          )}
+              ))}
 
-          {exhibitor.kind === 'shop' && (
-            <p
-              style={{
-                marginTop: 10,
-                display: 'flex',
-                gap: 12,
-                flexWrap: 'wrap',
-              }}
-            >
-              {embedded ? (
+            {exhibitor.kind === 'shop' &&
+              (embedded ? (
                 <a
                   href={withEmbedMarker(
                     `/e/${eventId}/exhibitors/${exhibitor.id}`,
                   )}
-                  style={redeemEntryButtonStyle}
+                  style={redeemEntryTileStyle}
                 >
-                  🏠 {redeemText(locale, 'profileViewPage')}
+                  <span style={redeemEntryTileIconStyle}>🏠</span>
+                  <span>{redeemText(locale, 'profileViewPage')}</span>
                 </a>
               ) : (
                 <button
                   type="button"
                   onClick={() => setShopPreviewOpen(true)}
-                  style={redeemEntryButtonStyle}
+                  style={redeemEntryTileStyle}
                 >
-                  🏠 {redeemText(locale, 'profileViewPage')}
+                  <span style={redeemEntryTileIconStyle}>🏠</span>
+                  <span>{redeemText(locale, 'profileViewPage')}</span>
                 </button>
-              )}
-              <a href="#exhibitor-profile" style={redeemEntryButtonStyle}>
-                ✏️ {redeemText(locale, 'profileEditLink')}
+              ))}
+
+            {exhibitor.kind === 'shop' && (
+              <a href="#exhibitor-profile" style={redeemEntryTileStyle}>
+                <span style={redeemEntryTileIconStyle}>✏️</span>
+                <span>{redeemText(locale, 'profileEditLink')}</span>
               </a>
-            </p>
-          )}
+            )}
+          </div>
 
           <section style={{ ...cardStyle, padding: 16, marginTop: 14 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
