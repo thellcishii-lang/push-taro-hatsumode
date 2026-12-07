@@ -22,6 +22,7 @@ import { User, onAuthStateChanged } from 'firebase/auth';
 import { auth } from '@/lib/firebase-client';
 import { normalizeLocale, type Locale } from '@/lib/i18n';
 import { redeemText } from '@/lib/ui-text';
+import { syncAppBadge } from '@/lib/app-badge';
 import { parseExhibitorSessionUid } from '@/lib/exhibitor-session-uid';
 import {
   formatHubTime,
@@ -228,6 +229,12 @@ export default function ExhibitorChatPage() {
     const timer = setInterval(() => void loadSummary(), 15000);
     return () => clearInterval(timer);
   }, [loadSummary, user]);
+
+  // ホーム画面アイコンのバッジを未読合計に合わせる。要約は定期的に
+  // 再取得するので、会話を読んだ後も自然に追いつく。
+  useEffect(() => {
+    if (summary) syncAppBadge(summary.totalUnread);
+  }, [summary]);
 
   useEffect(() => {
     void loadMessages();

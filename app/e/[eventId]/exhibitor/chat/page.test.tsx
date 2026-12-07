@@ -292,3 +292,29 @@ describe('特設サイト入口と iframe の入れ子禁止', () => {
     await act(async () => root.unmount());
   });
 });
+
+describe('出店者チャットのホーム画面バッジ', () => {
+  it('要約の未読合計がホーム画面アイコンのバッジに反映される（0件なら消去）', async () => {
+    const setAppBadge = vi.fn(async (_n?: number) => undefined);
+    const clearAppBadge = vi.fn(async () => undefined);
+    Object.defineProperty(window.navigator, 'setAppBadge', {
+      value: setAppBadge,
+      configurable: true,
+    });
+    Object.defineProperty(window.navigator, 'clearAppBadge', {
+      value: clearAppBadge,
+      configurable: true,
+    });
+    try {
+      const { root } = await renderPage();
+      // SUMMARY の totalUnread は 0 なので、バッジは消える側に倒れる
+      expect(clearAppBadge).toHaveBeenCalled();
+      expect(setAppBadge).not.toHaveBeenCalled();
+      await act(async () => root.unmount());
+    } finally {
+      const nav = window.navigator as unknown as Record<string, unknown>;
+      delete nav.setAppBadge;
+      delete nav.clearAppBadge;
+    }
+  });
+});

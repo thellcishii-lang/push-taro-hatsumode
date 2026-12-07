@@ -330,3 +330,51 @@ describe('別イベントの出店者セッション保持中', () => {
     await act(async () => root.unmount());
   });
 });
+
+describe('消込ページのホーム画面バッジ', () => {
+  function stubBadgeApi() {
+    const setAppBadge = vi.fn(async (_n?: number) => undefined);
+    const clearAppBadge = vi.fn(async () => undefined);
+    Object.defineProperty(window.navigator, 'setAppBadge', {
+      value: setAppBadge,
+      configurable: true,
+    });
+    Object.defineProperty(window.navigator, 'clearAppBadge', {
+      value: clearAppBadge,
+      configurable: true,
+    });
+    return { setAppBadge, clearAppBadge };
+  }
+
+  function unstubBadgeApi() {
+    const nav = window.navigator as unknown as Record<string, unknown>;
+    delete nav.setAppBadge;
+    delete nav.clearAppBadge;
+  }
+
+  it('未読数がホーム画面アイコンのバッジにも反映される', async () => {
+    const { setAppBadge, clearAppBadge } = stubBadgeApi();
+    try {
+      chatTotalUnread = 2;
+      const { root } = await renderRedeem();
+      expect(setAppBadge).toHaveBeenCalledWith(2);
+      expect(clearAppBadge).not.toHaveBeenCalled();
+      await act(async () => root.unmount());
+    } finally {
+      unstubBadgeApi();
+    }
+  });
+
+  it('未読が0ならホーム画面アイコンのバッジを消す', async () => {
+    const { setAppBadge, clearAppBadge } = stubBadgeApi();
+    try {
+      chatTotalUnread = 0;
+      const { root } = await renderRedeem();
+      expect(clearAppBadge).toHaveBeenCalled();
+      expect(setAppBadge).not.toHaveBeenCalled();
+      await act(async () => root.unmount());
+    } finally {
+      unstubBadgeApi();
+    }
+  });
+});

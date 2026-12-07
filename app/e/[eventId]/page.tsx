@@ -31,6 +31,7 @@ import {
 import { uiText } from '@/lib/ui-text';
 import { unifiedPortalSessionUrl } from '@/lib/portal-link-shared';
 import { buildCouponGroups } from '@/lib/coupon-groups';
+import { syncAppBadge } from '@/lib/app-badge';
 import { shouldShowNewYearGreeting } from '@/lib/new-year-greeting';
 import { NewYearSheepGreeting } from '@/components/NewYearSheepGreeting';
 import { OmikujiSection } from '@/components/OmikujiSection';
@@ -579,9 +580,11 @@ export default function EventVisitorPage() {
         });
         const data = await res.json().catch(() => ({}));
         if (!cancelled && res.ok) {
-          setChatUnread(
-            typeof data.totalUnread === 'number' ? data.totalUnread : 0,
-          );
+          const unread =
+            typeof data.totalUnread === 'number' ? data.totalUnread : 0;
+          setChatUnread(unread);
+          // ホーム画面アイコンのバッジも同じ未読数に合わせる
+          syncAppBadge(unread);
           setChatSnsEnabled(data.social?.enabled === true);
         }
       } catch {

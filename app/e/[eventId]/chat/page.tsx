@@ -22,6 +22,7 @@ import {
   sortHubRows,
   type HubRow,
 } from '@/lib/chat-hub';
+import { syncAppBadge } from '@/lib/app-badge';
 import { SiteViewer } from '@/components/SiteViewer';
 import {
   specialSiteUrl,
@@ -145,6 +146,12 @@ export default function ChatHomePage() {
     const timer = setInterval(() => void load(), 20000);
     return () => clearInterval(timer);
   }, [load]);
+
+  // ホーム画面アイコンのバッジを未読合計に合わせる。ハブは定期的に
+  // 再取得するので、トークを読んで戻ってきた時も自然に追いつく。
+  useEffect(() => {
+    if (summary) syncAppBadge(summary.totalUnread);
+  }, [summary]);
 
   const startThread = async (input: {
     pairType: 'member-organizer' | 'member-exhibitor';
