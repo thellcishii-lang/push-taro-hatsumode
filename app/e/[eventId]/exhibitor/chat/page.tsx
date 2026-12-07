@@ -14,6 +14,9 @@
 // （トーク画面から一覧への戻るボタンは埋め込みでも残す）。
 // 会話は相手が左（アイコン＋名前）、自分が右。入力欄は LINE 式で
 // 「＋」からカメラ/写真（画像メッセージ）を送れる。
+// チャット用の一言（chatComment）の編集欄は、このハブの一覧画面に
+// 付ける（2026-12-07 の追加仕様）。ページ編集とは切り離した
+// チャット側の付属で、保存は exhibitor-me の PATCH を使う。
 // ログインは消込画面と同じセッション（exhibitor-login の
 // カスタムトークン）をそのまま使う。
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -141,6 +144,13 @@ export default function ExhibitorChatPage() {
   const [messages, setMessages] = useState<MessageItem[]>([]);
   const [busy, setBusy] = useState(false);
   const [actionMessage, setActionMessage] = useState('');
+  // チャット用の一言の編集欄。null の間は要約の現在値をそのまま
+  // 表示し、入力し始めたら下書きを優先する（定期再取得で編集中の
+  // 文字が消えないようにするため）。
+  const [commentDraft, setCommentDraft] = useState<string | null>(null);
+  const [commentBusy, setCommentBusy] = useState(false);
+  const [commentMessage, setCommentMessage] = useState('');
+  const [commentMessageOk, setCommentMessageOk] = useState(true);
   const [roomMessages, setRoomMessages] = useState<OpenMessageItem[]>([]);
   const [siteOpen, setSiteOpen] = useState(false);
   // 消込画面の重ね表示（iframe）の中で開かれた場合は、特設サイト入口を
@@ -344,6 +354,31 @@ export default function ExhibitorChatPage() {
       );
     } finally {
       setBusy(false);
+    }
+  };
+
+  const saveComment = async () => {
+    if (commentBusy || !summary) return;
+    const value = commentDraft ?? summary.exhibitor.chatComment;
+    setCommentBusy(true);
+    setCommentMessage('');
+    try {
+      await callApi(`/api/events/${eventId}/exhibitor-me`, {
+        method: 'PATCH',
+        body: JSON.stringify({ chatComment: value }),
+      });
+      // 保存できたら下書きを手放し、要約の新しい値を表示に使う
+      setCommentDraft(null);
+      await loadSummary();
+      setCommentMessageOk(true);
+      setCommentMessage(redeemText(locale, 'chatCommentSaved'));
+    } catch (e) {
+      setCommentMessageOk(false);
+      setCommentMessage(
+        e instanceof Error ? e.message : redeemText(locale, 'chatSendFailed'),
+      );
+    } finally {
+      setCommentBusy(false);
     }
   };
 
@@ -652,6 +687,62 @@ export default function ExhibitorChatPage() {
                   ? redeemText(locale, 'chatDeactivateButton')
                   : redeemText(locale, 'chatActivateButton')}
               </button>
+            </section>
+          )}
+
+          {summary && (
+            <section style={darkCardStyle}>
+              <h2 style={{ fontSize: 15, fontWeight: 800, margin: 0 }}>
+                {redeemText(locale, 'profileChatCommentLabel')}
+              </h2>
+              <p
+                style={{
+                  fontSize: 12.5,
+                  color: '#a3a3a3',
+                  marginTop: 6,
+                  lineHeight: 1.6,
+                }}
+              >
+                {redeemText(locale, 'profileChatCommentNote')}
+              </p>
+              <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+                <input
+                  type="text"
+                  value={commentDraft ?? summary.exhibitor.chatComment}
+                  maxLength={60}
+                  onChange={(e) => setCommentDraft(e.target.value)}
+                  style={{
+                    flex: 1,
+                    minWidth: 0,
+                    padding: '9px 12px',
+                    fontSize: 14,
+                    borderRadius: 10,
+                    border: '1px solid #404040',
+                    backgroundColor: '#262626',
+                    color: '#f5f5f5',
+                    boxSizing: 'border-box',
+                  }}
+                />
+                <button
+                  type="button"
+                  style={{ ...smallButtonStyle, flexShrink: 0 }}
+                  disabled={commentBusy}
+                  onClick={() => void saveComment()}
+                >
+                  {redeemText(locale, 'chatCommentSaveButton')}
+                </button>
+              </div>
+              {commentMessage && (
+                <p
+                  style={{
+                    fontSize: 12.5,
+                    color: commentMessageOk ? '#4ade80' : '#f87171',
+                    marginTop: 8,
+                  }}
+                >
+                  {commentMessage}
+                </p>
+              )}
             </section>
           )}
 

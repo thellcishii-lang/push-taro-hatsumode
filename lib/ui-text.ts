@@ -1559,6 +1559,12 @@ export const REDEEM_TEXT = {
     zh: '编辑店铺页面',
     ko: '가게 페이지 편집',
   },
+  advertiserEditLink: {
+    ja: '会社情報を編集',
+    en: 'Edit company info',
+    zh: '编辑公司信息',
+    ko: '회사 정보 편집',
+  },
   aiLinkButton: {
     ja: 'AI連携',
     en: 'Connect AI',
@@ -2104,6 +2110,18 @@ export const REDEEM_TEXT = {
     en: 'One line shown under your shop name in the chat talk list',
     zh: '显示在聊天列表中店铺名称下方的一行',
     ko: '채팅 목록에서 가게 이름 아래에 표시되는 한 줄입니다',
+  },
+  chatCommentSaveButton: {
+    ja: '保存',
+    en: 'Save',
+    zh: '保存',
+    ko: '저장',
+  },
+  chatCommentSaved: {
+    ja: 'ひとことを保存しました',
+    en: 'Status line saved',
+    zh: '状态已保存',
+    ko: '한마디를 저장했습니다',
   },
 } as const satisfies Record<string, Record<Locale, string>>;
 

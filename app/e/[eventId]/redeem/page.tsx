@@ -19,6 +19,9 @@
 // 上部の入口（チャット・特設サイト・お店ページ）は、影のある
 // 「浮いたボタン」に統一する（components/redeem-button-styles.ts）。
 // 並びは2列×2段の角丸タイル（グリッド）。
+// 「お店ページを編集／会社情報を編集」のタイルは、編集パネル
+// （ExhibitorProfileSection）を重ね表示で開く。編集エリアは
+// 2026-12-07 の仕様で画面下部には置かない（丸ごと重ね表示へ移した）。
 // チャットの入口には未読バッジを出す: 出所は出店者チャットと同じ
 // 集計 API の totalUnread で、表示時と重ね表示を閉じた時に取り直す。
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -43,7 +46,6 @@ import {
 } from '@/lib/exhibitor-session-uid';
 import PasswordInput from '@/components/PasswordInput';
 import CouponImagePicker from '@/components/CouponImagePicker';
-import ExhibitorAdSection from '@/components/ExhibitorAdSection';
 import ExhibitorProfileSection from '@/components/ExhibitorProfileSection';
 import { SiteViewer } from '@/components/SiteViewer';
 import {
@@ -211,6 +213,9 @@ export default function ExhibitorRedeemPage() {
   // 出店者チャットも同じ重ね表示で開く（消込画面から出る入口は
   // すべて重ね表示に統一し、閉じれば必ず消込画面に戻れるようにする）
   const [chatPreviewOpen, setChatPreviewOpen] = useState(false);
+  // 編集パネル（AI連携・プレビュー・広告）の重ね表示の開閉。
+  // 編集エリアは画面下部に置かず、この重ね表示の中だけに出す。
+  const [editPanelOpen, setEditPanelOpen] = useState(false);
   // チャットの未読合計（「チャットを開く」入口のバッジ用）。
   // iframe を開かなくても新着が分かるように、消込画面の時点で出す。
   const [chatUnread, setChatUnread] = useState(0);
@@ -851,12 +856,21 @@ export default function ExhibitorRedeemPage() {
                 </button>
               ))}
 
-            {exhibitor.kind === 'shop' && (
-              <a href="#exhibitor-profile" style={redeemEntryTileStyle}>
-                <span style={redeemEntryTileIconStyle}>✏️</span>
-                <span>{redeemText(locale, 'profileEditLink')}</span>
-              </a>
-            )}
+            <button
+              type="button"
+              onClick={() => setEditPanelOpen(true)}
+              style={redeemEntryTileStyle}
+            >
+              <span style={redeemEntryTileIconStyle}>✏️</span>
+              <span>
+                {redeemText(
+                  locale,
+                  exhibitor.kind === 'advertiser'
+                    ? 'advertiserEditLink'
+                    : 'profileEditLink',
+                )}
+              </span>
+            </button>
           </div>
 
           <section style={{ ...cardStyle, padding: 16, marginTop: 14 }}>
@@ -1098,17 +1112,6 @@ export default function ExhibitorRedeemPage() {
             );
           })}
 
-          <ExhibitorProfileSection
-            eventId={eventId}
-            locale={locale}
-            callApi={callApi}
-          />
-          <ExhibitorAdSection
-            eventId={eventId}
-            locale={locale}
-            callApi={callApi}
-            kind={exhibitor.kind === 'advertiser' ? 'advertiser' : 'shop'}
-          />
         </>
       )}
 
@@ -1141,6 +1144,16 @@ export default function ExhibitorRedeemPage() {
             // 閉じたタイミングで未読を取り直し、バッジを最新化する
             void loadChatUnread();
           }}
+        />
+      )}
+
+      {editPanelOpen && exhibitor && (
+        <ExhibitorProfileSection
+          eventId={eventId}
+          locale={locale}
+          callApi={callApi}
+          kind={exhibitor.kind === 'advertiser' ? 'advertiser' : 'shop'}
+          onClose={() => setEditPanelOpen(false)}
         />
       )}
     </main>
