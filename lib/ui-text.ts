@@ -5121,6 +5121,30 @@ export const ADMIN_TEXT = {
     zh: '关闭',
     ko: '닫기',
   },
+  siteThemeColorSendToAiButton: {
+    ja: 'AIに伝える',
+    en: 'Send to AI',
+    zh: '发送给 AI',
+    ko: 'AI에게 전달',
+  },
+  siteThemeColorSendToAiNote: {
+    ja: '選んだ色を連携中のAIに伝えます。色を変えるときは、AIに「色を変えて」と伝えるだけです。',
+    en: 'Sends the picked color to your connected AI. To change the color, just ask your AI to change it.',
+    zh: '将所选颜色发送给已连接的 AI。需要改色时，只需让 AI 更改即可。',
+    ko: '고른 색상을 연결된 AI에게 전달합니다. 색상을 바꿀 때는 AI에게 변경을 요청하기만 하면 됩니다.',
+  },
+  siteThemeColorSentToAiLabel: {
+    ja: 'AIへ伝えた色',
+    en: 'Color sent to AI',
+    zh: '已发送给 AI 的颜色',
+    ko: 'AI에게 전달한 색상',
+  },
+  siteThemeColorRequestSent: {
+    ja: 'AIに伝えました',
+    en: 'Sent to your AI',
+    zh: '已发送给 AI',
+    ko: 'AI에게 전달했습니다',
+  },
   siteThemeColorEditOnPreview: {
     ja: 'プレビューを見ながら変更',
     en: 'Edit over the preview',
