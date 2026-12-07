@@ -8,8 +8,9 @@
 // 投稿でき、その場合は店舗名で投稿される）。
 // お題がオフのときはその旨を表示する。
 // 投稿の内容は原文のまま、画面の固定文だけ4言語辞書で出す。
-// 下部の「チャットに戻る」は、入ってきた側のハブへ戻す
+// 上部ヘッダーの「←」は、入ってきた側のハブへ戻す
 // （出店者ハブから ?from=exhibitor で入った場合は出店者ハブへ）。
+// 位置と形は SNS投稿画面のヘッダー（矢印＋タイトルの行）に揃える。
 import { useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import { User, onAuthStateChanged } from 'firebase/auth';
@@ -145,9 +146,30 @@ export default function ThemePostsPage() {
       <p style={{ fontSize: 13, fontWeight: 700, color: '#64748b', margin: 0 }}>
         {eventName}
       </p>
-      <h1 style={{ fontSize: 22, fontWeight: 800, margin: '6px 0 0' }}>
-        {uiText(locale, 'themeListTitle')}
-      </h1>
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8,
+          marginTop: 6,
+        }}
+      >
+        <a
+          href={backHref}
+          style={{
+            fontSize: 18,
+            fontWeight: 700,
+            color: '#0f172a',
+            textDecoration: 'none',
+            padding: '2px 4px 2px 0',
+          }}
+        >
+          ←
+        </a>
+        <h1 style={{ fontSize: 22, fontWeight: 800, margin: 0 }}>
+          {uiText(locale, 'themeListTitle')}
+        </h1>
+      </div>
       {themeTitle && (
         <p style={{ fontSize: 15, fontWeight: 700, margin: '8px 0 0' }}>
           {themeTitle}
@@ -272,15 +294,6 @@ export default function ThemePostsPage() {
             </p>
           </div>
         ))}
-
-      <p style={{ marginTop: 24 }}>
-        <a
-          href={backHref}
-          style={{ fontSize: 14, fontWeight: 700, color: '#475569' }}
-        >
-          ← {uiText(locale, 'themeBackToChat')}
-        </a>
-      </p>
     </main>
   );
 }
