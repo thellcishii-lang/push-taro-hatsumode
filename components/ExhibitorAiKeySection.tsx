@@ -6,7 +6,7 @@
 // 接続メッセージ（ガイドURL＋キー入り）を一度だけ表示する。
 // キーの権限は自分のレコードだけ（lib/exhibitor-ai-key.ts）。
 // 固定文は lib/ui-text.ts の REDEEM_TEXT（本人の言語で出す）。
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Locale } from '@/lib/i18n';
 import { redeemText } from '@/lib/ui-text';
 import { buildExhibitorAiConnectionMessage } from '@/lib/event-ai-edit-guide';
@@ -66,6 +66,45 @@ export default function ExhibitorAiKeySection({
   const [issuedMessage, setIssuedMessage] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const messageRef = useRef<HTMLTextAreaElement | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  // 接続メッセージ全文を1タップでコピーする。Clipboard APIが使えない
+  // 古いブラウザでは、textareaを選択して execCommand にフォールバックする。
+  const handleCopyAll = async () => {
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(issuedMessage);
+      ok = true;
+    } catch {
+      const el = messageRef.current;
+      if (el) {
+        el.focus();
+        el.select();
+        try {
+          ok = document.execCommand('copy');
+        } catch {
+          ok = false;
+        }
+      }
+    }
+    if (ok) {
+      setCopied(true);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => setCopied(false), 2000);
+    }
+  };
 
   const load = useCallback(async () => {
     try {
@@ -87,6 +126,7 @@ export default function ExhibitorAiKeySection({
     setBusy(true);
     setError('');
     setIssuedMessage('');
+    setCopied(false);
     try {
       const data = (await callApi(
         `/api/events/${eventId}/exhibitor-ai-keys`,
@@ -187,6 +227,7 @@ export default function ExhibitorAiKeySection({
             {redeemText(locale, 'aiKeyIssuedNote')}
           </p>
           <textarea
+            ref={messageRef}
             readOnly
             value={issuedMessage}
             rows={10}
@@ -198,6 +239,28 @@ export default function ExhibitorAiKeySection({
             }}
             onFocus={(e) => e.target.select()}
           />
+          <button
+            type="button"
+            onClick={() => void handleCopyAll()}
+            style={{
+              display: 'block',
+              width: '100%',
+              marginTop: 10,
+              padding: '12px',
+              border: `1px solid ${VIOLET}`,
+              borderRadius: 12,
+              backgroundColor: copied ? '#dcfce7' : '#ffffff',
+              color: copied ? '#166534' : VIOLET,
+              fontWeight: 700,
+              fontSize: 14.5,
+              cursor: 'pointer',
+            }}
+          >
+            {redeemText(
+              locale,
+              copied ? 'aiKeyCopiedLabel' : 'aiKeyCopyAllButton',
+            )}
+          </button>
         </div>
       )}
 
