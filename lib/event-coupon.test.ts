@@ -8,14 +8,17 @@ import {
   claimIdFor,
   couponPhotoStoragePath,
   evaluateRedemption,
+  exhibitorPhotoStoragePath,
   filterCoupons,
   isCouponCapReached,
   memberIdForDevice,
   normalizeCouponImageUrl,
   normalizeExhibitorChatComment,
+  normalizeExhibitorImageUrl,
   normalizeExhibitorProfileInput,
   tallyClaimsByCoupon,
   validateCouponPhoto,
+  validateExhibitorPhoto,
   visibleCatalogCoupons,
 } from './event-coupon';
 
@@ -293,6 +296,50 @@ describe('validateCouponPhoto（クーポン画像のアップロード検証）
   it('保存先パスは events/{eventId}/coupon-photos/ 配下', () => {
     expect(couponPhotoStoragePath('event-1', 'a.jpg')).toBe(
       'events/event-1/coupon-photos/a.jpg',
+    );
+  });
+});
+
+describe('お店の写真（URL検証・アップロード検証・保存先）', () => {
+  it('normalizeExhibitorImageUrl は https を通し、空は null、http は弾く', () => {
+    expect(normalizeExhibitorImageUrl(' https://example.com/shop.jpg ')).toBe(
+      'https://example.com/shop.jpg',
+    );
+    expect(normalizeExhibitorImageUrl('')).toBeNull();
+    expect(normalizeExhibitorImageUrl(undefined)).toBeNull();
+    expect(normalizeExhibitorImageUrl(null)).toBeNull();
+    expect(() =>
+      normalizeExhibitorImageUrl('http://example.com/shop.jpg'),
+    ).toThrow();
+  });
+
+  it('validateExhibitorPhoto はクーポン画像と同じ規則（jpg/png/webp・5MB）', () => {
+    expect(validateExhibitorPhoto({ contentType: 'image/jpeg', size: 100 })).toEqual({
+      ok: true,
+      extension: 'jpg',
+    });
+    expect(validateExhibitorPhoto({ contentType: 'image/webp', size: 100 })).toEqual({
+      ok: true,
+      extension: 'webp',
+    });
+    expect(validateExhibitorPhoto({ contentType: 'image/gif', size: 100 }).ok).toBe(
+      false,
+    );
+    expect(validateExhibitorPhoto({ contentType: 'image/png', size: 0 }).ok).toBe(
+      false,
+    );
+    expect(
+      validateExhibitorPhoto({ contentType: 'image/png', size: 5 * 1024 * 1024 + 1 })
+        .ok,
+    ).toBe(false);
+    expect(
+      validateExhibitorPhoto({ contentType: 'image/png', size: 5 * 1024 * 1024 }).ok,
+    ).toBe(true);
+  });
+
+  it('保存先パスは events/{eventId}/exhibitor-photos/ 配下', () => {
+    expect(exhibitorPhotoStoragePath('event-1', 'a.jpg')).toBe(
+      'events/event-1/exhibitor-photos/a.jpg',
     );
   });
 });

@@ -38,6 +38,7 @@ const EMAIL = 'exhibitor@example.com';
 interface FakeRecord extends StoredExhibitorAccess {
   lang: string;
   kind?: 'shop' | 'advertiser';
+  imageUrl?: string | null;
 }
 
 function fakeDeps(seed: FakeRecord[] = []) {
@@ -61,7 +62,13 @@ function fakeDeps(seed: FakeRecord[] = []) {
     createExhibitor: vi.fn(
       async (
         _eventId: string,
-        input: { name: string; email: string; lang: 'ja'; kind?: 'shop' | 'advertiser' },
+        input: {
+          name: string;
+          email: string;
+          lang: 'ja';
+          kind?: 'shop' | 'advertiser';
+          imageUrl?: string | null;
+        },
       ) => {
         const id = `exhibitor-${nextId++}`;
         records.set(id, {
@@ -71,6 +78,7 @@ function fakeDeps(seed: FakeRecord[] = []) {
           accessCodeHash: null,
           lang: input.lang,
           kind: input.kind ?? 'shop',
+          imageUrl: input.imageUrl ?? null,
         });
         return { id };
       },
@@ -91,13 +99,19 @@ function fakeDeps(seed: FakeRecord[] = []) {
       async (
         _eventId: string,
         exhibitorId: string,
-        fields: { name: string; email: string; kind: 'shop' | 'advertiser' },
+        fields: {
+          name: string;
+          email: string;
+          kind: 'shop' | 'advertiser';
+          imageUrl?: string | null;
+        },
       ) => {
         const record = records.get(exhibitorId);
         if (record) {
           record.name = fields.name;
           record.email = fields.email;
           record.kind = fields.kind;
+          if (fields.imageUrl !== undefined) record.imageUrl = fields.imageUrl;
         }
       },
     ),
@@ -533,6 +547,66 @@ describe('updateExhibitorByOrganizer', () => {
     expect(after?.kind).toBe('advertiser');
     // パスワードはそのまま（ハッシュ不変、新メール＋旧コードでログインできる）。
     expect(after?.accessCodeHash).toBe(hashBefore);
+  });
+
+  it('写真URLを渡すと書き換わり、null で外れ、渡さなければそのまま', async () => {
+    const { deps, records } = fakeDeps();
+    const registered = await registerExhibitor(
+      {
+        eventId: EVENT_ID,
+        name: 'テスト出店者',
+        email: EMAIL,
+        imageUrl: 'https://example.com/shop.jpg',
+      },
+      deps,
+    );
+    // 登録時に渡した写真がそのまま保存される。
+    expect(records.get(registered.exhibitorId)?.imageUrl).toBe(
+      'https://example.com/shop.jpg',
+    );
+
+    await updateExhibitorByOrganizer(
+      {
+        eventId: EVENT_ID,
+        exhibitorId: registered.exhibitorId,
+        name: 'テスト出店者',
+        email: EMAIL,
+        kind: 'shop',
+        imageUrl: 'https://example.com/new.jpg',
+      },
+      deps,
+    );
+    expect(records.get(registered.exhibitorId)?.imageUrl).toBe(
+      'https://example.com/new.jpg',
+    );
+
+    // imageUrl を渡さない編集では写真に触らない。
+    await updateExhibitorByOrganizer(
+      {
+        eventId: EVENT_ID,
+        exhibitorId: registered.exhibitorId,
+        name: '名前だけ変更',
+        email: EMAIL,
+        kind: 'shop',
+      },
+      deps,
+    );
+    expect(records.get(registered.exhibitorId)?.imageUrl).toBe(
+      'https://example.com/new.jpg',
+    );
+
+    await updateExhibitorByOrganizer(
+      {
+        eventId: EVENT_ID,
+        exhibitorId: registered.exhibitorId,
+        name: '名前だけ変更',
+        email: EMAIL,
+        kind: 'shop',
+        imageUrl: null,
+      },
+      deps,
+    );
+    expect(records.get(registered.exhibitorId)?.imageUrl).toBeNull();
   });
 
   it('メールを変えなければ重複チェックで自分に当たらない', async () => {

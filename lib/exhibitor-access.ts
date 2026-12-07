@@ -210,7 +210,13 @@ exhibitorId: string,
 ): Promise<StoredExhibitorAccess | null>;
 createExhibitor(
 eventId: string,
-input: { name: string; email: string; lang: Locale; kind?: ExhibitorKind },
+input: {
+name: string;
+email: string;
+lang: Locale;
+kind?: ExhibitorKind;
+imageUrl?: string | null;
+},
 ): Promise<{ id: string}>;
 setAccessCodeHash(
 eventId: string,
@@ -218,11 +224,17 @@ exhibitorId: string,
 encodedHash: string,
 ): Promise<void>;
 setEmail(eventId: string, exhibitorId: string, email: string): Promise<void>;
-/** 主催者の編集: 名前・メール・種類だけを書き換える（accessCode は触らない）。 */
+/** 主催者の編集: 名前・メール・種類（と、指定されたときだけ写真URL）を
+ * 書き換える（accessCode は触らない）。 */
 updateExhibitor(
 eventId: string,
 exhibitorId: string,
-fields: { name: string; email: string; kind: ExhibitorKind },
+fields: {
+name: string;
+email: string;
+kind: ExhibitorKind;
+imageUrl?: string | null;
+},
 ): Promise<void>;
 /** ドキュメント自体の削除。履歴ガードは呼び出し側（deleteExhibitorByOrganizer）。 */
 removeExhibitor(eventId: string, exhibitorId: string): Promise<void>;
@@ -283,10 +295,15 @@ await exhibitorsRef(eventId).doc(exhibitorId).update({ email});
 async updateExhibitor(eventId, exhibitorId, fields) {
 // accessCode（パスワードのハッシュ）は項目に含めないので、編集しても
 // 発行済みパスワードはそのまま使える。chatActive や ad も同じドキュメント
-// の項目だが、ここでは触らない（編集対象は名前・メール・種類だけ）。
-await exhibitorsRef(eventId)
-.doc(exhibitorId)
-.update({ name: fields.name, email: fields.email, kind: fields.kind});
+// の項目だが、ここでは触らない（編集対象は名前・メール・種類と、
+// 指定されたときだけ写真URL）。
+const update: Record<string, unknown> = {
+name: fields.name,
+email: fields.email,
+kind: fields.kind,
+};
+if (fields.imageUrl !== undefined) update.imageUrl = fields.imageUrl;
+await exhibitorsRef(eventId).doc(exhibitorId).update(update);
 },
 async removeExhibitor(eventId, exhibitorId) {
 await exhibitorsRef(eventId).doc(exhibitorId).delete();
@@ -426,6 +443,7 @@ email: string;
 lang?: Locale;
 kind?: ExhibitorKind;
 eventName?: string | null;
+imageUrl?: string | null;
 },
 deps: ExhibitorAccessDeps = defaultDeps,
 ): Promise<RegisterExhibitorWithAccessCodeResult> {
@@ -451,6 +469,7 @@ name,
 email,
 lang: resolveLocale(input.lang),
 kind: input.kind,
+imageUrl: input.imageUrl,
 });
 const code = generateAccessCode();
 await deps.store.setAccessCodeHash(
@@ -497,6 +516,7 @@ email: string;
 lang?: Locale;
 kind?: ExhibitorKind;
 eventName?: string | null;
+imageUrl?: string | null;
 },
 deps: ExhibitorAccessDeps = defaultDeps,
 ): Promise<RegisterExhibitorResult> {
@@ -525,6 +545,7 @@ email: string;
 lang?: Locale;
 kind?: ExhibitorKind;
 eventName?: string | null;
+imageUrl?: string | null;
 },
 deps: ExhibitorAccessDeps = defaultDeps,
 ): Promise<RegisterExhibitorWithAccessCodeResult> {
@@ -661,10 +682,12 @@ deps,
 // ─── 編集（主催者） ───
 
 /**
-* 出店者の登録情報を主催者が直す（名前・メールアドレス・種類）。
+* 出店者の登録情報を主催者が直す（名前・メールアドレス・種類・写真URL）。
 * 間違えて登録した出店者を直すためのもの（2026-12-05 の E2E で必要になった）。
 * - 名前が空なら 400、メール形式が不正なら 400（登録と同じ検証）。
 * - メールを変える場合、同じイベント内の別の出店者が使っているメールなら 409。
+* - 写真URL（imageUrl）は、渡されたときだけ書き換える（null は写真なし）。
+* 検証・正規化は呼び出し側（API）が normalizeExhibitorImageUrl で済ませる。
 * - パスワード（accessCode のハッシュ）には触らない。メールを変えると
 * ログイン ID が新しいメールになるが、パスワードはそのまま使える。
 */
@@ -675,6 +698,7 @@ exhibitorId: string;
 name: string;
 email: string;
 kind: ExhibitorKind;
+imageUrl?: string | null;
 },
 deps: ExhibitorAccessDeps = defaultDeps,
 ): Promise<{ exhibitorId: string; email: string }> {
@@ -703,6 +727,7 @@ await deps.store.updateExhibitor(input.eventId, exhibitor.id, {
 name,
 email,
 kind: input.kind,
+imageUrl: input.imageUrl,
 });
 return { exhibitorId: exhibitor.id, email};
 }
