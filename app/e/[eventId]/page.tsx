@@ -59,7 +59,7 @@ interface PublicEvent {
   startDate: string;
   endDate: string;
   status: 'draft' | 'live' | 'ended';
-  resetMode: 'full-daily' | 'keep-phones';
+  resetMode: 'full-daily' | 'keep-phones' | 'none';
   defaultLocale: string;
   /** 入場用QRの取り込みが有効か（主催者設定。オフなら画面に何も出さない） */
   admissionQrEnabled: boolean;
@@ -263,6 +263,8 @@ export default function EventVisitorPage() {
   const statusCheckedRef = useRef(false);
   // カタログで展開中の出店者グループ（検索中は全グループ展開扱い）
   const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(new Set());
+  // 登録完了後の「登録情報の扱い」説明は、ボタンで開くまで出さない
+  const [doneInfoOpen, setDoneInfoOpen] = useState(false);
 
   // iPhone で「ホーム画面に追加」したときに Web アプリとして開かれるよう、
   // このイベント専用の manifest（start_url = このページ）を差し込む。
@@ -1156,12 +1158,35 @@ export default function EventVisitorPage() {
       {phase === 'done' && (
         <section style={{ ...cardStyle, marginTop: 20, padding: 16 }}>
           <p style={{ fontSize: 17, fontWeight: 700, margin: 0 }}>{uiText(locale, 'doneTitle')}</p>
-          <p style={{ fontSize: 14, marginTop: 12 }}>{uiText(locale, 'dailyResetNote')}</p>
-          <p style={{ fontSize: 14, marginTop: 8 }}>
-            {event.resetMode === 'keep-phones'
-              ? uiText(locale, 'keepPhonesNote')
-              : uiText(locale, 'fullDailyNote')}
-          </p>
+          {/* リセット・消去の説明はここ1か所だけに統一する（設定連動の文言）。
+              常時表示はせず、ボタンで開いたときだけ出す。 */}
+          <button
+            type="button"
+            onClick={() => setDoneInfoOpen((open) => !open)}
+            aria-expanded={doneInfoOpen}
+            style={{
+              marginTop: 12,
+              padding: '8px 14px',
+              fontSize: 13.5,
+              fontWeight: 700,
+              color: ACCENT,
+              backgroundColor: '#ffffff',
+              border: `1px solid ${ACCENT}`,
+              borderRadius: 999,
+              cursor: 'pointer',
+            }}
+          >
+            {uiText(locale, 'doneInfoToggle')} {doneInfoOpen ? '▲' : '▼'}
+          </button>
+          {doneInfoOpen && (
+            <p style={{ fontSize: 14, marginTop: 12 }}>
+              {event.resetMode === 'keep-phones'
+                ? uiText(locale, 'keepPhonesNote')
+                : event.resetMode === 'none'
+                  ? uiText(locale, 'noResetNote')
+                  : uiText(locale, 'fullDailyNote')}
+            </p>
+          )}
         </section>
       )}
 
