@@ -46,6 +46,7 @@ import {
   organizerThreadTitle,
 } from '@/lib/organizer-inbox';
 import { formatHubTime } from '@/lib/chat-hub';
+import { syncAppBadge } from '@/lib/app-badge';
 
 interface ThreadItem {
   id: string;
@@ -225,6 +226,12 @@ export default function EventChatAdminPage() {
   };
   const inboxRows = buildOrganizerInboxRows(threads, inboxLabels);
   const totalUnread = inboxRows.reduce((sum, row) => sum + row.unread, 0);
+
+  // ホーム画面アイコンのバッジを未読合計に合わせる（このチャット
+  // 画面を開いている間。スレッド一覧は定期的に再取得される）
+  useEffect(() => {
+    syncAppBadge(totalUnread);
+  }, [totalUnread]);
 
   const threadTitle = (thread: ThreadItem): string =>
     organizerThreadTitle(thread, inboxLabels);

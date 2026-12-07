@@ -37,6 +37,7 @@ import {
   type Locale,
 } from '@/lib/i18n';
 import { redeemText, uiText } from '@/lib/ui-text';
+import { syncAppBadge } from '@/lib/app-badge';
 import {
   isExhibitorSessionForEvent,
   parseExhibitorSessionUid,
@@ -272,9 +273,12 @@ export default function ExhibitorRedeemPage() {
         `/api/events/${eventId}/chat/exhibitor`,
       )) as { totalUnread?: unknown };
       const total = data.totalUnread;
-      setChatUnread(
-        typeof total === 'number' && total > 0 ? Math.floor(total) : 0,
-      );
+      const unread =
+        typeof total === 'number' && total > 0 ? Math.floor(total) : 0;
+      setChatUnread(unread);
+      // ホーム画面アイコンのバッジも同じ未読数に合わせる（取得に
+      // 失敗した時は前のバッジを消さないよう、成功時だけ合わせる）
+      syncAppBadge(unread);
     } catch {
       setChatUnread(0);
     }
