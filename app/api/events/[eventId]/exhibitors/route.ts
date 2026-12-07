@@ -10,11 +10,15 @@
 import { NextResponse } from 'next/server';
 import { requireEventOwner } from '@/lib/event-auth';
 import {
+  getExhibitor,
   listExhibitors,
+  mergeExhibitorCompanyInput,
   normalizeExhibitorImageUrl,
   normalizeIntroSectionsInput,
   parseExhibitorKind,
+  updateExhibitorCompany,
   updateExhibitorIntroSections,
+  type ExhibitorCompany,
 } from '@/lib/event-coupon';
 import {
   ExhibitorAccessError,
@@ -157,13 +161,43 @@ export async function PATCH(
     }
   }
 
-  // 紹介セクション（画像＋文章、最大2段）が来ていれば、先に検証だけ済ませる
-  // （アカウント情報の保存後にまとめて反映する）。
+  // 紹介セクション（画像＋文章。出店者最大2段・広告主最大3段）が来ていれば、
+  // 先に検証だけ済ませる（アカウント情報の保存後にまとめて反映する）。
+  // 段数の上限は、保存後の種類（body.kind）で判定する。
+  const kind = parseExhibitorKind(body.kind);
   let introSections: ReturnType<typeof normalizeIntroSectionsInput> | null =
     null;
   if (body.introSections !== undefined) {
     try {
-      introSections = normalizeIntroSectionsInput(body.introSections);
+      introSections = normalizeIntroSectionsInput(body.introSections, kind);
+    } catch (e) {
+      return NextResponse.json(
+        { error: e instanceof Error ? e.message : '入力が不正です' },
+        { status: 400 },
+      );
+    }
+  }
+
+  // 会社情報（広告主の会社概要・URL・メール・電話番号）が来ていれば、
+  // 現在値とマージして検証する（送られた項目だけ差し替える）。
+  let company: ExhibitorCompany | null = null;
+  if (body.company !== undefined) {
+    if (!body.company || typeof body.company !== 'object') {
+      return NextResponse.json(
+        { error: '会社情報の形式が不正です' },
+        { status: 400 },
+      );
+    }
+    const current = await getExhibitor(eventId, exhibitorId);
+    if (!current) {
+      return NextResponse.json(
+        { error: '出店者が見つかりません' },
+        { status: 404 },
+      );
+    }
+    const raw = body.company as Record<string, unknown>;
+    try {
+      company = mergeExhibitorCompanyInput(current.company, raw);
     } catch (e) {
       return NextResponse.json(
         { error: e instanceof Error ? e.message : '入力が不正です' },
@@ -178,11 +212,14 @@ export async function PATCH(
       exhibitorId,
       name,
       email,
-      kind: parseExhibitorKind(body.kind),
+      kind,
       imageUrl,
     });
     if (introSections) {
       await updateExhibitorIntroSections(eventId, exhibitorId, introSections);
+    }
+    if (company) {
+      await updateExhibitorCompany(eventId, exhibitorId, company);
     }
     const exhibitors = await listExhibitors(eventId);
     const exhibitor = exhibitors.find((e) => e.id === result.exhibitorId) ?? null;

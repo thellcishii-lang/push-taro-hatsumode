@@ -43,7 +43,10 @@ import { AdminShell } from '@/components/AdminShell';
 import { CapWarningBanner } from '@/components/CapWarningBanner';
 import CouponImagePicker from '@/components/CouponImagePicker';
 import ExhibitorIntroSectionsEditor from '@/components/ExhibitorIntroSectionsEditor';
-import type { ExhibitorIntroSection } from '@/lib/event-coupon';
+import type {
+  ExhibitorCompany,
+  ExhibitorIntroSection,
+} from '@/lib/event-coupon';
 import { AdminNav } from '../AdminNav';
 
 interface Exhibitor {
@@ -55,8 +58,10 @@ interface Exhibitor {
   hasAccessCode: boolean;
   /** お店の写真（お店ページのトップ画像）。未設定は null。 */
   imageUrl: string | null;
-  /** お店ページの紹介セクション（画像＋文章、最大2段）。 */
+  /** お店ページの紹介セクション（画像＋文章、出店者最大2段・広告主最大3段）。 */
   introSections?: ExhibitorIntroSection[];
+  /** 広告主の会社情報。 */
+  company?: ExhibitorCompany;
 }
 
 interface Coupon {
@@ -194,7 +199,21 @@ export default function EventCouponAdminPage() {
     kind: 'shop' | 'advertiser';
     imageUrl: string | null;
     introSections: ExhibitorIntroSection[];
-  }>({ name: '', email: '', kind: 'shop', imageUrl: null, introSections: [] });
+    company: {
+      overview: string;
+      address: string;
+      url: string;
+      email: string;
+      phone: string;
+    };
+  }>({
+    name: '',
+    email: '',
+    kind: 'shop',
+    imageUrl: null,
+    introSections: [],
+    company: { overview: '', address: '', url: '', email: '', phone: '' },
+  });
   // 登録フォームで選択中のお店の写真（アップロード済み URL）。
   const [exhibitorImageUrl, setExhibitorImageUrl] = useState<string | null>(null);
   const [editError, setEditError] = useState('');
@@ -365,6 +384,13 @@ export default function EventCouponAdminPage() {
       kind: exhibitor.kind === 'advertiser' ? 'advertiser' : 'shop',
       imageUrl: exhibitor.imageUrl ?? null,
       introSections: exhibitor.introSections ?? [],
+      company: {
+        overview: exhibitor.company?.overview ?? '',
+        address: exhibitor.company?.address ?? '',
+        url: exhibitor.company?.url ?? '',
+        email: exhibitor.company?.email ?? '',
+        phone: exhibitor.company?.phone ?? '',
+      },
     });
     setEditError('');
     setExhibitorListMessage('');
@@ -384,9 +410,12 @@ export default function EventCouponAdminPage() {
           email: editForm.email,
           kind: editForm.kind,
           imageUrl: editForm.imageUrl,
-          // 紹介セクションはお店（shop）のページだけの項目。
-          ...(editForm.kind === 'shop'
-            ? { introSections: editForm.introSections }
+          // 紹介セクションはお店・広告主どちらのページにもある項目
+          // （段数の上限は種類で判定される）。
+          introSections: editForm.introSections,
+          // 会社情報は広告主だけの項目。
+          ...(editForm.kind === 'advertiser'
+            ? { company: editForm.company }
             : {}),
         }),
       });
@@ -886,12 +915,17 @@ export default function EventCouponAdminPage() {
                         }}
                       />
                     </div>
-                    {editForm.kind === 'shop' && (
-                      <div style={{ marginBottom: 12 }}>
+                    <div style={{ marginBottom: 12 }}>
                         <p style={{ fontSize: 12, color: '#64748b', margin: 0 }}>
-                          {adminText(locale, 'exhibitorIntroNote')}
+                          {adminText(
+                            locale,
+                            editForm.kind === 'advertiser'
+                              ? 'exhibitorIntroNoteAdvertiser'
+                              : 'exhibitorIntroNote',
+                          )}
                         </p>
                         <ExhibitorIntroSectionsEditor
+                          maxSections={editForm.kind === 'advertiser' ? 3 : 2}
                           sections={editForm.introSections}
                           onChange={(introSections) =>
                             setEditForm({ ...editForm, introSections })
@@ -932,6 +966,104 @@ export default function EventCouponAdminPage() {
                           labelStyle={labelStyle}
                           disabled={busy}
                         />
+                      </div>
+                    {editForm.kind === 'advertiser' && (
+                      <div style={{ marginBottom: 12 }}>
+                        <p
+                          style={{
+                            fontSize: 13,
+                            fontWeight: 700,
+                            margin: '0 0 6px',
+                          }}
+                        >
+                          {adminText(locale, 'exhibitorCompanyTitle')}
+                        </p>
+                        <label style={labelStyle}>
+                          {adminText(locale, 'exhibitorCompanyOverviewLabel')}
+                          <textarea
+                            style={{ ...inputStyle, minHeight: 72 }}
+                            value={editForm.company.overview}
+                            maxLength={1000}
+                            onChange={(e) =>
+                              setEditForm({
+                                ...editForm,
+                                company: {
+                                  ...editForm.company,
+                                  overview: e.target.value,
+                                },
+                              })
+                            }
+                          />
+                        </label>
+                        <label style={labelStyle}>
+                          {adminText(locale, 'exhibitorCompanyAddressLabel')}
+                          <input
+                            style={inputStyle}
+                            value={editForm.company.address}
+                            maxLength={200}
+                            onChange={(e) =>
+                              setEditForm({
+                                ...editForm,
+                                company: {
+                                  ...editForm.company,
+                                  address: e.target.value,
+                                },
+                              })
+                            }
+                          />
+                        </label>
+                        <label style={labelStyle}>
+                          {adminText(locale, 'exhibitorCompanyUrlLabel')}
+                          <input
+                            style={inputStyle}
+                            value={editForm.company.url}
+                            placeholder="https://…"
+                            inputMode="url"
+                            onChange={(e) =>
+                              setEditForm({
+                                ...editForm,
+                                company: {
+                                  ...editForm.company,
+                                  url: e.target.value,
+                                },
+                              })
+                            }
+                          />
+                        </label>
+                        <label style={labelStyle}>
+                          {adminText(locale, 'exhibitorCompanyEmailLabel')}
+                          <input
+                            style={inputStyle}
+                            type="email"
+                            value={editForm.company.email}
+                            onChange={(e) =>
+                              setEditForm({
+                                ...editForm,
+                                company: {
+                                  ...editForm.company,
+                                  email: e.target.value,
+                                },
+                              })
+                            }
+                          />
+                        </label>
+                        <label style={labelStyle}>
+                          {adminText(locale, 'exhibitorCompanyPhoneLabel')}
+                          <input
+                            style={inputStyle}
+                            value={editForm.company.phone}
+                            inputMode="tel"
+                            onChange={(e) =>
+                              setEditForm({
+                                ...editForm,
+                                company: {
+                                  ...editForm.company,
+                                  phone: e.target.value,
+                                },
+                              })
+                            }
+                          />
+                        </label>
                       </div>
                     )}
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

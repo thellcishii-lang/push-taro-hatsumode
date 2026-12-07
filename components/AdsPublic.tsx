@@ -27,6 +27,8 @@ export interface PublicAd {
   text: string;
   linkUrl: string | null;
   coupon: { id: string; title: string; description: string } | null;
+  company?: import('@/lib/event-coupon').ExhibitorCompany;
+  introSections?: import('@/lib/event-coupon').ExhibitorIntroSection[];
 }
 
 export const AD_ACCENT = '#B3352B';

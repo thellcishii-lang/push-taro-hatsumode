@@ -16,7 +16,11 @@ import {
   normalizeExhibitorChatComment,
   normalizeExhibitorImageUrl,
   normalizeExhibitorProfileInput,
+  maxIntroSectionsForKind,
+  mergeExhibitorCompanyInput,
+  normalizeExhibitorCompanyInput,
   normalizeIntroSectionsInput,
+  parseExhibitorCompany,
   parseIntroSections,
   tallyClaimsByCoupon,
   validateCouponPhoto,
@@ -156,6 +160,7 @@ describe('visibleCatalogCoupons（課金停止中の出店者をカタログか�
     chatComment: '',
     imageUrl: null,
     introSections: [],
+    company: { overview: '', address: null, url: null, email: null, phone: null },
     email: `${id}@example.com`,
     hasAccessCode: true,
     lang: 'ja',
@@ -309,6 +314,112 @@ describe('紹介セクション（画像＋文章、最大2段）', () => {
     ).toThrow();
     expect(() => normalizeIntroSectionsInput('x')).toThrow();
     expect(() => normalizeIntroSectionsInput([42])).toThrow();
+  });
+
+  it('種類で上限が変わる: 出店者は2段・広告主は3段', () => {
+    expect(maxIntroSectionsForKind('shop')).toBe(2);
+    expect(maxIntroSectionsForKind('advertiser')).toBe(3);
+    const three = [
+      { imageUrl: null, text: 'a' },
+      { imageUrl: null, text: 'b' },
+      { imageUrl: null, text: 'c' },
+    ];
+    // 広告主は3段まで読み書きできる
+    expect(parseIntroSections(three, 'advertiser')).toHaveLength(3);
+    expect(normalizeIntroSectionsInput(three, 'advertiser')).toHaveLength(3);
+    // 出店者は読み取りで2段に切り、書き込みでは3段を弾く
+    expect(parseIntroSections(three, 'shop')).toHaveLength(2);
+    expect(parseIntroSections(three)).toHaveLength(2);
+    expect(() => normalizeIntroSectionsInput(three, 'shop')).toThrow();
+    // 広告主でも4段は弾く
+    expect(() =>
+      normalizeIntroSectionsInput(
+        [...three, { imageUrl: null, text: 'd' }],
+        'advertiser',
+      ),
+    ).toThrow();
+  });
+});
+
+describe('会社情報（広告主の会社概要・住所・URL・メール・電話番号）', () => {
+  it('parseExhibitorCompany: 未設定・形式違いは空の会社情報', () => {
+    const empty = {
+      overview: '',
+      address: null,
+      url: null,
+      email: null,
+      phone: null,
+    };
+    expect(parseExhibitorCompany(undefined)).toEqual(empty);
+    expect(parseExhibitorCompany(null)).toEqual(empty);
+    expect(parseExhibitorCompany('x')).toEqual(empty);
+    expect(parseExhibitorCompany({ overview: 42, phone: '  ' })).toEqual(empty);
+  });
+
+  it('parseExhibitorCompany: 前後空白を除いて読み取る', () => {
+    expect(
+      parseExhibitorCompany({
+        overview: ' 酒造会社です ',
+        address: ' 埼玉県飯能市 ',
+        url: ' https://example.com ',
+        email: ' info@example.com ',
+        phone: ' 042-000-0000 ',
+      }),
+    ).toEqual({
+      overview: '酒造会社です',
+      address: '埼玉県飯能市',
+      url: 'https://example.com',
+      email: 'info@example.com',
+      phone: '042-000-0000',
+    });
+  });
+
+  it('normalizeExhibitorCompanyInput: 空文字は未設定（null）に正規化する', () => {
+    expect(
+      normalizeExhibitorCompanyInput({
+        overview: ' 概要 ',
+        address: '',
+        url: '',
+        email: '',
+        phone: '',
+      }),
+    ).toEqual({
+      overview: '概要',
+      address: null,
+      url: null,
+      email: null,
+      phone: null,
+    });
+  });
+
+  it('normalizeExhibitorCompanyInput: http のURL・不正なメール・電話は弾く', () => {
+    expect(() =>
+      normalizeExhibitorCompanyInput({ url: 'http://example.com' }),
+    ).toThrow();
+    expect(() =>
+      normalizeExhibitorCompanyInput({ email: 'not-an-email' }),
+    ).toThrow();
+    expect(() => normalizeExhibitorCompanyInput({ phone: 'abc' })).toThrow();
+    expect(
+      normalizeExhibitorCompanyInput({ phone: '+81-42-000-0000' }).phone,
+    ).toBe('+81-42-000-0000');
+  });
+
+  it('mergeExhibitorCompanyInput: 送られた項目だけ差し替える', () => {
+    const current = {
+      overview: '旧概要',
+      address: '旧住所',
+      url: 'https://old.example.com',
+      email: 'old@example.com',
+      phone: '042-111-1111',
+    };
+    expect(mergeExhibitorCompanyInput(current, { phone: '042-222-2222' })).toEqual(
+      { ...current, phone: '042-222-2222' },
+    );
+    // 空文字を送ると未設定に戻せる
+    expect(mergeExhibitorCompanyInput(current, { url: '' }).url).toBeNull();
+    // 送られていない項目は現在値のまま
+    expect(mergeExhibitorCompanyInput(current, {})).toEqual(current);
   });
 });
 

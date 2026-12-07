@@ -28,7 +28,11 @@ import { getEvent } from './event-store';
 import {
   EVENT_COUPONS_COLLECTION,
   EVENT_EXHIBITORS_COLLECTION,
+  parseExhibitorCompany,
   parseExhibitorKind,
+  parseIntroSections,
+  type ExhibitorCompany,
+  type ExhibitorIntroSection,
   type ExhibitorKind,
 } from './event-coupon';
 import { isHttpsUrl, type EventConfig } from './event';
@@ -384,6 +388,13 @@ export interface PublicAd {
   linkUrl: string | null;
   /** 掲載中のクーポン（実体が有効な間だけ）。無ければ null */
   coupon: { id: string; title: string; description: string } | null;
+  /**
+   * 広告主の会社情報（会社概要・URL・メール・電話番号）。
+   * 広告主ページにそのまま出す（電話番号も標準の表示項目）。
+   */
+  company: ExhibitorCompany;
+  /** お店・広告主ページの紹介セクション（画像＋文章）。 */
+  introSections: ExhibitorIntroSection[];
 }
 
 export interface PublicAdCandidate {
@@ -391,6 +402,10 @@ export interface PublicAdCandidate {
   advertiserName: string;
   kind: ExhibitorKind;
   ad: ShopAd;
+  /** 広告主の会社情報（公開用）。 */
+  company: ExhibitorCompany;
+  /** 紹介セクション（公開用）。 */
+  introSections: ExhibitorIntroSection[];
   /** 公開一覧に載る出店者かどうか（課金停止でない） */
   listed: boolean;
   paymentStatus: AdPlacementStatus | null;
@@ -434,6 +449,8 @@ export function selectPublicAds(
       title: candidate.ad.live!.title,
       text: candidate.ad.live!.text,
       linkUrl: candidate.ad.live!.linkUrl,
+      company: candidate.company,
+      introSections: candidate.introSections,
       coupon:
         candidate.ad.live!.coupon && candidate.ad.couponId && candidate.couponActive
           ? {
@@ -861,11 +878,14 @@ export async function listPublicAds(eventId: string): Promise<PublicAd[]> {
   );
   const candidates: PublicAdCandidate[] = exhibitorsSnap.docs.map((doc) => {
     const ad = parseShopAd(doc.data().ad);
+    const kind = parseExhibitorKind(doc.data().kind);
     return {
       exhibitorId: doc.id,
       advertiserName: String(doc.data().name ?? ''),
-      kind: parseExhibitorKind(doc.data().kind),
+      kind,
       ad,
+      company: parseExhibitorCompany(doc.data().company),
+      introSections: parseIntroSections(doc.data().introSections, kind),
       listed: doc.data().billingSuspended !== true,
       paymentStatus: placements.get(doc.id)?.status ?? null,
       couponActive: ad.couponId

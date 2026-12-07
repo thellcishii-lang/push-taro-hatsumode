@@ -88,10 +88,12 @@ export default function ExhibitorAdSection({
   eventId,
   locale,
   callApi,
+  kind,
 }: {
   eventId: string;
   locale: Locale;
   callApi: (path: string, init?: RequestInit) => Promise<unknown>;
+  kind: 'shop' | 'advertiser';
 }) {
   const [state, setState] = useState<ShopAdState | null>(null);
   const [title, setTitle] = useState('');
@@ -274,6 +276,23 @@ export default function ExhibitorAdSection({
           </p>
         )}
 
+        {kind === 'advertiser' ? (
+          <p
+            style={{
+              fontSize: 13.5,
+              color: '#475569',
+              lineHeight: 1.7,
+              marginTop: 16,
+              padding: '12px 14px',
+              borderRadius: 12,
+              backgroundColor: '#f8fafc',
+              border: '1px solid #e2e8f0',
+            }}
+          >
+            {redeemText(locale, 'adEditViaAiNote')}
+          </p>
+        ) : (
+          <>
         <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginTop: 16 }}>
           {redeemText(locale, 'adTitleLabel')}
           <input
@@ -382,6 +401,8 @@ export default function ExhibitorAdSection({
           <p style={{ fontSize: 13.5, color: '#b91c1c', fontWeight: 600, marginTop: 10 }}>
             {error}
           </p>
+        )}
+          </>
         )}
       </section>
     </>

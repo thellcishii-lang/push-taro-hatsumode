@@ -37,7 +37,6 @@ import {
   type Locale,
 } from '@/lib/i18n';
 import { redeemText, uiText } from '@/lib/ui-text';
-import { syncAppBadge } from '@/lib/app-badge';
 import {
   isExhibitorSessionForEvent,
   parseExhibitorSessionUid,
@@ -273,12 +272,9 @@ export default function ExhibitorRedeemPage() {
         `/api/events/${eventId}/chat/exhibitor`,
       )) as { totalUnread?: unknown };
       const total = data.totalUnread;
-      const unread =
-        typeof total === 'number' && total > 0 ? Math.floor(total) : 0;
-      setChatUnread(unread);
-      // ホーム画面アイコンのバッジも同じ未読数に合わせる（取得に
-      // 失敗した時は前のバッジを消さないよう、成功時だけ合わせる）
-      syncAppBadge(unread);
+      setChatUnread(
+        typeof total === 'number' && total > 0 ? Math.floor(total) : 0,
+      );
     } catch {
       setChatUnread(0);
     }
@@ -294,34 +290,6 @@ export default function ExhibitorRedeemPage() {
       form.append('file', file);
       const res = await fetch(
         `/api/events/${eventId}/exhibitor-coupons/photo`,
-        {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${idToken}` },
-          body: form,
-        },
-      );
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || typeof data.url !== 'string') {
-        throw new Error(
-          data.error ?? redeemText(locale, 'couponImageUploadFailed'),
-        );
-      }
-      return data.url as string;
-    },
-    [user, eventId, locale],
-  );
-
-  // お店の写真のアップロード（出店者本人向け API。主催者と共用の
-  // exhibitors/photo に、自分の出店者トークンで送る）。クーポン画像と
-  // 同じく FormData で送るため、生 fetch で行う。
-  const uploadExhibitorPhoto = useCallback(
-    async (file: File): Promise<string> => {
-      if (!user) throw new Error(redeemText(locale, 'loginRequired'));
-      const idToken = await user.getIdToken();
-      const form = new FormData();
-      form.append('file', file);
-      const res = await fetch(
-        `/api/events/${eventId}/exhibitors/photo`,
         {
           method: 'POST',
           headers: { Authorization: `Bearer ${idToken}` },
@@ -1134,9 +1102,13 @@ export default function ExhibitorRedeemPage() {
             eventId={eventId}
             locale={locale}
             callApi={callApi}
-            uploadFile={uploadExhibitorPhoto}
           />
-          <ExhibitorAdSection eventId={eventId} locale={locale} callApi={callApi} />
+          <ExhibitorAdSection
+            eventId={eventId}
+            locale={locale}
+            callApi={callApi}
+            kind={exhibitor.kind === 'advertiser' ? 'advertiser' : 'shop'}
+          />
         </>
       )}
 

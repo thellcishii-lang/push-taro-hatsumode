@@ -15,10 +15,12 @@ import { requireAiEditKey } from '@/lib/event-auth';
 import {
   getExhibitor,
   normalizeExhibitorChatComment,
+  mergeExhibitorCompanyInput,
   normalizeExhibitorProfileInput,
   normalizeIntroSectionsInput,
   parseExhibitorKind,
   updateExhibitorChatComment,
+  updateExhibitorCompany,
   updateExhibitorIntroSections,
   updateExhibitorProfile,
 } from '@/lib/event-coupon';
@@ -78,16 +80,18 @@ export async function PATCH(
     body.description !== undefined || body.imageUrl !== undefined;
   const touchesIntroSections = body.introSections !== undefined;
   const touchesChatComment = body.chatComment !== undefined;
+  const touchesCompany = body.company !== undefined;
   if (
     !touchesAccount &&
     !touchesProfile &&
     !touchesIntroSections &&
-    !touchesChatComment
+    !touchesChatComment &&
+    !touchesCompany
   ) {
     return NextResponse.json(
       {
         error:
-          '変更する項目がありません。name・email・kind・description・imageUrl・introSections・chatComment のいずれかを送ってください。',
+          '変更する項目がありません。name・email・kind・description・imageUrl・introSections・chatComment・company のいずれかを送ってください。',
       },
       { status: 400 },
     );
@@ -123,9 +127,29 @@ export async function PATCH(
       changed.push('プロフィール');
     }
     if (touchesIntroSections) {
-      const introSections = normalizeIntroSectionsInput(body.introSections);
+      // 段数の上限は変更後の種類で判定する（種類も同時に変わる場合）。
+      const resultKind =
+        body.kind !== undefined
+          ? parseExhibitorKind(body.kind)
+          : current.kind;
+      const introSections = normalizeIntroSectionsInput(
+        body.introSections,
+        resultKind,
+      );
       await updateExhibitorIntroSections(eventId, exhibitorId, introSections);
       changed.push('紹介セクション');
+    }
+    if (touchesCompany) {
+      if (!body.company || typeof body.company !== 'object') {
+        return NextResponse.json(
+          { error: 'company の形式が不正です' },
+          { status: 400 },
+        );
+      }
+      const raw = body.company as Record<string, unknown>;
+      const company = mergeExhibitorCompanyInput(current.company, raw);
+      await updateExhibitorCompany(eventId, exhibitorId, company);
+      changed.push('会社情報');
     }
     if (touchesChatComment) {
       const chatComment = normalizeExhibitorChatComment(body.chatComment);
