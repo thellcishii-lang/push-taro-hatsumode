@@ -129,11 +129,14 @@ export async function PATCH(
     updated = { ...updated, ...profile };
   }
 
-  // お店ページの紹介セクション（画像＋文章、最大2段）の保存
+  // お店ページの紹介セクション（画像＋文章。出店者最大2段・広告主最大3段）の保存
   if (body.introSections !== undefined) {
     let introSections: ExhibitorIntroSection[];
     try {
-      introSections = normalizeIntroSectionsInput(body.introSections);
+      introSections = normalizeIntroSectionsInput(
+        body.introSections,
+        exhibitor.kind,
+      );
     } catch (e) {
       return NextResponse.json(
         { error: e instanceof Error ? e.message : '入力が不正です' },

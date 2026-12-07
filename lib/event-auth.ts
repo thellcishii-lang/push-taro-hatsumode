@@ -70,6 +70,11 @@ import {
   findAiEditKeyEvent,
   verifyAiEditKey,
 } from './event-ai-edit';
+import {
+  consumeExhibitorAiKeyQuota,
+  findExhibitorAiKey,
+} from './exhibitor-ai-key';
+import { getExhibitor, type EventExhibitor } from './event-coupon';
 import { findOrganizerByOwnerUid, shouldBlockForPasswordChange } from './organizers';
 
 /**
@@ -226,4 +231,79 @@ export async function requireAiEditKeyDiscovery(
     };
   }
   return { keyId: resolved.keyId, keyLabel: resolved.label, event };
+}
+/**
+ * 出店者・広告主の自分専用キー版のガード（/api/ai/v1/me/... 用）。
+ * パスにイベントID・出店者IDを含めず、キー単体から所属を特定する
+ * （lib/exhibitor-ai-key.ts の findExhibitorAiKey）。キーが指す
+ * 出店者本人のレコードだけが対象になり、他の出店者やイベント設定には
+ * 構造的に触れない。
+ * - キーなし・不一致・失効済み=401、出店者が削除済み=401
+ * - レート制限（主催者キーと同じ上限）を超えたら 429
+ * 主催者の初回パスワード変更ゲートは、出店者キーには適用しない
+ * （キーは主催者ではなく出店者本人の権限で動くため）。
+ */
+export async function requireExhibitorAiKey(
+  request: Request,
+): Promise<
+  | {
+      keyId: string;
+      keyLabel: string;
+      eventId: string;
+      event: EventConfig;
+      exhibitor: EventExhibitor;
+    }
+  | { error: NextResponse }
+> {
+  const presented = request.headers.get('X-AI-Key');
+  const resolved = await findExhibitorAiKey(db, presented);
+  if (!resolved) {
+    return {
+      error: NextResponse.json(
+        {
+          error:
+            'キーが正しくありません。キーが失効している可能性があるため、出店者画面（消込画面）のAI連携でキーの状態を確認してください。',
+        },
+        { status: 401 },
+      ),
+    };
+  }
+  const event = await getEvent(resolved.eventId);
+  const exhibitor = event
+    ? await getExhibitor(resolved.eventId, resolved.exhibitorId)
+    : null;
+  if (!event || !exhibitor) {
+    return {
+      error: NextResponse.json(
+        {
+          error:
+            'このキーの出店者が見つかりません。出店者画面のAI連携でキーを発行し直してください。',
+        },
+        { status: 401 },
+      ),
+    };
+  }
+  const quota = await consumeExhibitorAiKeyQuota(
+    db,
+    resolved.eventId,
+    resolved.keyId,
+  );
+  if (!quota.allowed) {
+    return {
+      error: NextResponse.json(
+        {
+          error: `利用回数の上限に達しました。${quota.retryAfterSeconds}秒ほど待ってから再試行してください。`,
+          retryAfterSeconds: quota.retryAfterSeconds,
+        },
+        { status: 429 },
+      ),
+    };
+  }
+  return {
+    keyId: resolved.keyId,
+    keyLabel: resolved.label,
+    eventId: resolved.eventId,
+    event,
+    exhibitor,
+  };
 }

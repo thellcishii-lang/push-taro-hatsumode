@@ -46,8 +46,18 @@ export const MAX_EXHIBITOR_DESCRIPTION_LENGTH = 300;
 /** 出店者の「ひとこと」（チャットのトーク一覧に出す1行）の最大文字数。 */
 export const MAX_EXHIBITOR_CHAT_COMMENT_LENGTH = 60;
 
-/** お店ページの紹介セクション（画像＋文章）の最大段数。 */
+/** お店ページの紹介セクション（画像＋文章）の最大段数（出店者）。 */
 export const MAX_EXHIBITOR_INTRO_SECTIONS = 2;
+
+/** 広告主ページの紹介セクション（画像＋文章）の最大段数（広告主）。 */
+export const MAX_ADVERTISER_INTRO_SECTIONS = 3;
+
+/** アカウントの種類ごとの紹介セクション最大段数（出店者2段・広告主3段）。 */
+export function maxIntroSectionsForKind(kind: ExhibitorKind): number {
+  return kind === 'advertiser'
+    ? MAX_ADVERTISER_INTRO_SECTIONS
+    : MAX_EXHIBITOR_INTRO_SECTIONS;
+}
 
 /**
  * 紹介セクション1段の文章の最大文字数。
@@ -59,13 +69,131 @@ export const MAX_EXHIBITOR_INTRO_TEXT_LENGTH =
 /**
  * お店ページのトップ画像の下に出す紹介セクション（画像＋文章）。
  * 特設サイトのトップで説明ページの紹介セクションが並ぶのと同じ考え方で、
- * お店ごとに最大2段まで持てる。
+ * 出店者は最大2段・広告主は最大3段まで持てる
+ * （上限は maxIntroSectionsForKind が正本）。
  */
 export interface ExhibitorIntroSection {
   /** セクションの画像（URL 貼り付けのみ）。未設定は null。 */
   imageUrl: string | null;
   /** セクションの文章。未設定は空文字。 */
   text: string;
+}
+
+/** 会社概要の最大文字数。 */
+export const MAX_COMPANY_OVERVIEW_LENGTH = 1000;
+/** 会社URLの最大文字数。 */
+export const MAX_COMPANY_URL_LENGTH = 500;
+/** 会社メールアドレスの最大文字数。 */
+export const MAX_COMPANY_EMAIL_LENGTH = 254;
+/** 会社電話番号の最大文字数。 */
+export const MAX_COMPANY_PHONE_LENGTH = 20;
+/** 会社住所の最大文字数。 */
+export const MAX_COMPANY_ADDRESS_LENGTH = 200;
+
+/**
+ * 広告主の会社情報（会社概要・住所・URL・メール・電話番号）。
+ * 広告主ページにそのまま出す公開情報で、電話番号も広告主ページの
+ * 標準の表示項目として公開する（2026-12-07 石井さんの仕様）。
+ * 住所は、サイト側の広告ページで地図を出すために公開ペイロードに含める。
+ * 未設定（旧ドキュメント含む）は空の会社情報に倒す。
+ */
+export interface ExhibitorCompany {
+  /** 会社概要（自由文）。未設定は空文字。 */
+  overview: string;
+  /** 会社の住所。未設定は null。 */
+  address: string | null;
+  /** 会社のウェブサイトURL（https のみ）。未設定は null。 */
+  url: string | null;
+  /** 問い合わせ用メールアドレス。未設定は null。 */
+  email: string | null;
+  /** 電話番号。未設定は null。 */
+  phone: string | null;
+}
+
+export function emptyExhibitorCompany(): ExhibitorCompany {
+  return { overview: '', address: null, url: null, email: null, phone: null };
+}
+
+/** 保存済みの会社情報を読み取り用に整える（純粋関数・テスト対象。寛容）。 */
+export function parseExhibitorCompany(value: unknown): ExhibitorCompany {
+  if (!value || typeof value !== 'object') return emptyExhibitorCompany();
+  const record = value as Record<string, unknown>;
+  const text = (v: unknown, max: number) =>
+    typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null;
+  return {
+    overview:
+      typeof record.overview === 'string'
+        ? record.overview.trim().slice(0, MAX_COMPANY_OVERVIEW_LENGTH)
+        : '',
+    address: text(record.address, MAX_COMPANY_ADDRESS_LENGTH),
+    url: text(record.url, MAX_COMPANY_URL_LENGTH),
+    email: text(record.email, MAX_COMPANY_EMAIL_LENGTH),
+    phone: text(record.phone, MAX_COMPANY_PHONE_LENGTH),
+  };
+}
+
+/**
+ * 会社情報の入力を検証する（純粋関数・テスト対象。書き込み用で厳密）。
+ * URL は https 必須、メールは簡易な形式チェック、電話番号は数字と
+ * ハイフン・+・括弧・空白だけを許す。空文字は「未設定」に正規化する。
+ */
+export function normalizeExhibitorCompanyInput(input: {
+  overview?: unknown;
+  address?: unknown;
+  url?: unknown;
+  email?: unknown;
+  phone?: unknown;
+}): ExhibitorCompany {
+  const overview =
+    typeof input.overview === 'string' ? input.overview.trim() : '';
+  if (overview.length > MAX_COMPANY_OVERVIEW_LENGTH) {
+    throw new Error(
+      `会社概要は${MAX_COMPANY_OVERVIEW_LENGTH}文字以内で入力してください`,
+    );
+  }
+  let address: string | null = null;
+  if (typeof input.address === 'string' && input.address.trim()) {
+    const value = input.address.trim();
+    if (value.length > MAX_COMPANY_ADDRESS_LENGTH) {
+      throw new Error(
+        `住所は${MAX_COMPANY_ADDRESS_LENGTH}文字以内で入力してください`,
+      );
+    }
+    address = value;
+  }
+  let url: string | null = null;
+  if (typeof input.url === 'string' && input.url.trim()) {
+    const value = input.url.trim();
+    if (!value.startsWith('https://')) {
+      throw new Error('URLは https:// で始まるものを入力してください');
+    }
+    if (value.length > MAX_COMPANY_URL_LENGTH) {
+      throw new Error(
+        `URLは${MAX_COMPANY_URL_LENGTH}文字以内で入力してください`,
+      );
+    }
+    url = value;
+  }
+  let email: string | null = null;
+  if (typeof input.email === 'string' && input.email.trim()) {
+    const value = input.email.trim();
+    if (
+      value.length > MAX_COMPANY_EMAIL_LENGTH ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
+    ) {
+      throw new Error('メールアドレスの形式が不正です');
+    }
+    email = value;
+  }
+  let phone: string | null = null;
+  if (typeof input.phone === 'string' && input.phone.trim()) {
+    const value = input.phone.trim();
+    if (value.length > MAX_COMPANY_PHONE_LENGTH || !/^[0-9+\-() ]+$/.test(value)) {
+      throw new Error('電話番号の形式が不正です');
+    }
+    phone = value;
+  }
+  return { overview, address, url, email, phone };
 }
 
 export interface EventExhibitor {
@@ -84,10 +212,15 @@ export interface EventExhibitor {
   /** 出店者ページの写真（URL 貼り付け／アップロード）。未設定は null。 */
   imageUrl: string | null;
   /**
-   * お店ページの紹介セクション（画像＋文章、最大2段）。
+   * お店ページの紹介セクション（画像＋文章。出店者最大2段・広告主最大3段）。
    * 未設定（旧ドキュメント含む）は空配列。
    */
   introSections: ExhibitorIntroSection[];
+  /**
+   * 会社情報（会社概要・URL・メール・電話番号）。主に広告主が使い、
+   * 広告主ページに公開する。未設定（旧ドキュメント含む）は空の会社情報。
+   */
+  company: ExhibitorCompany;
   /** 消込ログイン用メールアドレス。旧ドキュメント（Auth 方式時代）は null */
   email: string | null;
   /** アクセスコード（画面表記「パスワード」）が発行済みかどうか。
@@ -110,13 +243,18 @@ export interface EventExhibitor {
  * 保存済みの紹介セクションを読み取り用に整える（純粋関数・テスト対象）。
  * 形式が違うものは落とし、画像も文章も無い段は出さない
  * （特設サイトの紹介セクションと同じ「中身の無い段は出さない」作法）。
- * 最大2段までに切り、文章は上限で切る。
+ * 段数の上限はアカウントの種類で変わる（出店者2段・広告主3段）。
+ * 文章は上限で切る。
  */
-export function parseIntroSections(value: unknown): ExhibitorIntroSection[] {
+export function parseIntroSections(
+  value: unknown,
+  kind: ExhibitorKind = 'shop',
+): ExhibitorIntroSection[] {
   if (!Array.isArray(value)) return [];
+  const max = maxIntroSectionsForKind(kind);
   const sections: ExhibitorIntroSection[] = [];
   for (const entry of value) {
-    if (sections.length >= MAX_EXHIBITOR_INTRO_SECTIONS) break;
+    if (sections.length >= max) break;
     if (!entry || typeof entry !== 'object') continue;
     const record = entry as Record<string, unknown>;
     const imageUrl =
@@ -141,15 +279,15 @@ export function parseIntroSections(value: unknown): ExhibitorIntroSection[] {
  */
 export function normalizeIntroSectionsInput(
   input: unknown,
+  kind: ExhibitorKind = 'shop',
 ): ExhibitorIntroSection[] {
   if (input === undefined || input === null) return [];
   if (!Array.isArray(input)) {
     throw new Error('紹介セクションの形式が不正です');
   }
-  if (input.length > MAX_EXHIBITOR_INTRO_SECTIONS) {
-    throw new Error(
-      `紹介セクションは${MAX_EXHIBITOR_INTRO_SECTIONS}段までです`,
-    );
+  const max = maxIntroSectionsForKind(kind);
+  if (input.length > max) {
+    throw new Error(`紹介セクションは${max}段までです`);
   }
   const sections: ExhibitorIntroSection[] = [];
   for (const entry of input) {
@@ -201,7 +339,11 @@ function mapExhibitor(
       typeof data.imageUrl === 'string' && data.imageUrl
         ? data.imageUrl
         : null,
-    introSections: parseIntroSections(data.introSections),
+    introSections: parseIntroSections(
+      data.introSections,
+      parseExhibitorKind(data.kind),
+    ),
+    company: parseExhibitorCompany(data.company),
     email:
       typeof data.email === 'string' && data.email ? data.email : null,
     hasAccessCode:
@@ -484,7 +626,7 @@ export async function updateExhibitorChatComment(
     .update({ chatComment });
 }
 
-/** お店ページの紹介セクション（画像＋文章、最大2段）を保存する。 */
+/** お店ページの紹介セクション（画像＋文章）を保存する。 */
 export async function updateExhibitorIntroSections(
   eventId: string,
   exhibitorId: string,
@@ -494,6 +636,36 @@ export async function updateExhibitorIntroSections(
     .collection(EVENT_EXHIBITORS_COLLECTION)
     .doc(exhibitorId)
     .update({ introSections });
+}
+
+/**
+ * 会社情報の部分更新（純粋関数・テスト対象）。
+ * 送られた項目だけを現在値に差し替えてから検証する（PATCH 用）。
+ */
+export function mergeExhibitorCompanyInput(
+  current: ExhibitorCompany,
+  raw: Record<string, unknown>,
+): ExhibitorCompany {
+  const keep = (v: string | null) => v ?? undefined;
+  return normalizeExhibitorCompanyInput({
+    overview: raw.overview !== undefined ? raw.overview : current.overview,
+    address: raw.address !== undefined ? raw.address : keep(current.address),
+    url: raw.url !== undefined ? raw.url : keep(current.url),
+    email: raw.email !== undefined ? raw.email : keep(current.email),
+    phone: raw.phone !== undefined ? raw.phone : keep(current.phone),
+  });
+}
+
+/** 会社情報（会社概要・住所・URL・メール・電話番号）を保存する。 */
+export async function updateExhibitorCompany(
+  eventId: string,
+  exhibitorId: string,
+  company: ExhibitorCompany,
+): Promise<void> {
+  await eventRef(eventId)
+    .collection(EVENT_EXHIBITORS_COLLECTION)
+    .doc(exhibitorId)
+    .update({ company });
 }
 
 /** 出店者ページのプロフィール（紹介文・写真URL）を保存する。 */
@@ -577,6 +749,7 @@ export async function createExhibitor(
     chatComment: '',
     imageUrl: normalizeExhibitorImageUrl(input.imageUrl),
     introSections: [],
+    company: emptyExhibitorCompany(),
     email,
     hasAccessCode: false,
     lang: resolveLocale(input.lang, event?.defaultLocale),

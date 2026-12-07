@@ -248,6 +248,8 @@ describe('selectPublicAds（公開一覧の選定）', () => {
     advertiserName: '広告主1',
     kind: 'advertiser',
     ad: { ...emptyShopAd(), live: CONTENT_A, approvedAt: T1, couponId: 'coupon-1' },
+    company: { overview: '', address: null, url: null, email: null, phone: null },
+    introSections: [],
     listed: true,
     paymentStatus: 'active',
     couponActive: true,
@@ -348,6 +350,28 @@ describe('selectPublicAds（公開一覧の選定）', () => {
     expect(result).toHaveLength(1);
     expect(result[0].title).toBe('広告B');
     expect(result[0].coupon).toBeNull();
+  });
+
+  it('会社情報と紹介セクションが公開ペイロードに載る', () => {
+    const company = {
+      overview: '明治創業の酒造会社です',
+      address: '埼玉県飯能市1-2-3',
+      url: 'https://example.com',
+      email: 'info@example.com',
+      phone: '042-000-0000',
+    };
+    const introSections = [
+      { imageUrl: 'https://example.com/1.jpg', text: '蔵の紹介' },
+      { imageUrl: null, text: '二段目' },
+      { imageUrl: null, text: '三段目' },
+    ];
+    const result = selectPublicAds(
+      [candidate({ company, introSections })],
+      event,
+    );
+    expect(result).toHaveLength(1);
+    expect(result[0].company).toEqual(company);
+    expect(result[0].introSections).toEqual(introSections);
   });
 });
 

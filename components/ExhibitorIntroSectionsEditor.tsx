@@ -14,10 +14,11 @@ import type { CSSProperties } from 'react';
 import type { ExhibitorIntroSection } from '@/lib/event-coupon';
 import CouponImagePicker from '@/components/CouponImagePicker';
 
-// 段数の上限は lib/event-coupon.ts の MAX_EXHIBITOR_INTRO_SECTIONS が
-// 正本（サーバー側で検証する）。ここはクライアント部品なので、サーバー
-// モジュールを読み込まないよう数値だけ合わせる。
-const MAX_SECTIONS = 2;
+// 段数の上限は lib/event-coupon.ts の maxIntroSectionsForKind が正本
+// （サーバー側で検証する。出店者2段・広告主3段）。ここはクライアント
+// 部品なのでサーバーモジュールを読み込まず、呼び出し側が種類に応じた
+// 上限を maxSections で渡す（省略時は出店者の2段）。
+const DEFAULT_MAX_SECTIONS = 2;
 
 export interface ExhibitorIntroSectionsEditorLabels {
   /** セクションの見出し（例: 紹介セクション 1）。 */
@@ -48,10 +49,13 @@ export default function ExhibitorIntroSectionsEditor({
   inputStyle,
   labelStyle,
   disabled,
+  maxSections = DEFAULT_MAX_SECTIONS,
 }: {
   sections: ExhibitorIntroSection[];
   onChange: (sections: ExhibitorIntroSection[]) => void;
   labels: ExhibitorIntroSectionsEditorLabels;
+  /** 段数の上限（出店者2・広告主3）。サーバー側の検証が正本。 */
+  maxSections?: number;
   /** 画像ファイルをアップロードして公開 URL を返す（任意）。 */
   uploadFile?: (file: File) => Promise<string>;
   /** CouponImagePicker 用の文言（uploadFile を渡すとき用）。 */
@@ -71,7 +75,7 @@ export default function ExhibitorIntroSectionsEditor({
     onChange(sections.filter((_, i) => i !== index));
   };
   const add = () => {
-    if (sections.length >= MAX_SECTIONS) return;
+    if (sections.length >= maxSections) return;
     onChange([...sections, { imageUrl: null, text: '' }]);
   };
 
@@ -159,7 +163,7 @@ export default function ExhibitorIntroSectionsEditor({
           </button>
         </div>
       ))}
-      {sections.length < MAX_SECTIONS && (
+      {sections.length < maxSections && (
         <button
           type="button"
           onClick={add}
