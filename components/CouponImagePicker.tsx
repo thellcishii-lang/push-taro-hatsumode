@@ -1,15 +1,18 @@
 'use client';
 
 // components/CouponImagePicker.tsx
-// クーポン画像の選択部品（主催者管理画面③と出店者の消込画面で共用）。
+// 画像の選択部品（クーポン画像とお店の写真で共用。主催者管理画面③と
+// 出店者の消込画面に出る）。
 // ファイルを選ぶと uploadFile（呼び出し側の認証でアップロード API を
 // 叩く）で Storage に保存し、返った URL を onChange に渡す。
-// 保存（クーポンへの反映）のタイミングは呼び出し側が決める:
-// 管理画面の登録フォームは登録ボタンでまとめて送り、一覧カードと
-// 出店者画面はその場で保存する。
-// 検証（jpg/png/webp・5MB）はサーバー側（validateCouponPhoto）が正本で、
+// showUrlInput を付けると URL の貼り付け欄も出し、入力を終えた
+// （フォーカスを外す／Enter）時点で onChange に渡す。
+// 保存（ドキュメントへの反映）のタイミングは呼び出し側が決める:
+// フォーム類は保存ボタンでまとめて送り、一覧カードと出店者画面の
+// クーポンはその場で保存する。
+// 検証（jpg/png/webp・5MB）はサーバー側が正本で、
 // 失敗したらサーバーの理由をそのまま出す。
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 export interface CouponImagePickerLabels {
   label: string;
@@ -17,6 +20,10 @@ export interface CouponImagePickerLabels {
   remove: string;
   uploading: string;
   uploadFailed: string;
+  /** URL 貼り付け欄の見出し（showUrlInput のときに使う）。 */
+  urlLabel?: string;
+  /** URL 貼り付け欄のプレースホルダ。 */
+  urlPlaceholder?: string;
 }
 
 const ACCENT = '#B3352B';
@@ -27,6 +34,7 @@ export default function CouponImagePicker({
   uploadFile,
   labels,
   disabled,
+  showUrlInput,
 }: {
   /** 現在の画像URL（未設定は null）。 */
   imageUrl: string | null;
@@ -36,10 +44,23 @@ export default function CouponImagePicker({
   uploadFile: (file: File) => Promise<string>;
   labels: CouponImagePickerLabels;
   disabled?: boolean;
+  /** URL の貼り付け欄も出す（お店の写真用）。 */
+  showUrlInput?: boolean;
 }) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
+  // URL 貼り付け欄の入力中テキスト。確定（blur / Enter）で onChange に渡し、
+  // 外から imageUrl が変わったら（アップロード完了・取り外し）追随する。
+  const [urlText, setUrlText] = useState(imageUrl ?? '');
+  useEffect(() => {
+    setUrlText(imageUrl ?? '');
+  }, [imageUrl]);
+
+  const commitUrlText = () => {
+    const value = urlText.trim();
+    onChange(value ? value : null);
+  };
 
   const handleSelected = async (files: FileList | null) => {
     const file = files?.[0];
@@ -117,6 +138,38 @@ export default function CouponImagePicker({
         style={{ display: 'none' }}
         onChange={(e) => void handleSelected(e.target.files)}
       />
+      {showUrlInput && (
+        <label style={{ display: 'block', marginTop: 10 }}>
+          <span style={{ fontSize: 12.5, fontWeight: 600 }}>
+            {labels.urlLabel}
+          </span>
+          <input
+            type="text"
+            value={urlText}
+            disabled={disabled || uploading}
+            placeholder={labels.urlPlaceholder ?? 'https://…'}
+            onChange={(e) => setUrlText(e.target.value)}
+            onBlur={commitUrlText}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                commitUrlText();
+              }
+            }}
+            style={{
+              display: 'block',
+              width: '100%',
+              padding: '9px 10px',
+              marginTop: 5,
+              border: '1px solid #cbd5e1',
+              borderRadius: 10,
+              fontSize: 14,
+              backgroundColor: '#ffffff',
+              boxSizing: 'border-box',
+            }}
+          />
+        </label>
+      )}
       {error && (
         <p style={{ fontSize: 12.5, color: '#b91c1c', marginTop: 6 }}>{error}</p>
       )}

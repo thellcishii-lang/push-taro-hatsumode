@@ -304,6 +304,34 @@ export default function ExhibitorRedeemPage() {
     [user, eventId, locale],
   );
 
+  // お店の写真のアップロード（出店者本人向け API。主催者と共用の
+  // exhibitors/photo に、自分の出店者トークンで送る）。クーポン画像と
+  // 同じく FormData で送るため、生 fetch で行う。
+  const uploadExhibitorPhoto = useCallback(
+    async (file: File): Promise<string> => {
+      if (!user) throw new Error(redeemText(locale, 'loginRequired'));
+      const idToken = await user.getIdToken();
+      const form = new FormData();
+      form.append('file', file);
+      const res = await fetch(
+        `/api/events/${eventId}/exhibitors/photo`,
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${idToken}` },
+          body: form,
+        },
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || typeof data.url !== 'string') {
+        throw new Error(
+          data.error ?? redeemText(locale, 'couponImageUploadFailed'),
+        );
+      }
+      return data.url as string;
+    },
+    [user, eventId, locale],
+  );
+
   // 自社クーポンの画像の差し替え・取り外し（その場で保存する）。
   const [couponImageMessage, setCouponImageMessage] = useState('');
   const handleCouponImageChange = async (
@@ -1098,7 +1126,12 @@ export default function ExhibitorRedeemPage() {
             );
           })}
 
-          <ExhibitorProfileSection eventId={eventId} locale={locale} callApi={callApi} />
+          <ExhibitorProfileSection
+            eventId={eventId}
+            locale={locale}
+            callApi={callApi}
+            uploadFile={uploadExhibitorPhoto}
+          />
           <ExhibitorAdSection eventId={eventId} locale={locale} callApi={callApi} />
         </>
       )}
