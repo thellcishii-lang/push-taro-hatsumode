@@ -1,7 +1,8 @@
 // app/api/events/[eventId]/exhibitor-me/route.ts
 // 出店者画面用: 出店者セッション（カスタムトークン）の所属出店者を返す。
 // PATCH は出店者本人の表示言語の変更と、出店者ページのプロフィール
-// （紹介文・写真URL）、チャット用ひとことの保存。どれかだけの更新もできる。
+// （紹介文・写真URL・紹介セクション）、チャット用ひとことの保存。
+// どれかだけの更新もできる。
 // 認可はトークンのクレーム（eventId / exhibitorId）が正本で、ドキュメントの
 // 存在も確認する。旧方式の Auth アカウント（authUid）照合は廃止した。
 import { NextResponse } from 'next/server';
@@ -11,10 +12,13 @@ import {
   getExhibitor,
   normalizeExhibitorChatComment,
   normalizeExhibitorProfileInput,
+  normalizeIntroSectionsInput,
   updateExhibitorChatComment,
+  updateExhibitorIntroSections,
   updateExhibitorLanguage,
   updateExhibitorProfile,
 } from '@/lib/event-coupon';
+import type { ExhibitorIntroSection } from '@/lib/event-coupon';
 import type { EventExhibitor } from '@/lib/event-coupon';
 import { isLocale } from '@/lib/i18n';
 
@@ -123,6 +127,21 @@ export async function PATCH(
     }
     await updateExhibitorProfile(eventId, exhibitor.id, profile);
     updated = { ...updated, ...profile };
+  }
+
+  // お店ページの紹介セクション（画像＋文章、最大2段）の保存
+  if (body.introSections !== undefined) {
+    let introSections: ExhibitorIntroSection[];
+    try {
+      introSections = normalizeIntroSectionsInput(body.introSections);
+    } catch (e) {
+      return NextResponse.json(
+        { error: e instanceof Error ? e.message : '入力が不正です' },
+        { status: 400 },
+      );
+    }
+    await updateExhibitorIntroSections(eventId, exhibitor.id, introSections);
+    updated = { ...updated, introSections };
   }
 
   return NextResponse.json({ exhibitor: updated });

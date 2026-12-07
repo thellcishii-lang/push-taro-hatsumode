@@ -42,6 +42,8 @@ import { openHonkeLink } from '@/lib/honke-handoff-client';
 import { AdminShell } from '@/components/AdminShell';
 import { CapWarningBanner } from '@/components/CapWarningBanner';
 import CouponImagePicker from '@/components/CouponImagePicker';
+import ExhibitorIntroSectionsEditor from '@/components/ExhibitorIntroSectionsEditor';
+import type { ExhibitorIntroSection } from '@/lib/event-coupon';
 import { AdminNav } from '../AdminNav';
 
 interface Exhibitor {
@@ -53,6 +55,8 @@ interface Exhibitor {
   hasAccessCode: boolean;
   /** お店の写真（お店ページのトップ画像）。未設定は null。 */
   imageUrl: string | null;
+  /** お店ページの紹介セクション（画像＋文章、最大2段）。 */
+  introSections?: ExhibitorIntroSection[];
 }
 
 interface Coupon {
@@ -189,7 +193,8 @@ export default function EventCouponAdminPage() {
     email: string;
     kind: 'shop' | 'advertiser';
     imageUrl: string | null;
-  }>({ name: '', email: '', kind: 'shop', imageUrl: null });
+    introSections: ExhibitorIntroSection[];
+  }>({ name: '', email: '', kind: 'shop', imageUrl: null, introSections: [] });
   // 登録フォームで選択中のお店の写真（アップロード済み URL）。
   const [exhibitorImageUrl, setExhibitorImageUrl] = useState<string | null>(null);
   const [editError, setEditError] = useState('');
@@ -359,6 +364,7 @@ export default function EventCouponAdminPage() {
       email: exhibitor.email ?? '',
       kind: exhibitor.kind === 'advertiser' ? 'advertiser' : 'shop',
       imageUrl: exhibitor.imageUrl ?? null,
+      introSections: exhibitor.introSections ?? [],
     });
     setEditError('');
     setExhibitorListMessage('');
@@ -378,6 +384,10 @@ export default function EventCouponAdminPage() {
           email: editForm.email,
           kind: editForm.kind,
           imageUrl: editForm.imageUrl,
+          // 紹介セクションはお店（shop）のページだけの項目。
+          ...(editForm.kind === 'shop'
+            ? { introSections: editForm.introSections }
+            : {}),
         }),
       });
       setEditingExhibitorId(null);
@@ -876,6 +886,54 @@ export default function EventCouponAdminPage() {
                         }}
                       />
                     </div>
+                    {editForm.kind === 'shop' && (
+                      <div style={{ marginBottom: 12 }}>
+                        <p style={{ fontSize: 12, color: '#64748b', margin: 0 }}>
+                          {adminText(locale, 'exhibitorIntroNote')}
+                        </p>
+                        <ExhibitorIntroSectionsEditor
+                          sections={editForm.introSections}
+                          onChange={(introSections) =>
+                            setEditForm({ ...editForm, introSections })
+                          }
+                          uploadFile={uploadExhibitorPhoto}
+                          pickerLabels={{
+                            select: adminText(locale, 'couponImageSelectButton'),
+                            remove: adminText(locale, 'couponImageRemoveButton'),
+                            uploading: adminText(locale, 'couponImageUploading'),
+                            uploadFailed: adminText(
+                              locale,
+                              'couponImageUploadFailed',
+                            ),
+                          }}
+                          labels={{
+                            sectionTitle: (index) =>
+                              adminText(locale, 'exhibitorIntroSectionTitle', {
+                                n: String(index + 1),
+                              }),
+                            imageUrlLabel: adminText(
+                              locale,
+                              'exhibitorIntroImageUrlLabel',
+                            ),
+                            textLabel: adminText(
+                              locale,
+                              'exhibitorIntroTextLabel',
+                            ),
+                            addButton: adminText(
+                              locale,
+                              'exhibitorIntroAddButton',
+                            ),
+                            removeButton: adminText(
+                              locale,
+                              'exhibitorIntroRemoveButton',
+                            ),
+                          }}
+                          inputStyle={inputStyle}
+                          labelStyle={labelStyle}
+                          disabled={busy}
+                        />
+                      </div>
+                    )}
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                       <button
                         onClick={() => void handleSaveExhibitor(exhibitor)}

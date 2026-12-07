@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   registerExhibitor: vi.fn(),
   updateExhibitorByOrganizer: vi.fn(),
   deleteExhibitorByOrganizer: vi.fn(),
+  updateExhibitorIntroSections: vi.fn(),
 }));
 
 vi.mock('@/lib/event-auth', () => ({
@@ -25,6 +26,8 @@ vi.mock('@/lib/event-coupon', async (importOriginal) => {
     listExhibitors: mocks.listExhibitors,
     parseExhibitorKind: (value: unknown) =>
       value === 'advertiser' ? 'advertiser' : 'shop',
+    // 紹介セクションの保存だけモックに差し替える（検証は実物を使う）。
+    updateExhibitorIntroSections: mocks.updateExhibitorIntroSections,
   };
 });
 vi.mock('@/lib/exhibitor-access', () => ({
@@ -235,6 +238,54 @@ describe('PATCH /api/events/[eventId]/exhibitors', () => {
     );
     expect(response.status).toBe(400);
     expect(mocks.updateExhibitorByOrganizer).not.toHaveBeenCalled();
+  });
+
+  it('紹介セクションが来ていれば、アカウント更新に続けて保存する', async () => {
+    mocks.updateExhibitorByOrganizer.mockResolvedValue({
+      exhibitorId: 'exh-1',
+      email: EMAIL,
+    });
+    mocks.updateExhibitorIntroSections.mockResolvedValue(undefined);
+    const sections = [
+      { imageUrl: 'https://example.com/1.jpg', text: '一段目' },
+      { imageUrl: null, text: '二段目' },
+    ];
+    const response = await PATCH(
+      patchRequest({
+        exhibitorId: 'exh-1',
+        name: 'テスト出店者',
+        email: EMAIL,
+        kind: 'shop',
+        introSections: sections,
+      }),
+      { params: Promise.resolve({ eventId: EVENT_ID }) },
+    );
+    expect(response.status).toBe(200);
+    expect(mocks.updateExhibitorIntroSections).toHaveBeenCalledWith(
+      EVENT_ID,
+      'exh-1',
+      sections,
+    );
+  });
+
+  it('紹介セクションが不正なら 400 で、アカウント更新もしない', async () => {
+    const response = await PATCH(
+      patchRequest({
+        exhibitorId: 'exh-1',
+        name: 'テスト出店者',
+        email: EMAIL,
+        kind: 'shop',
+        introSections: [
+          { imageUrl: null, text: 'a' },
+          { imageUrl: null, text: 'b' },
+          { imageUrl: null, text: 'c' },
+        ],
+      }),
+      { params: Promise.resolve({ eventId: EVENT_ID }) },
+    );
+    expect(response.status).toBe(400);
+    expect(mocks.updateExhibitorByOrganizer).not.toHaveBeenCalled();
+    expect(mocks.updateExhibitorIntroSections).not.toHaveBeenCalled();
   });
 
   it('メールの重複は lib の 409 と理由をそのまま返す', async () => {

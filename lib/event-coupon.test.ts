@@ -16,6 +16,8 @@ import {
   normalizeExhibitorChatComment,
   normalizeExhibitorImageUrl,
   normalizeExhibitorProfileInput,
+  normalizeIntroSectionsInput,
+  parseIntroSections,
   tallyClaimsByCoupon,
   validateCouponPhoto,
   validateExhibitorPhoto,
@@ -153,6 +155,7 @@ describe('visibleCatalogCoupons（課金停止中の出店者をカタログか�
     description: '',
     chatComment: '',
     imageUrl: null,
+    introSections: [],
     email: `${id}@example.com`,
     hasAccessCode: true,
     lang: 'ja',
@@ -242,6 +245,70 @@ describe('normalizeExhibitorChatComment（出店者のひとこと）', () => {
       ),
     ).toThrow();
     expect(() => normalizeExhibitorChatComment(42)).toThrow();
+  });
+});
+
+describe('紹介セクション（画像＋文章、最大2段）', () => {
+  it('parseIntroSections: 未設定・形式違いは空配列', () => {
+    expect(parseIntroSections(undefined)).toEqual([]);
+    expect(parseIntroSections(null)).toEqual([]);
+    expect(parseIntroSections('x')).toEqual([]);
+    expect(parseIntroSections([null, 42, 'x'])).toEqual([]);
+  });
+
+  it('parseIntroSections: 中身のある段だけを最大2段まで残す', () => {
+    expect(
+      parseIntroSections([
+        { imageUrl: 'https://example.com/1.jpg', text: ' 一段目 ' },
+        { imageUrl: null, text: '' },
+        { imageUrl: null, text: '二段目' },
+        { imageUrl: 'https://example.com/3.jpg', text: '三段目' },
+      ]),
+    ).toEqual([
+      { imageUrl: 'https://example.com/1.jpg', text: ' 一段目 ' },
+      { imageUrl: null, text: '二段目' },
+    ]);
+  });
+
+  it('normalizeIntroSectionsInput: 整形して空の段は落とす', () => {
+    expect(normalizeIntroSectionsInput(undefined)).toEqual([]);
+    expect(
+      normalizeIntroSectionsInput([
+        { imageUrl: ' https://example.com/1.jpg ', text: ' 一段目 ' },
+        { imageUrl: '', text: '' },
+      ]),
+    ).toEqual([{ imageUrl: 'https://example.com/1.jpg', text: '一段目' }]);
+    expect(
+      normalizeIntroSectionsInput([
+        { imageUrl: null, text: '二段目' },
+        { imageUrl: 'https://example.com/2.jpg', text: '' },
+      ]),
+    ).toEqual([
+      { imageUrl: null, text: '二段目' },
+      { imageUrl: 'https://example.com/2.jpg', text: '' },
+    ]);
+  });
+
+  it('normalizeIntroSectionsInput: 3段以上・http のURL・長すぎる文章は弾く', () => {
+    expect(() =>
+      normalizeIntroSectionsInput([
+        { imageUrl: null, text: 'a' },
+        { imageUrl: null, text: 'b' },
+        { imageUrl: null, text: 'c' },
+      ]),
+    ).toThrow();
+    expect(() =>
+      normalizeIntroSectionsInput([
+        { imageUrl: 'http://example.com/x.jpg', text: '' },
+      ]),
+    ).toThrow();
+    expect(() =>
+      normalizeIntroSectionsInput([
+        { imageUrl: null, text: 'あ'.repeat(301) },
+      ]),
+    ).toThrow();
+    expect(() => normalizeIntroSectionsInput('x')).toThrow();
+    expect(() => normalizeIntroSectionsInput([42])).toThrow();
   });
 });
 

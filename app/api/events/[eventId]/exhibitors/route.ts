@@ -12,7 +12,9 @@ import { requireEventOwner } from '@/lib/event-auth';
 import {
   listExhibitors,
   normalizeExhibitorImageUrl,
+  normalizeIntroSectionsInput,
   parseExhibitorKind,
+  updateExhibitorIntroSections,
 } from '@/lib/event-coupon';
 import {
   ExhibitorAccessError,
@@ -155,6 +157,21 @@ export async function PATCH(
     }
   }
 
+  // 紹介セクション（画像＋文章、最大2段）が来ていれば、先に検証だけ済ませる
+  // （アカウント情報の保存後にまとめて反映する）。
+  let introSections: ReturnType<typeof normalizeIntroSectionsInput> | null =
+    null;
+  if (body.introSections !== undefined) {
+    try {
+      introSections = normalizeIntroSectionsInput(body.introSections);
+    } catch (e) {
+      return NextResponse.json(
+        { error: e instanceof Error ? e.message : '入力が不正です' },
+        { status: 400 },
+      );
+    }
+  }
+
   try {
     const result = await updateExhibitorByOrganizer({
       eventId,
@@ -164,6 +181,9 @@ export async function PATCH(
       kind: parseExhibitorKind(body.kind),
       imageUrl,
     });
+    if (introSections) {
+      await updateExhibitorIntroSections(eventId, exhibitorId, introSections);
+    }
     const exhibitors = await listExhibitors(eventId);
     const exhibitor = exhibitors.find((e) => e.id === result.exhibitorId) ?? null;
     return NextResponse.json({ exhibitor });
