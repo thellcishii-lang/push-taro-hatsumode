@@ -13,20 +13,23 @@ const mocks = vi.hoisted(() => ({
   registerExhibitor: vi.fn(),
   updateExhibitorByOrganizer: vi.fn(),
   deleteExhibitorByOrganizer: vi.fn(),
+  updateExhibitorIntroSections: vi.fn(),
 }));
 
 vi.mock('@/lib/event-auth', () => ({
   requireEventOwner: mocks.requireEventOwner,
 }));
-vi.mock('@/lib/event-coupon', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/lib/event-coupon')>();
-  return {
-    ...actual,
-    listExhibitors: mocks.listExhibitors,
-    parseExhibitorKind: (value: unknown) =>
-      value === 'advertiser' ? 'advertiser' : 'shop',
-  };
-});
+vi.mock('@/lib/event-coupon', () => ({
+  listExhibitors: mocks.listExhibitors,
+  parseExhibitorKind: (value: unknown) =>
+    value === 'advertiser' ? 'advertiser' : 'shop',
+  normalizeIntroSectionsInput: (input: unknown) => {
+    if (!Array.isArray(input)) throw new Error('紹介セクションの形式が不正です');
+    if (input.length > 2) throw new Error('紹介セクションは2段までです');
+    return input;
+  },
+  updateExhibitorIntroSections: mocks.updateExhibitorIntroSections,
+}));
 vi.mock('@/lib/exhibitor-access', () => ({
   ExhibitorAccessError: class ExhibitorAccessError extends Error {
     status: number;
@@ -82,47 +85,6 @@ describe('POST /api/events/[eventId]/exhibitors', () => {
     // コード自体はレスポンスに含めない。
     expect(body).not.toHaveProperty('accessCode');
     expect(body.exhibitor).not.toHaveProperty('accessCode');
-  });
-
-  it('写真URLを渡すと lib へそのまま渡る', async () => {
-    mocks.registerExhibitor.mockResolvedValue({
-      exhibitorId: 'exh-1',
-      email: EMAIL,
-      mailSent: true,
-    });
-    const response = await POST(
-      new Request(`http://localhost/api/events/${EVENT_ID}/exhibitors`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: 'テスト出店者',
-          email: EMAIL,
-          imageUrl: 'https://example.com/shop.jpg',
-        }),
-      }),
-      { params: Promise.resolve({ eventId: EVENT_ID }) },
-    );
-    expect(response.status).toBe(201);
-    expect(mocks.registerExhibitor).toHaveBeenCalledWith(
-      expect.objectContaining({ imageUrl: 'https://example.com/shop.jpg' }),
-    );
-  });
-
-  it('https でない写真URLは 400 で、lib を呼ばない', async () => {
-    const response = await POST(
-      new Request(`http://localhost/api/events/${EVENT_ID}/exhibitors`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: 'テスト出店者',
-          email: EMAIL,
-          imageUrl: 'http://example.com/shop.jpg',
-        }),
-      }),
-      { params: Promise.resolve({ eventId: EVENT_ID }) },
-    );
-    expect(response.status).toBe(400);
-    expect(mocks.registerExhibitor).not.toHaveBeenCalled();
   });
 
   it('メール送信失敗でも登録は 201 で成立し、mailSent=false を返す', async () => {
@@ -187,54 +149,52 @@ describe('PATCH /api/events/[eventId]/exhibitors', () => {
     });
   });
 
-  it('写真URLを渡すと lib へ渡り、null で外せる', async () => {
+  it('紹介セクションが来ていれば、アカウント更新に続けて保存する', async () => {
     mocks.updateExhibitorByOrganizer.mockResolvedValue({
       exhibitorId: 'exh-1',
       email: EMAIL,
     });
-    const withPhoto = await PATCH(
-      patchRequest({
-        exhibitorId: 'exh-1',
-        name: '名前',
-        email: EMAIL,
-        kind: 'shop',
-        imageUrl: 'https://example.com/shop.jpg',
-      }),
-      { params: Promise.resolve({ eventId: EVENT_ID }) },
-    );
-    expect(withPhoto.status).toBe(200);
-    expect(mocks.updateExhibitorByOrganizer).toHaveBeenCalledWith(
-      expect.objectContaining({ imageUrl: 'https://example.com/shop.jpg' }),
-    );
-
-    const cleared = await PATCH(
-      patchRequest({
-        exhibitorId: 'exh-1',
-        name: '名前',
-        email: EMAIL,
-        kind: 'shop',
-        imageUrl: null,
-      }),
-      { params: Promise.resolve({ eventId: EVENT_ID }) },
-    );
-    expect(cleared.status).toBe(200);
-    expect(mocks.updateExhibitorByOrganizer).toHaveBeenCalledWith(
-      expect.objectContaining({ imageUrl: null }),
-    );
-  });
-
-  it('https でない写真URLは 400 で、lib を呼ばない', async () => {
+    mocks.updateExhibitorIntroSections.mockResolvedValue(undefined);
+    const sections = [
+      { imageUrl: 'https://example.com/1.jpg', text: '一段目' },
+      { imageUrl: null, text: '二段目' },
+    ];
     const response = await PATCH(
       patchRequest({
         exhibitorId: 'exh-1',
-        name: '名前',
+        name: 'テスト出店者',
         email: EMAIL,
-        imageUrl: 'http://example.com/shop.jpg',
+        kind: 'shop',
+        introSections: sections,
+      }),
+      { params: Promise.resolve({ eventId: EVENT_ID }) },
+    );
+    expect(response.status).toBe(200);
+    expect(mocks.updateExhibitorIntroSections).toHaveBeenCalledWith(
+      EVENT_ID,
+      'exh-1',
+      sections,
+    );
+  });
+
+  it('紹介セクションが不正なら 400 で、アカウント更新もしない', async () => {
+    const response = await PATCH(
+      patchRequest({
+        exhibitorId: 'exh-1',
+        name: 'テスト出店者',
+        email: EMAIL,
+        kind: 'shop',
+        introSections: [
+          { imageUrl: null, text: 'a' },
+          { imageUrl: null, text: 'b' },
+          { imageUrl: null, text: 'c' },
+        ],
       }),
       { params: Promise.resolve({ eventId: EVENT_ID }) },
     );
     expect(response.status).toBe(400);
     expect(mocks.updateExhibitorByOrganizer).not.toHaveBeenCalled();
+    expect(mocks.updateExhibitorIntroSections).not.toHaveBeenCalled();
   });
 
   it('メールの重複は lib の 409 と理由をそのまま返す', async () => {

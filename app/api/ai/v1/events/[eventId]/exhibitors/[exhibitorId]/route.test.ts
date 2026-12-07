@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => {
     deleteExhibitorByOrganizer: vi.fn(),
     updateExhibitorProfile: vi.fn(),
     updateExhibitorChatComment: vi.fn(),
+    updateExhibitorIntroSections: vi.fn(),
     recordAiEditLog: vi.fn(),
     ExhibitorAccessError,
   };
@@ -56,6 +57,12 @@ vi.mock('@/lib/event-coupon', () => ({
     }
     return comment;
   },
+  normalizeIntroSectionsInput: (input: unknown) => {
+    if (!Array.isArray(input)) throw new Error('紹介セクションの形式が不正です');
+    if (input.length > 2) throw new Error('紹介セクションは2段までです');
+    return input;
+  },
+  updateExhibitorIntroSections: mocks.updateExhibitorIntroSections,
   updateExhibitorProfile: mocks.updateExhibitorProfile,
   updateExhibitorChatComment: mocks.updateExhibitorChatComment,
 }));
@@ -80,6 +87,7 @@ const EXHIBITOR = {
   description: '紹介文',
   chatComment: '',
   imageUrl: null,
+  introSections: [],
   email: 'exhibitor@example.com',
   hasAccessCode: true,
   lang: 'ja',
@@ -116,6 +124,7 @@ beforeEach(() => {
   mocks.deleteExhibitorByOrganizer.mockResolvedValue(undefined);
   mocks.updateExhibitorProfile.mockResolvedValue(undefined);
   mocks.updateExhibitorChatComment.mockResolvedValue(undefined);
+  mocks.updateExhibitorIntroSections.mockResolvedValue(undefined);
   mocks.recordAiEditLog.mockResolvedValue(undefined);
 });
 
@@ -187,6 +196,40 @@ describe('PATCH /api/ai/v1/events/[eventId]/exhibitors/[exhibitorId]', () => {
       EXHIBITOR_ID,
       { description: '新しい紹介文', imageUrl: null },
     );
+  });
+
+  it('紹介セクションだけの変更は紹介セクションの保存だけを通す', async () => {
+    const sections = [
+      { imageUrl: 'https://example.com/1.jpg', text: '一段目' },
+      { imageUrl: null, text: '二段目' },
+    ];
+    const response = await PATCH(
+      request('PATCH', { introSections: sections }),
+      params,
+    );
+    expect(response.status).toBe(200);
+    expect(mocks.updateExhibitorByOrganizer).not.toHaveBeenCalled();
+    expect(mocks.updateExhibitorProfile).not.toHaveBeenCalled();
+    expect(mocks.updateExhibitorIntroSections).toHaveBeenCalledWith(
+      EVENT_ID,
+      EXHIBITOR_ID,
+      sections,
+    );
+  });
+
+  it('紹介セクションが3段以上なら 400 で保存しない', async () => {
+    const response = await PATCH(
+      request('PATCH', {
+        introSections: [
+          { imageUrl: null, text: 'a' },
+          { imageUrl: null, text: 'b' },
+          { imageUrl: null, text: 'c' },
+        ],
+      }),
+      params,
+    );
+    expect(response.status).toBe(400);
+    expect(mocks.updateExhibitorIntroSections).not.toHaveBeenCalled();
   });
 
   it('ひとことは正規化して保存する', async () => {

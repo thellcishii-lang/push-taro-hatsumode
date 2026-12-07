@@ -46,6 +46,28 @@ export const MAX_EXHIBITOR_DESCRIPTION_LENGTH = 300;
 /** 出店者の「ひとこと」（チャットのトーク一覧に出す1行）の最大文字数。 */
 export const MAX_EXHIBITOR_CHAT_COMMENT_LENGTH = 60;
 
+/** お店ページの紹介セクション（画像＋文章）の最大段数。 */
+export const MAX_EXHIBITOR_INTRO_SECTIONS = 2;
+
+/**
+ * 紹介セクション1段の文章の最大文字数。
+ * 紹介文（description）と同じ上限に揃える。
+ */
+export const MAX_EXHIBITOR_INTRO_TEXT_LENGTH =
+  MAX_EXHIBITOR_DESCRIPTION_LENGTH;
+
+/**
+ * お店ページのトップ画像の下に出す紹介セクション（画像＋文章）。
+ * 特設サイトのトップで説明ページの紹介セクションが並ぶのと同じ考え方で、
+ * お店ごとに最大2段まで持てる。
+ */
+export interface ExhibitorIntroSection {
+  /** セクションの画像（URL 貼り付けのみ）。未設定は null。 */
+  imageUrl: string | null;
+  /** セクションの文章。未設定は空文字。 */
+  text: string;
+}
+
 export interface EventExhibitor {
   id: string;
   /** アカウントの種類（出店者／広告主）。旧ドキュメントは 'shop' */
@@ -59,8 +81,13 @@ export interface EventExhibitor {
    * プロフィールで書く。未設定（旧ドキュメント）は空文字。
    */
   chatComment: string;
-  /** 出店者ページの写真（URL 貼り付け／アップロード）。未設定は null。 */
+  /** 出店者ページの写真（URL 貼り付けのみ）。未設定は null。 */
   imageUrl: string | null;
+  /**
+   * お店ページの紹介セクション（画像＋文章、最大2段）。
+   * 未設定（旧ドキュメント含む）は空配列。
+   */
+  introSections: ExhibitorIntroSection[];
   /** 消込ログイン用メールアドレス。旧ドキュメント（Auth 方式時代）は null */
   email: string | null;
   /** アクセスコード（画面表記「パスワード」）が発行済みかどうか。
@@ -77,6 +104,80 @@ export interface EventExhibitor {
    * 止まるのは参拝者カタログへの掲載だけ。
    */
   billingSuspended: boolean;
+}
+
+/**
+ * 保存済みの紹介セクションを読み取り用に整える（純粋関数・テスト対象）。
+ * 形式が違うものは落とし、画像も文章も無い段は出さない
+ * （特設サイトの紹介セクションと同じ「中身の無い段は出さない」作法）。
+ * 最大2段までに切り、文章は上限で切る。
+ */
+export function parseIntroSections(value: unknown): ExhibitorIntroSection[] {
+  if (!Array.isArray(value)) return [];
+  const sections: ExhibitorIntroSection[] = [];
+  for (const entry of value) {
+    if (sections.length >= MAX_EXHIBITOR_INTRO_SECTIONS) break;
+    if (!entry || typeof entry !== 'object') continue;
+    const record = entry as Record<string, unknown>;
+    const imageUrl =
+      typeof record.imageUrl === 'string' && record.imageUrl
+        ? record.imageUrl
+        : null;
+    const text =
+      typeof record.text === 'string'
+        ? record.text.slice(0, MAX_EXHIBITOR_INTRO_TEXT_LENGTH)
+        : '';
+    if (!imageUrl && !text.trim()) continue;
+    sections.push({ imageUrl, text });
+  }
+  return sections;
+}
+
+/**
+ * 紹介セクションの入力を検証する（純粋関数・テスト対象）。
+ * 画像は URL 貼り付けのみで https 必須（プロフィール写真と同じ作法）。
+ * 空の画像URLは「画像なし」（null）に正規化し、画像も文章も無い段は
+ * 保存しない。段数が上限を超えたらエラーにする。
+ */
+export function normalizeIntroSectionsInput(
+  input: unknown,
+): ExhibitorIntroSection[] {
+  if (input === undefined || input === null) return [];
+  if (!Array.isArray(input)) {
+    throw new Error('紹介セクションの形式が不正です');
+  }
+  if (input.length > MAX_EXHIBITOR_INTRO_SECTIONS) {
+    throw new Error(
+      `紹介セクションは${MAX_EXHIBITOR_INTRO_SECTIONS}段までです`,
+    );
+  }
+  const sections: ExhibitorIntroSection[] = [];
+  for (const entry of input) {
+    if (!entry || typeof entry !== 'object') {
+      throw new Error('紹介セクションの形式が不正です');
+    }
+    const record = entry as Record<string, unknown>;
+    let imageUrl: string | null = null;
+    if (typeof record.imageUrl === 'string' && record.imageUrl.trim()) {
+      const url = record.imageUrl.trim();
+      if (!url.startsWith('https://')) {
+        throw new Error(
+          '紹介セクションの画像URLは https:// で始まるものを入力してください',
+        );
+      }
+      imageUrl = url;
+    }
+    const text =
+      typeof record.text === 'string' ? record.text.trim() : '';
+    if (text.length > MAX_EXHIBITOR_INTRO_TEXT_LENGTH) {
+      throw new Error(
+        `紹介セクションの文章は${MAX_EXHIBITOR_INTRO_TEXT_LENGTH}文字以内で入力してください`,
+      );
+    }
+    if (!imageUrl && !text) continue;
+    sections.push({ imageUrl, text });
+  }
+  return sections;
 }
 
 function mapExhibitor(
@@ -100,6 +201,7 @@ function mapExhibitor(
       typeof data.imageUrl === 'string' && data.imageUrl
         ? data.imageUrl
         : null,
+    introSections: parseIntroSections(data.introSections),
     email:
       typeof data.email === 'string' && data.email ? data.email : null,
     hasAccessCode:
@@ -209,36 +311,6 @@ export function couponPhotoStoragePath(
   return `events/${eventId}/coupon-photos/${fileName}`;
 }
 
-// ─── 純粋関数: お店の写真のアップロード検証 ───
-
-/** お店の写真1枚の上限サイズ（クーポン画像と同じ 5MB）。 */
-export const EXHIBITOR_PHOTO_MAX_BYTES = COUPON_PHOTO_MAX_BYTES;
-
-/** 受け付けるお店の写真の Content-Type と拡張子の対応（クーポン画像と同じ）。 */
-export const EXHIBITOR_PHOTO_EXTENSIONS = COUPON_PHOTO_EXTENSIONS;
-
-export type ExhibitorPhotoValidation = CouponPhotoValidation;
-
-/**
- * お店の写真の検証（純粋関数）。クーポン画像（validateCouponPhoto）と
- * 同じ規則（jpg/png/webp のみ、1枚5MBまで）なので、そのまま委譲する。
- * アップロード API が保存前に呼ぶ。
- */
-export function validateExhibitorPhoto(input: {
-  contentType: string;
-  size: number;
-}): ExhibitorPhotoValidation {
-  return validateCouponPhoto(input);
-}
-
-/** お店の写真の保存先パス（クーポン画像の coupon-photos と同じ並び）。 */
-export function exhibitorPhotoStoragePath(
-  eventId: string,
-  fileName: string,
-): string {
-  return `events/${eventId}/exhibitor-photos/${fileName}`;
-}
-
 export interface EventClaim {
   id: string;
   memberId: string;
@@ -319,24 +391,9 @@ function couponsRef(eventId: string) {
 // ─── 出店者 ───
 
 /**
- * お店の写真URLの入力を検証する（純粋関数・テスト対象）。
- * クーポン画像（normalizeCouponImageUrl）と同じ作法: URL 貼り付けは
- * https 必須。空は「写真なし」（null）に正規化する。アップロードで
- * 得た URL も https なので、そのまま通る。
- */
-export function normalizeExhibitorImageUrl(input: unknown): string | null {
-  if (typeof input !== 'string' || !input.trim()) return null;
-  const url = input.trim();
-  if (!url.startsWith('https://')) {
-    throw new Error('写真のURLは https:// で始まるものを入力してください');
-  }
-  return url;
-}
-
-/**
  * 出店者ページのプロフィール（紹介文・写真URL）の入力を検証する
- * （純粋関数・テスト対象）。写真は URL 貼り付け／アップロードの
- * どちらでも https 必須。空の写真URLは「写真なし」（null）に正規化する。
+ * （純粋関数・テスト対象）。写真は URL 貼り付けのみで https 必須。
+ * 空の写真URLは「写真なし」（null）に正規化する。
  */
 export function normalizeExhibitorProfileInput(input: {
   description?: unknown;
@@ -349,7 +406,15 @@ export function normalizeExhibitorProfileInput(input: {
       `紹介文は${MAX_EXHIBITOR_DESCRIPTION_LENGTH}文字以内で入力してください`,
     );
   }
-  return { description, imageUrl: normalizeExhibitorImageUrl(input.imageUrl) };
+  let imageUrl: string | null = null;
+  if (typeof input.imageUrl === 'string' && input.imageUrl.trim()) {
+    const url = input.imageUrl.trim();
+    if (!url.startsWith('https://')) {
+      throw new Error('写真のURLは https:// で始まるものを入力してください');
+    }
+    imageUrl = url;
+  }
+  return { description, imageUrl };
 }
 
 /**
@@ -380,6 +445,18 @@ export async function updateExhibitorChatComment(
     .collection(EVENT_EXHIBITORS_COLLECTION)
     .doc(exhibitorId)
     .update({ chatComment });
+}
+
+/** お店ページの紹介セクション（画像＋文章、最大2段）を保存する。 */
+export async function updateExhibitorIntroSections(
+  eventId: string,
+  exhibitorId: string,
+  introSections: ExhibitorIntroSection[],
+): Promise<void> {
+  await eventRef(eventId)
+    .collection(EVENT_EXHIBITORS_COLLECTION)
+    .doc(exhibitorId)
+    .update({ introSections });
 }
 
 /** 出店者ページのプロフィール（紹介文・写真URL）を保存する。 */
@@ -447,7 +524,6 @@ export async function createExhibitor(
     email?: string | null;
     lang?: Locale;
     kind?: ExhibitorKind;
-    imageUrl?: string | null;
   },
 ): Promise<EventExhibitor> {
   const name = input.name.trim();
@@ -461,7 +537,8 @@ export async function createExhibitor(
     name,
     description: '',
     chatComment: '',
-    imageUrl: normalizeExhibitorImageUrl(input.imageUrl),
+    imageUrl: null,
+    introSections: [],
     email,
     hasAccessCode: false,
     lang: resolveLocale(input.lang, event?.defaultLocale),

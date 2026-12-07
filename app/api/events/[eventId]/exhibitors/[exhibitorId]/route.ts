@@ -86,6 +86,7 @@ export async function GET(
       name: exhibitor.name,
       description: exhibitor.description,
       imageUrl: exhibitor.imageUrl,
+      introSections: exhibitor.introSections,
     },
     // このお店のチャットの出し方（参拝者画面の入口表示用）。
     chat: chatSettings

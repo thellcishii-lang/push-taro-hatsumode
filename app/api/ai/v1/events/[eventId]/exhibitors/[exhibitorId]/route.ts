@@ -2,8 +2,8 @@
 // AI編集: 出店者1件の取得・変更・削除。
 // 変更は管理画面の出店者編集（名前・メールアドレス・種類:
 // lib/exhibitor-access.ts の updateExhibitorByOrganizer）と、出店者
-// ページのプロフィール（紹介文・写真URL・チャットのひとこと:
-// lib/event-coupon.ts）を、送った項目だけ差し替える形で扱う。
+// ページのプロフィール（紹介文・写真URL・紹介セクション・チャットの
+// ひとこと: lib/event-coupon.ts）を、送った項目だけ差し替える形で扱う。
 // 削除は管理画面と同じ deleteExhibitorByOrganizer を通し、
 // クーポン・店舗課金・広告の履歴がある出店者は 409 で理由を返して
 // 断る（履歴保護は lib 側のガード）。
@@ -16,8 +16,10 @@ import {
   getExhibitor,
   normalizeExhibitorChatComment,
   normalizeExhibitorProfileInput,
+  normalizeIntroSectionsInput,
   parseExhibitorKind,
   updateExhibitorChatComment,
+  updateExhibitorIntroSections,
   updateExhibitorProfile,
 } from '@/lib/event-coupon';
 import {
@@ -74,12 +76,18 @@ export async function PATCH(
     body.name !== undefined || body.email !== undefined || body.kind !== undefined;
   const touchesProfile =
     body.description !== undefined || body.imageUrl !== undefined;
+  const touchesIntroSections = body.introSections !== undefined;
   const touchesChatComment = body.chatComment !== undefined;
-  if (!touchesAccount && !touchesProfile && !touchesChatComment) {
+  if (
+    !touchesAccount &&
+    !touchesProfile &&
+    !touchesIntroSections &&
+    !touchesChatComment
+  ) {
     return NextResponse.json(
       {
         error:
-          '変更する項目がありません。name・email・kind・description・imageUrl・chatComment のいずれかを送ってください。',
+          '変更する項目がありません。name・email・kind・description・imageUrl・introSections・chatComment のいずれかを送ってください。',
       },
       { status: 400 },
     );
@@ -113,6 +121,11 @@ export async function PATCH(
       });
       await updateExhibitorProfile(eventId, exhibitorId, profile);
       changed.push('プロフィール');
+    }
+    if (touchesIntroSections) {
+      const introSections = normalizeIntroSectionsInput(body.introSections);
+      await updateExhibitorIntroSections(eventId, exhibitorId, introSections);
+      changed.push('紹介セクション');
     }
     if (touchesChatComment) {
       const chatComment = normalizeExhibitorChatComment(body.chatComment);

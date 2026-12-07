@@ -77,6 +77,7 @@ export async function POST(
       description: '',
       chatComment: '',
       imageUrl: null,
+      introSections: [],
       email: result.email,
       hasAccessCode: true,
       lang: guard.event.defaultLocale,

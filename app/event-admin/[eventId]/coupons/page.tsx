@@ -42,6 +42,8 @@ import { openHonkeLink } from '@/lib/honke-handoff-client';
 import { AdminShell } from '@/components/AdminShell';
 import { CapWarningBanner } from '@/components/CapWarningBanner';
 import CouponImagePicker from '@/components/CouponImagePicker';
+import ExhibitorIntroSectionsEditor from '@/components/ExhibitorIntroSectionsEditor';
+import type { ExhibitorIntroSection } from '@/lib/event-coupon';
 import { AdminNav } from '../AdminNav';
 
 interface Exhibitor {
@@ -51,8 +53,8 @@ interface Exhibitor {
   name: string;
   email: string | null;
   hasAccessCode: boolean;
-  /** お店の写真（お店ページのトップ画像）。未設定は null。 */
-  imageUrl: string | null;
+  /** お店ページの紹介セクション（画像＋文章、最大2段）。 */
+  introSections?: ExhibitorIntroSection[];
 }
 
 interface Coupon {
@@ -188,10 +190,8 @@ export default function EventCouponAdminPage() {
     name: string;
     email: string;
     kind: 'shop' | 'advertiser';
-    imageUrl: string | null;
-  }>({ name: '', email: '', kind: 'shop', imageUrl: null });
-  // 登録フォームで選択中のお店の写真（アップロード済み URL）。
-  const [exhibitorImageUrl, setExhibitorImageUrl] = useState<string | null>(null);
+    introSections: ExhibitorIntroSection[];
+  }>({ name: '', email: '', kind: 'shop', introSections: [] });
   const [editError, setEditError] = useState('');
   const [deletingId, setDeletingId] = useState<string | null>(null);
   // 編集・削除の結果は一覧の近くに出す（成功文と、削除を断られた理由）。
@@ -277,17 +277,11 @@ export default function EventCouponAdminPage() {
     try {
       const result = await callApi(`/api/events/${eventId}/exhibitors`, {
         method: 'POST',
-        body: JSON.stringify({
-          name: exhibitorName,
-          email: exhibitorEmail,
-          kind: exhibitorKind,
-          imageUrl: exhibitorImageUrl ?? undefined,
-        }),
+        body: JSON.stringify({ name: exhibitorName, email: exhibitorEmail, kind: exhibitorKind }),
       });
       setExhibitorName('');
       setExhibitorEmail('');
       setExhibitorKind('shop');
-      setExhibitorImageUrl(null);
       if (result?.mailSent === false) {
         // 登録は成立しているがパスワードメールが送れていない。「送信しました」
         // という成功文は出さず、警告だけを出す（警告文自体が登録の成立も伝える）。
@@ -358,7 +352,7 @@ export default function EventCouponAdminPage() {
       name: exhibitor.name,
       email: exhibitor.email ?? '',
       kind: exhibitor.kind === 'advertiser' ? 'advertiser' : 'shop',
-      imageUrl: exhibitor.imageUrl ?? null,
+      introSections: exhibitor.introSections ?? [],
     });
     setEditError('');
     setExhibitorListMessage('');
@@ -377,7 +371,10 @@ export default function EventCouponAdminPage() {
           name: editForm.name,
           email: editForm.email,
           kind: editForm.kind,
-          imageUrl: editForm.imageUrl,
+          // 紹介セクションはお店（shop）のページだけの項目。
+          ...(editForm.kind === 'shop'
+            ? { introSections: editForm.introSections }
+            : {}),
         }),
       });
       setEditingExhibitorId(null);
@@ -433,29 +430,6 @@ export default function EventCouponAdminPage() {
       const form = new FormData();
       form.append('file', file);
       const res = await fetch(`/api/events/${eventId}/coupons/photo`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${idToken}` },
-        body: form,
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || typeof data.url !== 'string') {
-        throw new Error(
-          data.error ?? adminText(locale, 'couponImageUploadFailed'),
-        );
-      }
-      return data.url as string;
-    },
-    [user, eventId, locale],
-  );
-
-  // お店の写真のアップロード（主催者向け API、クーポン画像と同じ生 fetch）。
-  const uploadExhibitorPhoto = useCallback(
-    async (file: File): Promise<string> => {
-      if (!user) throw new Error(adminText(locale, 'loginRequired'));
-      const idToken = await user.getIdToken();
-      const form = new FormData();
-      form.append('file', file);
-      const res = await fetch(`/api/events/${eventId}/exhibitors/photo`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${idToken}` },
         body: form,
@@ -857,25 +831,44 @@ export default function EventCouponAdminPage() {
                     <p style={{ fontSize: 12, color: '#64748b', marginBottom: 10 }}>
                       {adminText(locale, 'exhibitorEditEmailNote')}
                     </p>
-                    <div style={{ marginBottom: 12 }}>
-                      <CouponImagePicker
-                        imageUrl={editForm.imageUrl}
-                        onChange={(url) =>
-                          setEditForm({ ...editForm, imageUrl: url })
-                        }
-                        uploadFile={uploadExhibitorPhoto}
-                        showUrlInput
-                        labels={{
-                          label: adminText(locale, 'exhibitorImageLabel'),
-                          select: adminText(locale, 'couponImageSelectButton'),
-                          remove: adminText(locale, 'couponImageRemoveButton'),
-                          uploading: adminText(locale, 'couponImageUploading'),
-                          uploadFailed: adminText(locale, 'couponImageUploadFailed'),
-                          urlLabel: adminText(locale, 'exhibitorImageUrlLabel'),
-                          urlPlaceholder: 'https://…',
-                        }}
-                      />
-                    </div>
+                    {editForm.kind === 'shop' && (
+                      <div style={{ marginBottom: 12 }}>
+                        <p style={{ fontSize: 12, color: '#64748b', margin: 0 }}>
+                          {adminText(locale, 'exhibitorIntroNote')}
+                        </p>
+                        <ExhibitorIntroSectionsEditor
+                          sections={editForm.introSections}
+                          onChange={(introSections) =>
+                            setEditForm({ ...editForm, introSections })
+                          }
+                          labels={{
+                            sectionTitle: (index) =>
+                              adminText(locale, 'exhibitorIntroSectionTitle', {
+                                n: String(index + 1),
+                              }),
+                            imageUrlLabel: adminText(
+                              locale,
+                              'exhibitorIntroImageUrlLabel',
+                            ),
+                            textLabel: adminText(
+                              locale,
+                              'exhibitorIntroTextLabel',
+                            ),
+                            addButton: adminText(
+                              locale,
+                              'exhibitorIntroAddButton',
+                            ),
+                            removeButton: adminText(
+                              locale,
+                              'exhibitorIntroRemoveButton',
+                            ),
+                          }}
+                          inputStyle={inputStyle}
+                          labelStyle={labelStyle}
+                          disabled={busy}
+                        />
+                      </div>
+                    )}
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                       <button
                         onClick={() => void handleSaveExhibitor(exhibitor)}
@@ -964,23 +957,6 @@ export default function EventCouponAdminPage() {
           <p style={{ fontSize: 12, color: '#64748b', marginBottom: 8 }}>
             {adminText(locale, 'exhibitorEmailNote')}
           </p>
-          <div style={{ marginBottom: 12 }}>
-            <CouponImagePicker
-              imageUrl={exhibitorImageUrl}
-              onChange={setExhibitorImageUrl}
-              uploadFile={uploadExhibitorPhoto}
-              showUrlInput
-              labels={{
-                label: adminText(locale, 'exhibitorImageLabel'),
-                select: adminText(locale, 'couponImageSelectButton'),
-                remove: adminText(locale, 'couponImageRemoveButton'),
-                uploading: adminText(locale, 'couponImageUploading'),
-                uploadFailed: adminText(locale, 'couponImageUploadFailed'),
-                urlLabel: adminText(locale, 'exhibitorImageUrlLabel'),
-                urlPlaceholder: 'https://…',
-              }}
-            />
-          </div>
           <button onClick={handleAddExhibitor} disabled={busy || !exhibitorName.trim() || !exhibitorEmail.trim()} style={primaryButtonStyle}>
             <span style={adminButtonContentStyle}>
               {pendingForm === 'exhibitor' && <ButtonSpinner />}

@@ -8,17 +8,16 @@ import {
   claimIdFor,
   couponPhotoStoragePath,
   evaluateRedemption,
-  exhibitorPhotoStoragePath,
   filterCoupons,
   isCouponCapReached,
   memberIdForDevice,
   normalizeCouponImageUrl,
   normalizeExhibitorChatComment,
-  normalizeExhibitorImageUrl,
   normalizeExhibitorProfileInput,
+  normalizeIntroSectionsInput,
+  parseIntroSections,
   tallyClaimsByCoupon,
   validateCouponPhoto,
-  validateExhibitorPhoto,
   visibleCatalogCoupons,
 } from './event-coupon';
 
@@ -153,6 +152,7 @@ describe('visibleCatalogCoupons（課金停止中の出店者をカタログか�
     description: '',
     chatComment: '',
     imageUrl: null,
+    introSections: [],
     email: `${id}@example.com`,
     hasAccessCode: true,
     lang: 'ja',
@@ -245,6 +245,70 @@ describe('normalizeExhibitorChatComment（出店者のひとこと）', () => {
   });
 });
 
+describe('紹介セクション（画像＋文章、最大2段）', () => {
+  it('parseIntroSections: 未設定・形式違いは空配列', () => {
+    expect(parseIntroSections(undefined)).toEqual([]);
+    expect(parseIntroSections(null)).toEqual([]);
+    expect(parseIntroSections('x')).toEqual([]);
+    expect(parseIntroSections([null, 42, 'x'])).toEqual([]);
+  });
+
+  it('parseIntroSections: 中身のある段だけを最大2段まで残す', () => {
+    expect(
+      parseIntroSections([
+        { imageUrl: 'https://example.com/1.jpg', text: ' 一段目 ' },
+        { imageUrl: null, text: '' },
+        { imageUrl: null, text: '二段目' },
+        { imageUrl: 'https://example.com/3.jpg', text: '三段目' },
+      ]),
+    ).toEqual([
+      { imageUrl: 'https://example.com/1.jpg', text: ' 一段目 ' },
+      { imageUrl: null, text: '二段目' },
+    ]);
+  });
+
+  it('normalizeIntroSectionsInput: 整形して空の段は落とす', () => {
+    expect(normalizeIntroSectionsInput(undefined)).toEqual([]);
+    expect(
+      normalizeIntroSectionsInput([
+        { imageUrl: ' https://example.com/1.jpg ', text: ' 一段目 ' },
+        { imageUrl: '', text: '' },
+      ]),
+    ).toEqual([{ imageUrl: 'https://example.com/1.jpg', text: '一段目' }]);
+    expect(
+      normalizeIntroSectionsInput([
+        { imageUrl: null, text: '二段目' },
+        { imageUrl: 'https://example.com/2.jpg', text: '' },
+      ]),
+    ).toEqual([
+      { imageUrl: null, text: '二段目' },
+      { imageUrl: 'https://example.com/2.jpg', text: '' },
+    ]);
+  });
+
+  it('normalizeIntroSectionsInput: 3段以上・http のURL・長すぎる文章は弾く', () => {
+    expect(() =>
+      normalizeIntroSectionsInput([
+        { imageUrl: null, text: 'a' },
+        { imageUrl: null, text: 'b' },
+        { imageUrl: null, text: 'c' },
+      ]),
+    ).toThrow();
+    expect(() =>
+      normalizeIntroSectionsInput([
+        { imageUrl: 'http://example.com/x.jpg', text: '' },
+      ]),
+    ).toThrow();
+    expect(() =>
+      normalizeIntroSectionsInput([
+        { imageUrl: null, text: 'あ'.repeat(301) },
+      ]),
+    ).toThrow();
+    expect(() => normalizeIntroSectionsInput('x')).toThrow();
+    expect(() => normalizeIntroSectionsInput([42])).toThrow();
+  });
+});
+
 describe('normalizeCouponImageUrl（クーポン画像URLの検証）', () => {
   it('未指定・空・非文字列は null（画像なし）にする', () => {
     expect(normalizeCouponImageUrl(undefined)).toBeNull();
@@ -296,50 +360,6 @@ describe('validateCouponPhoto（クーポン画像のアップロード検証）
   it('保存先パスは events/{eventId}/coupon-photos/ 配下', () => {
     expect(couponPhotoStoragePath('event-1', 'a.jpg')).toBe(
       'events/event-1/coupon-photos/a.jpg',
-    );
-  });
-});
-
-describe('お店の写真（URL検証・アップロード検証・保存先）', () => {
-  it('normalizeExhibitorImageUrl は https を通し、空は null、http は弾く', () => {
-    expect(normalizeExhibitorImageUrl(' https://example.com/shop.jpg ')).toBe(
-      'https://example.com/shop.jpg',
-    );
-    expect(normalizeExhibitorImageUrl('')).toBeNull();
-    expect(normalizeExhibitorImageUrl(undefined)).toBeNull();
-    expect(normalizeExhibitorImageUrl(null)).toBeNull();
-    expect(() =>
-      normalizeExhibitorImageUrl('http://example.com/shop.jpg'),
-    ).toThrow();
-  });
-
-  it('validateExhibitorPhoto はクーポン画像と同じ規則（jpg/png/webp・5MB）', () => {
-    expect(validateExhibitorPhoto({ contentType: 'image/jpeg', size: 100 })).toEqual({
-      ok: true,
-      extension: 'jpg',
-    });
-    expect(validateExhibitorPhoto({ contentType: 'image/webp', size: 100 })).toEqual({
-      ok: true,
-      extension: 'webp',
-    });
-    expect(validateExhibitorPhoto({ contentType: 'image/gif', size: 100 }).ok).toBe(
-      false,
-    );
-    expect(validateExhibitorPhoto({ contentType: 'image/png', size: 0 }).ok).toBe(
-      false,
-    );
-    expect(
-      validateExhibitorPhoto({ contentType: 'image/png', size: 5 * 1024 * 1024 + 1 })
-        .ok,
-    ).toBe(false);
-    expect(
-      validateExhibitorPhoto({ contentType: 'image/png', size: 5 * 1024 * 1024 }).ok,
-    ).toBe(true);
-  });
-
-  it('保存先パスは events/{eventId}/exhibitor-photos/ 配下', () => {
-    expect(exhibitorPhotoStoragePath('event-1', 'a.jpg')).toBe(
-      'events/event-1/exhibitor-photos/a.jpg',
     );
   });
 });

@@ -1,12 +1,14 @@
 // app/api/events/[eventId]/exhibitor-me/route.test.ts
 // GET が出店者本人に加えて、特設サイトの有効状態（siteEnabled）を
-// 返すこと（消込画面の特設サイト入口の表示判定に使う）。
+// 返すこと（消込画面の特設サイト入口の表示判定に使う）と、
+// PATCH で紹介セクション（最大2段）を保存できること。
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   getRequestAuth: vi.fn(),
   getExhibitor: vi.fn(),
   getEvent: vi.fn(),
+  updateExhibitorIntroSections: vi.fn(),
 }));
 
 vi.mock('@/lib/event-auth', () => ({
@@ -16,6 +18,12 @@ vi.mock('@/lib/event-auth', () => ({
 vi.mock('@/lib/event-coupon', () => ({
   getExhibitor: mocks.getExhibitor,
   normalizeExhibitorProfileInput: vi.fn(),
+  normalizeIntroSectionsInput: (input: unknown) => {
+    if (!Array.isArray(input)) throw new Error('紹介セクションの形式が不正です');
+    if (input.length > 2) throw new Error('紹介セクションは2段までです');
+    return input;
+  },
+  updateExhibitorIntroSections: mocks.updateExhibitorIntroSections,
   updateExhibitorLanguage: vi.fn(),
   updateExhibitorProfile: vi.fn(),
 }));
@@ -24,7 +32,7 @@ vi.mock('@/lib/event-store', () => ({
   getEvent: mocks.getEvent,
 }));
 
-import { GET } from './route';
+import { GET, PATCH } from './route';
 
 const EVENT_ID = 'event-1';
 
@@ -71,5 +79,48 @@ describe('GET /api/events/[eventId]/exhibitor-me', () => {
     });
     expect(response.status).toBe(401);
     expect((await response.json()).siteEnabled).toBeUndefined();
+  });
+});
+
+describe('PATCH /api/events/[eventId]/exhibitor-me（紹介セクション）', () => {
+  function patchRequest(body: unknown) {
+    return new Request(`http://localhost/api/events/${EVENT_ID}/exhibitor-me`, {
+      method: 'PATCH',
+      headers: {
+        Authorization: 'Bearer fake-token',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    });
+  }
+
+  it('introSections を保存し、応答の exhibitor に含める', async () => {
+    const sections = [
+      { imageUrl: 'https://example.com/1.jpg', text: '一段目' },
+      { imageUrl: null, text: '二段目' },
+    ];
+    const response = await PATCH(patchRequest({ introSections: sections }), {
+      params: Promise.resolve({ eventId: EVENT_ID }),
+    });
+    expect(response.status).toBe(200);
+    expect(mocks.updateExhibitorIntroSections).toHaveBeenCalledWith(
+      EVENT_ID,
+      'ex-1',
+      sections,
+    );
+    expect((await response.json()).exhibitor.introSections).toEqual(sections);
+  });
+
+  it('3段以上は 400 で保存しない', async () => {
+    const sections = [
+      { imageUrl: null, text: 'a' },
+      { imageUrl: null, text: 'b' },
+      { imageUrl: null, text: 'c' },
+    ];
+    const response = await PATCH(patchRequest({ introSections: sections }), {
+      params: Promise.resolve({ eventId: EVENT_ID }),
+    });
+    expect(response.status).toBe(400);
+    expect(mocks.updateExhibitorIntroSections).not.toHaveBeenCalled();
   });
 });

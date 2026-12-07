@@ -19,6 +19,7 @@ interface ExhibitorProfile {
   name: string;
   description: string;
   imageUrl: string | null;
+  introSections?: { imageUrl: string | null; text: string }[];
 }
 
 interface ExhibitorCoupon {
@@ -190,6 +191,37 @@ export default function ExhibitorPage() {
               {exhibitor.description}
             </p>
           )}
+
+          {(exhibitor.introSections ?? [])
+            .filter((section) => section.imageUrl || section.text.trim())
+            .map((section, index) => (
+              <section key={index} style={{ marginTop: 20 }}>
+                {section.imageUrl && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={section.imageUrl}
+                    alt=""
+                    style={{
+                      width: '100%',
+                      borderRadius: 16,
+                      display: 'block',
+                    }}
+                  />
+                )}
+                {section.text && (
+                  <p
+                    style={{
+                      fontSize: 14.5,
+                      lineHeight: 1.8,
+                      whiteSpace: 'pre-wrap',
+                      margin: '12px 0 0',
+                    }}
+                  >
+                    {section.text}
+                  </p>
+                )}
+              </section>
+            ))}
 
           {chatInfo?.visible &&
             (chatInfo.inquiryAvailable || chatInfo.openAvailable) && (
