@@ -1,13 +1,18 @@
 'use client';
 
 // components/ExhibitorProfileSection.tsx
-// 出店者・広告主の画面（消込ページ）の「編集エリア」。
-// 2026-12-07 の仕様で、画面側は編集フォームを持たず、ボタンに統一した:
+// 出店者・広告主の「編集パネル」。消込画面の上部タイル
+// （お店ページを編集／会社情報を編集）から開く重ね表示で、
+// 2026-12-07 の仕様で消込画面の下部に置いていた編集エリアを
+// 丸ごとこちらへ移した（消込画面自体には編集エリアを置かない）。
+// パネル側は編集フォームを持たず、ボタンに統一する:
 // - 出店者: 「AI連携」「お店のプレビュー」の2ボタン。
 // - 広告主: 「AI連携」「広告プレビュー」「店舗ページプレビュー」の3ボタン
 //   （広告が無い広告主には広告プレビューは出さない）。
-// 編集はすべて連携したAIが行い、この画面は現在の内容の表示
+// 編集はすべて連携したAIが行い、このパネルは現在の内容の表示
 // （プレビュー）と、自分のAIキーの発行だけを行う。
+// 広告の状態表示と、出店者の広告編集フォーム（ExhibitorAdSection）も
+// このパネルの中に出す（消込画面に編集フォームを直接置かない）。
 // プレビューは重ね表示で、上部の切替で「一覧での見え方」と
 // 「ページでの見え方」を分けて見られる。
 // 固定文は lib/ui-text.ts の REDEEM_TEXT（本人の言語で出す）。
@@ -20,6 +25,7 @@ import {
 } from '@/lib/event-coupon';
 import { redeemText, uiText } from '@/lib/ui-text';
 import ExhibitorAiKeySection from '@/components/ExhibitorAiKeySection';
+import ExhibitorAdSection from '@/components/ExhibitorAdSection';
 import PreviewOverlay from '@/components/PreviewOverlay';
 import { AdCard, type PublicAd } from '@/components/AdsPublic';
 import { withEmbedMarker } from '@/lib/site-viewer';
@@ -28,15 +34,6 @@ import { redeemEntryButtonStyle } from '@/components/redeem-button-styles';
 type CallApi = (path: string, init?: RequestInit) => Promise<unknown>;
 
 const ACCENT = '#B3352B';
-
-const cardStyle: React.CSSProperties = {
-  backgroundColor: '#ffffff',
-  border: '1px solid #e2e8f0',
-  borderRadius: 18,
-  boxShadow: '0 1px 3px rgba(15, 23, 42, 0.08)',
-  padding: '18px 20px',
-  marginTop: 20,
-};
 
 interface AdContent {
   imageUrl: string | null;
@@ -118,10 +115,14 @@ export default function ExhibitorProfileSection({
   eventId,
   locale,
   callApi,
+  kind,
+  onClose,
 }: {
   eventId: string;
   locale: Locale;
   callApi: CallApi;
+  kind: 'shop' | 'advertiser';
+  onClose: () => void;
 }) {
   const [exhibitor, setExhibitor] = useState<EventExhibitor | null>(null);
   const [ownAd, setOwnAd] = useState<OwnAdState | null>(null);
@@ -171,7 +172,26 @@ export default function ExhibitorProfileSection({
     void load();
   }, [load]);
 
-  if (!exhibitor) return null;
+  const shellTitle = redeemText(
+    locale,
+    kind === 'advertiser' ? 'advertiserEditLink' : 'profileEditLink',
+  );
+
+  if (!exhibitor) {
+    // 読み込み中も重ね表示の枠（タイトルと閉じる）だけは先に出す
+    return (
+      <PreviewOverlay
+        title={shellTitle}
+        locale={locale}
+        tabs={[]}
+        activeTab=""
+        onTabChange={() => {}}
+        onClose={onClose}
+      >
+        <div />
+      </PreviewOverlay>
+    );
+  }
   const isAdvertiser = exhibitor.kind === 'advertiser';
   const hasAd =
     ownAd !== null && (ownAd.live !== null || ownAd.pending !== null);
@@ -255,16 +275,18 @@ export default function ExhibitorProfileSection({
   });
 
   return (
-    <section
-      id="exhibitor-profile"
-      style={{ ...cardStyle, scrollMarginTop: 16 }}
-    >
-      <h2 style={{ fontSize: 17, fontWeight: 800, margin: 0 }}>
-        {redeemText(
-          locale,
-          isAdvertiser ? 'companySectionTitle' : 'profileSectionTitle',
-        )}
-      </h2>
+    <>
+      <PreviewOverlay
+        title={shellTitle}
+        locale={locale}
+        tabs={[]}
+        activeTab=""
+        onTabChange={() => {}}
+        onClose={onClose}
+      >
+        <div
+          style={{ padding: '16px 16px 24px', maxWidth: 480, margin: '0 auto' }}
+        >
       {buttons}
       {aiOpen && (
         <ExhibitorAiKeySection
@@ -338,6 +360,15 @@ export default function ExhibitorProfileSection({
         )}
         <IntroSectionsView sections={exhibitor.introSections} />
       </div>
+
+          <ExhibitorAdSection
+            eventId={eventId}
+            locale={locale}
+            callApi={callApi}
+            kind={isAdvertiser ? 'advertiser' : 'shop'}
+          />
+        </div>
+      </PreviewOverlay>
 
       {preview === 'shop' && (
         <PreviewOverlay
@@ -644,6 +675,6 @@ export default function ExhibitorProfileSection({
           </div>
         </PreviewOverlay>
       )}
-    </section>
+    </>
   );
 }

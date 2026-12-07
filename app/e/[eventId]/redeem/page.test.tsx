@@ -1,9 +1,5 @@
 // @vitest-environment jsdom
 // 消込ページの導線テスト。
-// お店ページの編集セクションはページ末尾にあり、上部に「お店ページを
-// 見る」「お店ページを編集」の入口が無いと出店者がたどり着けなかった
-// （2026-12-05 の E2E 指摘）。上部の入口と、アンカー先のセクションが
-// 出ることを守る。広告主（kind 'advertiser'）には出さない。
 // 「お店ページを見る」は別タブで開くと戻り先が参拝者ページになるため、
 // 消込画面の上に iframe で重ねて開く（2026-12-06 の E2E 指摘）。
 // 押すと重ね表示が開き、閉じると消込画面がそのまま残ることを守る。
@@ -13,6 +9,12 @@
 // 2列グリッドの角丸タイルにする（ピルの縦並びは古く見えるため）。重ね表示を
 // 閉じたら未読を取り直す。重ね表示の URL には埋め込みマーカー
 // （?embed=1）が付き、中の画面が iframe の入れ子を作らない。
+// 2026-12-07 の追加仕様: 編集エリアは画面下部に置かず、「お店ページを
+// 編集／会社情報を編集」のタイルから開く編集パネル（重ね表示）へ
+// 丸ごと移した。消込画面自体に編集エリアが出ないこと、タイルを押すと
+// パネルが開くこと（出店者は AI連携＋お店のプレビュー、広告主は
+// AI連携＋広告プレビュー＋店舗ページプレビュー）、閉じると消込画面に
+// 戻ることを守る。
 import { describe, it, vi, beforeEach, afterEach, expect } from 'vitest';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -134,19 +136,59 @@ function findViewShopButton(container: HTMLElement) {
   );
 }
 
+function findEditButton(container: HTMLElement) {
+  return Array.from(container.querySelectorAll('button')).find((b) =>
+    b.textContent?.includes('お店ページを編集'),
+  );
+}
+
 describe('消込ページのお店ページ導線', () => {
-  it('出店（shop）には上部に「お店ページを見る」「お店ページを編集」が出て、編集セクションにアンカーが付く', async () => {
+  it('出店（shop）には上部に「お店ページを見る」「お店ページを編集」が出て、編集エリアは画面内に出ない', async () => {
     const { container, root } = await renderRedeem();
     // 「お店ページを見る」は別タブのリンクではなくボタン（重ね表示の入口）
     expect(findViewShopButton(container)).toBeDefined();
     expect(
       container.querySelector(`a[href="/e/${EVENT_ID}/exhibitors/shop1"]`),
     ).toBeNull();
-    const editLink = container.querySelector('a[href="#exhibitor-profile"]');
-    expect(editLink?.textContent).toContain('お店ページを編集');
-    const section = container.querySelector('section#exhibitor-profile');
-    expect(section).not.toBeNull();
-    expect(section?.textContent).toContain('お店ページ');
+    // 編集の入口はアンカーではなくボタン（重ね表示の編集パネルを開く）
+    expect(container.querySelector('a[href="#exhibitor-profile"]')).toBeNull();
+    expect(container.querySelector('section#exhibitor-profile')).toBeNull();
+    const editButton = findEditButton(container);
+    expect(editButton).toBeDefined();
+    // 編集エリア（現在の内容の表示）は消込画面自体には出ていない
+    expect(container.textContent).not.toContain('紹介文です');
+    expect(container.textContent).not.toContain('お店のプレビュー');
+    await act(async () => root.unmount());
+  });
+
+  it('「お店ページを編集」を押すと編集パネルが開き、閉じると消込画面に戻る', async () => {
+    const { container, root } = await renderRedeem();
+    const editButton = findEditButton(container);
+    expect(editButton).toBeDefined();
+    await act(async () => {
+      editButton?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    // パネルには AI連携とお店のプレビューが出る（現在の内容も見える）
+    const dialog = container.querySelector('[role="dialog"]');
+    expect(dialog).not.toBeNull();
+    expect(dialog?.textContent).toContain('AI連携');
+    expect(dialog?.textContent).toContain('お店のプレビュー');
+    expect(dialog?.textContent).toContain('紹介文です');
+    // 背面の消込画面はアンマウントされず残っている
+    expect(container.textContent).toContain('テスト屋台');
+    const closeButton = Array.from(dialog!.querySelectorAll('button')).find(
+      (b) => b.textContent === '閉じる',
+    );
+    expect(closeButton).toBeDefined();
+    await act(async () => {
+      closeButton?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+    // 閉じた後も消込画面はそのまま使える
+    expect(findEditButton(container)).toBeDefined();
     await act(async () => root.unmount());
   });
 
@@ -206,7 +248,7 @@ describe('消込ページのお店ページ導線', () => {
     await act(async () => root.unmount());
   });
 
-  it('広告主（advertiser）にはお店ページの入口は出ないが、会社情報のセクション（AI連携・店舗ページプレビュー）が出る', async () => {
+  it('広告主（advertiser）にはお店ページの入口は出ないが、「会社情報を編集」から編集パネル（AI連携・店舗ページプレビュー）が開く', async () => {
     exhibitorKind = 'advertiser';
     const { container, root } = await renderRedeem();
     expect(
@@ -214,12 +256,23 @@ describe('消込ページのお店ページ導線', () => {
     ).toBeNull();
     expect(findViewShopButton(container)).toBeUndefined();
     expect(container.querySelector('a[href="#exhibitor-profile"]')).toBeNull();
-    // 広告主にも編集エリアは出る（会社情報＋AI連携＋店舗ページプレビュー）
-    const section = container.querySelector('section#exhibitor-profile');
-    expect(section).not.toBeNull();
-    expect(section?.textContent).toContain('会社情報');
-    expect(section?.textContent).toContain('AI連携');
-    expect(section?.textContent).toContain('店舗ページプレビュー');
+    expect(container.querySelector('section#exhibitor-profile')).toBeNull();
+    // 編集エリアは消込画面自体には出ていない
+    expect(container.textContent).not.toContain('店舗ページプレビュー');
+    const editButton = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent?.includes('会社情報を編集'),
+    );
+    expect(editButton).toBeDefined();
+    await act(async () => {
+      editButton?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    const dialog = container.querySelector('[role="dialog"]');
+    expect(dialog).not.toBeNull();
+    expect(dialog?.textContent).toContain('AI連携');
+    expect(dialog?.textContent).toContain('店舗ページプレビュー');
     await act(async () => root.unmount());
   });
 });
@@ -283,9 +336,9 @@ describe('消込ページのチャット未読バッジと入口ボタン', () =
     const { container, root } = await renderRedeem();
     const viewButton = findViewShopButton(container);
     expect(viewButton?.style.boxShadow).not.toBe('');
-    const editLink = container.querySelector('a[href="#exhibitor-profile"]');
-    expect((editLink as HTMLElement | null)?.style.boxShadow).not.toBe('');
-    expect((editLink as HTMLElement | null)?.style.boxShadow).toBeDefined();
+    const editButton = findEditButton(container);
+    expect(editButton).toBeDefined();
+    expect(editButton?.style.boxShadow).not.toBe('');
     await act(async () => root.unmount());
   });
 
@@ -303,9 +356,7 @@ describe('消込ページのチャット未読バッジと入口ボタン', () =
     expect(tiles.length).toBe(3);
     expect(tiles).toContain(chatButton);
     expect(tiles).toContain(findViewShopButton(container));
-    expect(tiles).toContain(
-      container.querySelector('a[href="#exhibitor-profile"]'),
-    );
+    expect(tiles).toContain(findEditButton(container));
     for (const tile of tiles) {
       expect((tile as HTMLElement).style.borderRadius).toBe('16px');
     }
