@@ -31,6 +31,7 @@ function eventWith(status: EventConfig['status']): EventConfig {
     siteSettings: {
       themeColor: null,
       colors: null,
+      colorRequest: null,
       topVisual: { mode: 'single', images: [] },
       topBlocks: [],
       mapAddress: '',

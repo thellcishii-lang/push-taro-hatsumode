@@ -164,7 +164,11 @@ describe('site admin screens render', () => {
     });
     expect(dialog!.textContent).toContain('#7a2233');
 
-    // ヘッダーのドラッグで落ちない（jsdom は寸法が 0 なので位置は 0 に制限される）。
+    // ヘッダーのドラッグで落ちない。jsdom は要素の寸法・位置が 0 で
+    // 返るため、掴み位置 (10,10) から (30,50) へ動かすと、パネルは
+    // 画面基準で (20,40) へ動く。縦方向にも動くことの確認を兼ねる
+    // （以前のプレビュー欄内クランプでは、欄の高さ 0 に制限されて
+    // top は 0 のままだった）。
     const header = dialog!.firstElementChild as HTMLElement;
     if (typeof header.setPointerCapture !== 'function') {
       (header as any).setPointerCapture = () => {};
@@ -174,11 +178,14 @@ describe('site admin screens render', () => {
         new MouseEvent('pointerdown', { bubbles: true, clientX: 10, clientY: 10 }),
       );
       header.dispatchEvent(
-        new MouseEvent('pointermove', { bubbles: true, clientX: 30, clientY: 30 }),
+        new MouseEvent('pointermove', { bubbles: true, clientX: 30, clientY: 50 }),
       );
       header.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }));
     });
-    expect(container.querySelector('[role="dialog"]')).not.toBeNull();
+    const moved = container.querySelector('[role="dialog"]') as HTMLElement | null;
+    expect(moved).not.toBeNull();
+    expect(moved!.style.left).toBe('20px');
+    expect(moved!.style.top).toBe('40px');
 
     // 閉じるボタンでパネルが消える。
     const close = dialog!.querySelector('button[aria-label="閉じる"]');
@@ -189,7 +196,7 @@ describe('site admin screens render', () => {
     expect(container.querySelector('[role="dialog"]')).toBeNull();
   });
 
-  it('テーマカラーのパネルを開いてもプレビューより下のセクションが描画され、パネルは欄内に収まる', async () => {
+  it('テーマカラーのパネルを開いてもプレビューより下のセクションが描画され、パネルは画面内に収まる', async () => {
     const { default: Page } = await import('./page');
     const { container } = await renderPage(React.createElement(Page));
 
@@ -215,13 +222,83 @@ describe('site admin screens render', () => {
     expect(previewSection!.contains(dialog)).toBe(true);
     expect(previewSection!.querySelector('iframe')).not.toBeNull();
 
-    // (c) パネルはプレビュー欄の高さを超えないよう制限され、
-    // はみ出す内容はパネル内側でスクロールする。
-    expect(dialog!.style.maxHeight).toBe('calc(100% - 24px)');
+    // (c) パネルは画面（ビューポート）基準で浮き、高さは画面の
+    // 高さを超えないよう制限され、はみ出す内容はパネル内側で
+    // スクロールする（プレビュー欄には閉じ込めない）。
+    expect(dialog!.style.position).toBe('fixed');
+    expect(dialog!.style.maxHeight).toBe('calc(100dvh - 24px)');
     expect(dialog!.style.display).toBe('flex');
     expect(dialog!.style.flexDirection).toBe('column');
     const content = dialog!.lastElementChild as HTMLElement;
     expect(content.style.overflowY).toBe('auto');
+  });
+
+  it('「AIに伝える」で選んだ色が色リクエストとして保存され、伝えた色が表示される', async () => {
+    // PUT は送られた設定一式をそのまま返し、送信内容を捕捉する
+    let putBody: any = null;
+    vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+      const p = String(path);
+      if (p.endsWith('/site-settings')) {
+        if (init?.method === 'PUT') {
+          putBody = JSON.parse(String(init.body));
+          return jsonResponse({
+            siteEnabled: true,
+            siteSettings: putBody.siteSettings,
+          });
+        }
+        return jsonResponse({ siteEnabled: true, siteSettings: settings });
+      }
+      if (p.endsWith('/site-pages')) return jsonResponse({ pages: [sitePage] });
+      if (p.endsWith('/site/theme-posts')) return jsonResponse({ posts: [] });
+      if (p.endsWith('/custom-domain')) return jsonResponse({ domain: null });
+      if (p.endsWith('/chat/settings'))
+        return jsonResponse({ chat: settings.chat, billingOptionEnabled: false });
+      if (p.endsWith('/site-seo'))
+        return jsonResponse({
+          seo: settings.seo,
+          defaults: { title: '自動タイトル', description: '自動説明', keywords: '自動' },
+        });
+      if (p.match(/\/api\/events\/[^/]+$/)) return jsonResponse({ event: { name: '飯能神社' } });
+      return jsonResponse({});
+    });
+
+    const { default: Page } = await import('./page');
+    const { container } = await renderPage(React.createElement(Page));
+
+    const toggle = [...container.querySelectorAll('button[aria-expanded]')].find(
+      (b) => b.textContent?.includes('テーマカラー'),
+    );
+    expect(toggle).toBeDefined();
+    await act(async () => {
+      toggle!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    const dialog = container.querySelector('[role="dialog"]');
+    expect(dialog).not.toBeNull();
+    // まだ伝えていないので「AIへ伝えた色」は出ていない
+    expect(dialog!.textContent).not.toContain('AIへ伝えた色');
+
+    const send = [...dialog!.querySelectorAll('button')].find((b) =>
+      b.textContent?.includes('AIに伝える'),
+    );
+    expect(send).toBeDefined();
+    await act(async () => {
+      send!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+
+    // 現在のテーマカラー（#8e2a32）が theme 宛の色リクエストとして保存された
+    expect(putBody).not.toBeNull();
+    expect(putBody.siteSettings.colorRequest.hex).toBe('#8e2a32');
+    expect(putBody.siteSettings.colorRequest.area).toBe('theme');
+    expect(
+      Number.isNaN(Date.parse(putBody.siteSettings.colorRequest.updatedAt)),
+    ).toBe(false);
+    // パネルに伝えた色と完了の案内が出る
+    expect(dialog!.textContent).toContain('AIへ伝えた色');
+    expect(dialog!.textContent).toContain('#8e2a32');
+    expect(dialog!.textContent).toContain('AIに伝えました');
   });
 
   it('特設サイト設定TOP (site) renders with real-ish data', async () => {

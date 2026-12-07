@@ -12,6 +12,7 @@ import {
   emptySiteSettings,
   extractAreaNames,
   normalizeSiteBlocks,
+  normalizeSiteColorRequest,
   normalizeSiteColors,
   normalizeSiteEnabled,
   normalizeSiteLegal,
@@ -22,6 +23,7 @@ import {
   normalizeThemePostInput,
   normalizeTokusho,
   parseSiteBlocks,
+  parseSiteColorRequest,
   parseSiteColors,
   parseSiteEnabled,
   parseSiteLegal,
@@ -284,6 +286,80 @@ describe('settings', () => {
     expect(parseSiteSettings(settings)).toEqual(settings);
     expect(parseSiteSettings({}).colors).toBeNull();
     expect(emptySiteSettings().colors).toBeNull();
+  });
+
+  it('色リクエストは色・対象・日時がそろったときだけ残し、ISOに正規化する', () => {
+    // 未指定・null・オブジェクトでない場合は null（未送信）
+    expect(normalizeSiteColorRequest(undefined)).toBeNull();
+    expect(normalizeSiteColorRequest(null)).toBeNull();
+    expect(normalizeSiteColorRequest('#ff4500')).toBeNull();
+    expect(parseSiteColorRequest(undefined)).toBeNull();
+    expect(parseSiteColorRequest(null)).toBeNull();
+    // 正常系: 色は小文字化、日時は ISO 8601 に正規化される
+    expect(
+      normalizeSiteColorRequest({
+        hex: '#FF4500',
+        area: 'theme',
+        updatedAt: '2026-12-07T11:03:00+09:00',
+      }),
+    ).toEqual({
+      hex: '#ff4500',
+      area: 'theme',
+      updatedAt: '2026-12-07T02:03:00.000Z',
+    });
+    // colors のキーも対象にできる
+    expect(
+      parseSiteColorRequest({
+        hex: '#8a5a2b',
+        area: 'themeBox',
+        updatedAt: '2026-12-07T02:03:00.000Z',
+      }),
+    ).toEqual({
+      hex: '#8a5a2b',
+      area: 'themeBox',
+      updatedAt: '2026-12-07T02:03:00.000Z',
+    });
+    // どれか1つでも形式が合わなければ、リクエスト自体を null に倒す
+    expect(
+      normalizeSiteColorRequest({
+        hex: '変な色',
+        area: 'theme',
+        updatedAt: '2026-12-07T02:03:00.000Z',
+      }),
+    ).toBeNull();
+    expect(
+      normalizeSiteColorRequest({
+        hex: '#ff4500',
+        area: '背景ぜんぶ',
+        updatedAt: '2026-12-07T02:03:00.000Z',
+      }),
+    ).toBeNull();
+    expect(
+      normalizeSiteColorRequest({
+        hex: '#ff4500',
+        area: 'theme',
+        updatedAt: '2026年12月7日',
+      }),
+    ).toBeNull();
+    expect(
+      parseSiteColorRequest({ hex: '#ff4500', area: 'theme' }),
+    ).toBeNull();
+    // 設定一式の往復でも落ちない
+    const settings = normalizeSiteSettings({
+      colorRequest: {
+        hex: '#FF4500',
+        area: 'theme',
+        updatedAt: '2026-12-07T11:03:00+09:00',
+      },
+    });
+    expect(settings.colorRequest).toEqual({
+      hex: '#ff4500',
+      area: 'theme',
+      updatedAt: '2026-12-07T02:03:00.000Z',
+    });
+    expect(parseSiteSettings(settings)).toEqual(settings);
+    expect(parseSiteSettings({}).colorRequest).toBeNull();
+    expect(emptySiteSettings().colorRequest).toBeNull();
   });
 
   it('告知の日付形式が違うと弾き、空行は捨てる', () => {

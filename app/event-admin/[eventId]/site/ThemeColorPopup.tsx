@@ -1,20 +1,25 @@
 'use client';
 
 // app/event-admin/[eventId]/site/ThemeColorPopup.tsx
-// テーマカラーの操作一式を、プレビューの上に重ねて出す浮動パネル。
-// ヘッダーを掴むとプレビュー欄の中でドラッグして動かせる
-// （マウス・タッチ両対応、パネルが欄の外にはみ出さないよう制限）。
-// パネルの高さはプレビュー欄の中に収まるよう制限し（maxHeight）、
-// はみ出す分はパネル内側をスクロールさせる。欄の外にはみ出して
-// 下のセクションを覆ったり、スクロール操作を奪ったりしないため。
+// テーマカラーの操作一式を、画面の上に重ねて出す浮動パネル。
+// 開いた直後はプレビュー欄の右上に重ねて出し、ヘッダーを掴むと
+// 画面（ビューポート）の中を自在にドラッグして動かせる
+// （マウス・タッチ両対応、画面の外にはみ出さないよう制限）。
+// 以前はプレビュー欄の中に閉じ込めていたが、パネルの高さが欄の
+// 高さとほぼ同じで、縦にはほとんど動かせなかったため画面全体に広げた。
+// パネルの高さは画面の高さに収まるよう制限し（maxHeight）、
+// はみ出す分はパネル内側をスクロールさせる。
 // 色を変えると親（サイト編集画面）の state が変わり、プレビューへ
 // postMessage で送られてその場で配色が組み直る。保存は従来どおり
 // 画面下部の保存ボタン（siteSettings の themeColor = 16進1値）。
 // 開閉と位置はこの部品内の state だけに持ち、保存はしない。
-import { useRef, useState } from 'react';
+// 「AIに伝える」は、選んだ色を siteSettings.colorRequest に保存する
+// 別経路。連携中の AI が色の変更を頼まれたときに、その色を読む。
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import { adminText } from '@/lib/ui-text';
 import type { Locale } from '@/lib/i18n';
+import type { SiteColorRequest } from '@/lib/event-site';
 import { ThemeColorWheel } from './ThemeColorWheel';
 import { siteInputStyle, siteLabelStyle } from './site-admin-common';
 
@@ -66,6 +71,10 @@ export function ThemeColorPopup({
   onApply,
   onClose,
   boundsRef,
+  colorRequest,
+  onSendColorRequest,
+  colorRequestBusy,
+  colorRequestMessage,
 }: {
   locale: Locale;
   /** 現在のテーマカラー（未設定は null） */
@@ -77,60 +86,86 @@ export function ThemeColorPopup({
   onHexChange: (raw: string) => void;
   onApply: (value: string | null) => void;
   onClose: () => void;
-  /** ドラッグの可動範囲になる要素（プレビュー欄） */
+  /** 開いた直後の表示位置の基準になる要素（プレビュー欄） */
   boundsRef: RefObject<HTMLElement | null>;
+  /** AIへ伝えた色のリクエスト（未送信は null） */
+  colorRequest: SiteColorRequest | null;
+  /** 「AIに伝える」押下（現在選んでいる色をリクエストとして保存する） */
+  onSendColorRequest: () => void;
+  /** 色リクエストの保存中 */
+  colorRequestBusy: boolean;
+  /** 色リクエストの保存結果の案内（成功・失敗の文面。無ければ空） */
+  colorRequestMessage: string;
 }) {
   const panelRef = useRef<HTMLDivElement | null>(null);
-  /** パネルの左上位置（プレビュー欄の内側基準）。null = 既定位置（右上）。 */
+  /** パネルの左上位置（画面＝ビューポート基準）。null = 初期配置の前。 */
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
   /** ドラッグ中の掴み位置とポインタのずれ。 */
   const dragRef = useRef<{ dx: number; dy: number } | null>(null);
+  /** 初期配置をしたかどうか（マウント時に1回だけ）。 */
+  const placedRef = useRef(false);
 
+  /** 画面（ビューポート）の内側に収まるよう位置を丸める。 */
   const clampPos = (x: number, y: number) => {
-    const bounds = boundsRef.current;
     const panel = panelRef.current;
-    if (!bounds || !panel) return { x: Math.max(0, x), y: Math.max(0, y) };
-    const maxX = Math.max(0, bounds.clientWidth - panel.offsetWidth);
-    const maxY = Math.max(0, bounds.clientHeight - panel.offsetHeight);
+    if (!panel) return { x: Math.max(0, x), y: Math.max(0, y) };
+    const maxX = Math.max(0, window.innerWidth - panel.offsetWidth);
+    const maxY = Math.max(0, window.innerHeight - panel.offsetHeight);
     return {
       x: Math.min(Math.max(0, x), maxX),
       y: Math.min(Math.max(0, y), maxY),
     };
   };
 
+  // 開いた直後はプレビュー欄の右上に重ねる。パネルはこの部品が
+  // 開かれたときにだけ描画される（サーバー描画には現れない）ため、
+  // レイアウト確定直後の配置で問題ない。
+  useLayoutEffect(() => {
+    if (placedRef.current) return;
+    placedRef.current = true;
+    const panel = panelRef.current;
+    if (!panel) return;
+    const boundsRect = boundsRef.current?.getBoundingClientRect();
+    const x = boundsRect
+      ? boundsRect.right - panel.offsetWidth - 12
+      : window.innerWidth - panel.offsetWidth - 12;
+    const y = boundsRect ? boundsRect.top + 12 : 12;
+    setPos(clampPos(x, y));
+    // 初期配置はマウント時に1回だけ。clampPos は ref と window しか
+    // 使わないため、初回の定義で固定してよい。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // 画面サイズが変わったら、パネルが画面の外に残らないよう寄せ直す。
+  useEffect(() => {
+    const onResize = () => {
+      setPos((prev) => (prev ? clampPos(prev.x, prev.y) : prev));
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+    // clampPos は ref と window しか使わないため、初回の定義で固定してよい。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const handleHeaderPointerDown = (e: React.PointerEvent<HTMLElement>) => {
     // 閉じるボタンなど、ヘッダー内のボタン操作ではドラッグを始めない。
     if ((e.target as HTMLElement).closest('button')) return;
     const panel = panelRef.current;
-    const bounds = boundsRef.current;
-    if (!panel || !bounds) return;
+    if (!panel) return;
     const panelRect = panel.getBoundingClientRect();
-    const boundsRect = bounds.getBoundingClientRect();
     dragRef.current = {
       dx: e.clientX - panelRect.left,
       dy: e.clientY - panelRect.top,
     };
-    // 既定位置（右上）からでも、掴んだ瞬間の見た目の位置を引き継ぐ。
-    setPos(
-      clampPos(
-        panelRect.left - boundsRect.left,
-        panelRect.top - boundsRect.top,
-      ),
-    );
+    // 掴んだ瞬間の見た目の位置（ビューポート基準）をそのまま引き継ぐ。
+    setPos(clampPos(panelRect.left, panelRect.top));
     e.currentTarget.setPointerCapture(e.pointerId);
   };
 
   const handleHeaderPointerMove = (e: React.PointerEvent<HTMLElement>) => {
     const drag = dragRef.current;
-    const bounds = boundsRef.current;
-    if (!drag || !bounds) return;
-    const boundsRect = bounds.getBoundingClientRect();
-    setPos(
-      clampPos(
-        e.clientX - boundsRect.left - drag.dx,
-        e.clientY - boundsRect.top - drag.dy,
-      ),
-    );
+    if (!drag) return;
+    setPos(clampPos(e.clientX - drag.dx, e.clientY - drag.dy));
   };
 
   const endDrag = () => {
@@ -143,11 +178,11 @@ export function ThemeColorPopup({
       role="dialog"
       aria-label={adminText(locale, 'siteThemeColorLabel')}
       style={{
-        position: 'absolute',
+        position: 'fixed',
         ...(pos ? { left: pos.x, top: pos.y } : { top: 12, right: 12 }),
         width: PANEL_WIDTH,
-        maxWidth: 'calc(100% - 16px)',
-        maxHeight: 'calc(100% - 24px)',
+        maxWidth: 'calc(100vw - 16px)',
+        maxHeight: 'calc(100dvh - 24px)',
         display: 'flex',
         flexDirection: 'column',
         backgroundColor: '#ffffff',
@@ -334,6 +369,59 @@ export function ThemeColorPopup({
         <p style={{ fontSize: 13, color: '#475569', marginTop: 12 }}>
           {color ?? adminText(locale, 'siteThemeColorUnset')}
         </p>
+        <div
+          style={{
+            marginTop: 16,
+            borderTop: '1px solid #e2e8f0',
+            paddingTop: 14,
+          }}
+        >
+          <button
+            type="button"
+            style={{
+              ...smallButtonStyle,
+              cursor: !color || colorRequestBusy ? 'default' : 'pointer',
+              opacity: !color || colorRequestBusy ? 0.55 : 1,
+            }}
+            disabled={!color || colorRequestBusy}
+            onClick={onSendColorRequest}
+          >
+            {adminText(locale, 'siteThemeColorSendToAiButton')}
+          </button>
+          <p style={{ fontSize: 12.5, color: '#475569', marginTop: 8 }}>
+            {adminText(locale, 'siteThemeColorSendToAiNote')}
+          </p>
+          {colorRequest && (
+            <p
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 7,
+                fontSize: 13,
+                color: '#0f172a',
+                marginTop: 8,
+              }}
+            >
+              <span
+                style={{
+                  width: 14,
+                  height: 14,
+                  borderRadius: '50%',
+                  backgroundColor: colorRequest.hex,
+                  border: '1px solid rgba(15, 23, 42, 0.25)',
+                  flexShrink: 0,
+                }}
+              />
+              {adminText(locale, 'siteThemeColorSentToAiLabel')}:{' '}
+              {colorRequest.hex}
+            </p>
+          )}
+          {colorRequestMessage && (
+            <p style={{ fontSize: 12.5, color: '#475569', marginTop: 6 }}>
+              {colorRequestMessage}
+            </p>
+          )}
+        </div>
       </div>
     </div>
   );

@@ -151,6 +151,65 @@ describe('PUT /api/ai/v1/events/[eventId]/site-settings', () => {
     expect(patch.siteSettings.colors.registerButton).toBe('#ff4500');
   });
 
+  it('色リクエスト（colorRequest）を GET で読み、PUT で往復できる', async () => {
+    const stored = {
+      ...emptySiteSettings(),
+      colorRequest: {
+        hex: '#ff4500',
+        area: 'theme' as const,
+        updatedAt: '2026-12-07T02:03:00.000Z',
+      },
+    };
+    mocks.requireAiEditKey.mockResolvedValue({
+      keyId: 'aikey_1',
+      keyLabel: '自宅のClaude',
+      event: {
+        id: EVENT_ID,
+        ownerUid: 'owner-1',
+        siteEnabled: true,
+        siteSettings: stored,
+      },
+    });
+    const getResponse = await GET(
+      new Request(`http://localhost/api/ai/v1/events/${EVENT_ID}/site-settings`, {
+        headers: { 'X-AI-Key': 'secret' },
+      }),
+      { params: Promise.resolve({ eventId: EVENT_ID }) },
+    );
+    expect(getResponse.status).toBe(200);
+    const getBody = await getResponse.json();
+    expect(getBody.siteSettings.colorRequest).toEqual({
+      hex: '#ff4500',
+      area: 'theme',
+      updatedAt: '2026-12-07T02:03:00.000Z',
+    });
+
+    // AI が色リクエストを読んでテーマカラーへ適用する往復:
+    // colorRequest は消さずにそのまま含めて送る
+    const siteSettings = {
+      ...emptySiteSettings(),
+      themeColor: '#FF4500',
+      colorRequest: {
+        hex: '#FF4500',
+        area: 'theme',
+        updatedAt: '2026-12-07T12:00:00+09:00',
+      },
+    };
+    const response = await PUT(putRequest({ siteSettings }), {
+      params: Promise.resolve({ eventId: EVENT_ID }),
+    });
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.siteSettings.colorRequest).toEqual({
+      hex: '#ff4500',
+      area: 'theme',
+      updatedAt: '2026-12-07T03:00:00.000Z',
+    });
+    expect(body.summary).toContain('色リクエストを #ff4500 に更新しました');
+    const [, patch] = mocks.updateEvent.mock.calls[0];
+    expect(patch.siteSettings.colorRequest.hex).toBe('#ff4500');
+  });
+
   it('色のキーが形式違いでも null に倒して保存する（全体は弾かない）', async () => {
     const siteSettings = {
       ...emptySiteSettings(),
