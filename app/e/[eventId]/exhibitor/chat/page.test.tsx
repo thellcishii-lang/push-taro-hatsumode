@@ -1,12 +1,16 @@
 // @vitest-environment jsdom
-// 出店者チャットの会話セクションのレイアウトテスト。
+// 出店者チャットの会話画面のレイアウトテスト。
 // 2026-12-06 の E2E 指摘（参拝者側と同じ）: 会話がページの流れの中に
-// あり、発言が増えると入力欄が下がってしまう。会話セクションは
-// 高さ固定の縦並びにし、発言一覧だけが内部でスクロールして、
-// 入力欄はセクションの下部に固定する。
-// 同日の追加指摘: この画面は消込画面の重ね表示（iframe）の中で開かれる
-// ため、特設サイト入口は埋め込み表示では通常リンクに切り替わり、
-// iframe の入れ子を作らないことを守る。
+// あり、発言が増えると入力欄が下がってしまう。会話は高さ固定の
+// 縦並びにし、発言一覧だけが内部でスクロールして、入力欄は下部に
+// 固定する。
+// 2026-12-07 の E2E 指摘: 会話は一覧の下に差し込むのではなく、
+// 全画面のトーク画面に切り替え、戻るボタンで一覧に戻る形にする。
+// また、この画面は消込画面の重ね表示（iframe）の中で開かれるため、
+// 特設サイト入口は埋め込み表示では通常リンクに切り替わり、
+// iframe の入れ子を作らないことを守る。埋め込み表示ではハブ上部の
+// 「←」（消込画面への戻り）も出さない。外へ出るのは重ね表示側の
+// 右上「閉じる」だけ（トーク画面から一覧への戻るは残す）。
 import { describe, it, vi, beforeEach, afterEach, expect } from 'vitest';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -133,20 +137,24 @@ async function renderPage() {
   return { container, root };
 }
 
-describe('出店者チャットの会話セクション', () => {
+async function openConversation(container: HTMLElement) {
+  const row = [...container.querySelectorAll('button')].find((b) =>
+    b.textContent?.includes('参拝者A'),
+  );
+  expect(row).toBeDefined();
+  await act(async () => {
+    row!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  });
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 0));
+  });
+}
+
+describe('出店者チャットの会話画面', () => {
   it('会話は高さ固定の縦並びで、一覧だけが内部スクロールし、入力欄は下部の固定枠にある', async () => {
     const { container, root } = await renderPage();
     // トーク一覧の行をタップして会話を開く
-    const row = [...container.querySelectorAll('button')].find((b) =>
-      b.textContent?.includes('参拝者A'),
-    );
-    expect(row).toBeDefined();
-    await act(async () => {
-      row!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    });
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 0));
-    });
+    await openConversation(container);
 
     const input = container.querySelector<HTMLInputElement>(
       'input[type="text"]',
@@ -173,6 +181,74 @@ describe('出店者チャットの会話セクション', () => {
       block = block.parentElement!;
     }
     expect(block.style.flexShrink).toBe('0');
+    await act(async () => root.unmount());
+  });
+
+  it('行を選ぶと全画面のトーク画面に切り替わり、戻るボタンで一覧に戻る', async () => {
+    const { container, root } = await renderPage();
+    // 一覧ではハブの見出し（h1）がある
+    expect(container.querySelector('h1')).not.toBeNull();
+
+    await openConversation(container);
+
+    // トーク画面では一覧（h1・行）は消え、戻るボタンが出る
+    expect(container.querySelector('h1')).toBeNull();
+    const back = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="back"]',
+    );
+    expect(back).not.toBeNull();
+
+    await act(async () => {
+      back!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+
+    // 一覧に戻る
+    expect(container.querySelector('h1')).not.toBeNull();
+    const rowAgain = [...container.querySelectorAll('button')].find((b) =>
+      b.textContent?.includes('参拝者A'),
+    );
+    expect(rowAgain).toBeDefined();
+    await act(async () => root.unmount());
+  });
+});
+
+describe('ハブ上部の戻る矢印と埋め込み表示', () => {
+  it('通常表示では消込画面への「←」リンクがある', async () => {
+    const { container, root } = await renderPage();
+    const link = container.querySelector(
+      `a[aria-label="back"][href="/e/${EVENT_ID}/redeem"]`,
+    );
+    expect(link).not.toBeNull();
+    await act(async () => root.unmount());
+  });
+
+  it('埋め込み表示（?embed=1）ではハブ上部の「←」を出さない', async () => {
+    window.history.replaceState(null, '', '/?embed=1');
+    const { container, root } = await renderPage();
+    expect(
+      container.querySelector(`a[href="/e/${EVENT_ID}/redeem"]`),
+    ).toBeNull();
+    await act(async () => root.unmount());
+  });
+
+  it('埋め込み表示でもトーク画面から一覧への戻るボタンは残る', async () => {
+    window.history.replaceState(null, '', '/?embed=1');
+    const { container, root } = await renderPage();
+    await openConversation(container);
+    const back = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="back"]',
+    );
+    expect(back).not.toBeNull();
+    await act(async () => {
+      back!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(container.querySelector('h1')).not.toBeNull();
     await act(async () => root.unmount());
   });
 });

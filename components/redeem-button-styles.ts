@@ -4,8 +4,11 @@
 // リンク風で「UI に見えない・ショボい」。消込画面全体のボタンを、
 // 影と立体感のある「浮いた感じ」のボタンに統一する。
 // 色は画面の既存トーン（白地＋ブランド色 #B3352B）に合わせる。
+// 2026-12-07 の追加指摘: 白地のピルは白い画面の上ではボタンに
+// 見えない（「ダサいまま」）。入口ボタンはブランド色の薄い色地＋
+// 濃いめの枠線にして、白背景でもボタンとして読めるようにする。
 
-/** 入口ボタン（白地の浮いたピル）。文字色は呼び出し側が上書きする。 */
+/** 入口ボタン（ブランド色の色地の浮いたピル）。文字色は呼び出し側が上書きする。 */
 export const redeemEntryButtonStyle: React.CSSProperties = {
   display: 'inline-flex',
   alignItems: 'center',
@@ -14,8 +17,8 @@ export const redeemEntryButtonStyle: React.CSSProperties = {
   fontSize: 14,
   fontWeight: 800,
   borderRadius: 999,
-  border: '1px solid #e2e8f0',
-  backgroundColor: '#ffffff',
+  border: '1px solid #dfa49c',
+  backgroundColor: '#fbeae8',
   color: '#B3352B',
   boxShadow:
     '0 3px 8px rgba(15, 23, 42, 0.16), 0 1px 2px rgba(15, 23, 42, 0.10)',

@@ -6,7 +6,12 @@
 // チャット）・お題・SNS投稿を行に並べ、新着が上に来る。
 // 行は「アイコン＋名前＋ひとこと」、右端に最終活動時刻と未読数。
 // 背景は黒（ダーク）で統一する。
-// 上部には戻る導線と特設サイト入口（アプリ内ビューアで開く）。
+// 行を選ぶと会話は全画面のトーク画面に切り替わり、トーク画面の
+// 戻るボタンで一覧に戻る（参拝者側のハブと同じ形。2026-12-07 の
+// E2E 指摘で、一覧の下に会話が差し込まれる形から改めた）。
+// 埋め込み表示（消込画面の重ね表示の中）では、ハブ上部の「←」は
+// 出さない。外へ出るのは重ね表示側の右上「閉じる」だけにする
+// （トーク画面から一覧への戻るボタンは埋め込みでも残す）。
 // 会話は相手が左（アイコン＋名前）、自分が右。入力欄は LINE 式で
 // 「＋」からカメラ/写真（画像メッセージ）を送れる。
 // ログインは消込画面と同じセッション（exhibitor-login の
@@ -113,6 +118,16 @@ const smallButtonStyle: React.CSSProperties = {
   cursor: 'pointer',
 };
 
+const talkBackButtonStyle: React.CSSProperties = {
+  fontSize: 20,
+  fontWeight: 700,
+  color: '#f5f5f5',
+  background: 'none',
+  border: 'none',
+  cursor: 'pointer',
+  padding: '2px 6px 2px 0',
+};
+
 export default function ExhibitorChatPage() {
   const params = useParams<{ eventId: string }>();
   const eventId = params.eventId;
@@ -130,7 +145,6 @@ export default function ExhibitorChatPage() {
   // 消込画面の重ね表示（iframe）の中で開かれた場合は、特設サイト入口を
   // 通常遷移にして iframe の入れ子を作らない（lib/site-viewer.ts 参照）
   const embedded = useEmbeddedView();
-  const conversationRef = useRef<HTMLDivElement>(null);
   const threadListRef = useRef<HTMLDivElement>(null);
   const lastThreadMessageIdRef = useRef<string | null>(null);
 
@@ -241,15 +255,6 @@ export default function ExhibitorChatPage() {
   const selectedThread =
     summary?.threads.find((t) => t.id === selectedId) ?? null;
 
-  const scrollToConversation = () => {
-    requestAnimationFrame(() => {
-      conversationRef.current?.scrollIntoView({
-        behavior: 'smooth',
-        block: 'start',
-      });
-    });
-  };
-
   const sendReply = async (
     text: string,
     imageUrl: string | null,
@@ -325,7 +330,6 @@ export default function ExhibitorChatPage() {
       const thread = data.thread as { id?: string } | undefined;
       if (thread?.id) {
         setSelectedId(thread.id);
-        scrollToConversation();
       }
     } catch (e) {
       setActionMessage(
@@ -459,7 +463,6 @@ export default function ExhibitorChatPage() {
       );
       if (thread) {
         setSelectedId(thread.id);
-        scrollToConversation();
       } else {
         void startOrganizerThread();
       }
@@ -467,12 +470,10 @@ export default function ExhibitorChatPage() {
     }
     if (row.kind === 'customer') {
       setSelectedId(row.key.split(':')[1] ?? null);
-      scrollToConversation();
       return;
     }
     if (row.kind === 'open') {
       setShowRoom(true);
-      scrollToConversation();
       return;
     }
     if (row.kind === 'theme') {
@@ -510,80 +511,275 @@ export default function ExhibitorChatPage() {
     translations: m.translations,
   }));
 
+  // 会話（1対1トーク／オープンチャット）を開いている間は、一覧を
+  // 隠して全画面のトーク画面に切り替える（参拝者側と同じ形）。
+  const roomOpen = showRoom && !!summary?.roomAvailable;
+  const inTalk = selectedThread !== null || roomOpen;
+
+  const backToList = () => {
+    setSelectedId(null);
+    setShowRoom(false);
+  };
+
   return (
-    <main style={hubContainerStyle}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-        <a
-          href={`/e/${eventId}/redeem`}
-          aria-label="back"
-          style={{
-            fontSize: 20,
-            fontWeight: 700,
-            color: '#f5f5f5',
-            textDecoration: 'none',
-            padding: '2px 6px 2px 0',
-          }}
-        >
-          ←
-        </a>
-        <h1 style={{ fontSize: 20, fontWeight: 800, margin: 0, flex: 1 }}>
-          💬 {redeemText(locale, 'chatTitle')}
-          {summary && summary.totalUnread > 0 && (
-            <span
-              style={{
-                marginLeft: 8,
-                backgroundColor: '#dc2626',
-                color: '#fff',
-                fontSize: 12.5,
-                fontWeight: 800,
-                borderRadius: 999,
-                padding: '2px 9px',
-                verticalAlign: 'middle',
-              }}
-            >
-              {summary.totalUnread}
-            </span>
+    <main
+      style={
+        inTalk
+          ? {
+              ...hubContainerStyle,
+              height: '100dvh',
+              display: 'flex',
+              flexDirection: 'column',
+            }
+          : hubContainerStyle
+      }
+    >
+      {!inTalk && (
+        <>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            {!embedded && (
+              <a
+                href={`/e/${eventId}/redeem`}
+                aria-label="back"
+                style={{
+                  fontSize: 20,
+                  fontWeight: 700,
+                  color: '#f5f5f5',
+                  textDecoration: 'none',
+                  padding: '2px 6px 2px 0',
+                }}
+              >
+                ←
+              </a>
+            )}
+            <h1 style={{ fontSize: 20, fontWeight: 800, margin: 0, flex: 1 }}>
+              💬 {redeemText(locale, 'chatTitle')}
+              {summary && summary.totalUnread > 0 && (
+                <span
+                  style={{
+                    marginLeft: 8,
+                    backgroundColor: '#dc2626',
+                    color: '#fff',
+                    fontSize: 12.5,
+                    fontWeight: 800,
+                    borderRadius: 999,
+                    padding: '2px 9px',
+                    verticalAlign: 'middle',
+                  }}
+                >
+                  {summary.totalUnread}
+                </span>
+              )}
+            </h1>
+            {summary?.siteEnabled &&
+              (embedded ? (
+                <a
+                  href={withEmbedMarker(specialSiteUrl(eventId))}
+                  style={{
+                    padding: '7px 12px',
+                    fontSize: 12.5,
+                    fontWeight: 700,
+                    borderRadius: 999,
+                    border: '1px solid #404040',
+                    backgroundColor: '#171717',
+                    color: '#f5f5f5',
+                    cursor: 'pointer',
+                    flexShrink: 0,
+                    textDecoration: 'none',
+                  }}
+                >
+                  🌐 {redeemText(locale, 'siteViewButton')}
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setSiteOpen(true)}
+                  style={{
+                    padding: '7px 12px',
+                    fontSize: 12.5,
+                    fontWeight: 700,
+                    borderRadius: 999,
+                    border: '1px solid #404040',
+                    backgroundColor: '#171717',
+                    color: '#f5f5f5',
+                    cursor: 'pointer',
+                    flexShrink: 0,
+                  }}
+                >
+                  🌐 {redeemText(locale, 'siteViewButton')}
+                </button>
+              ))}
+          </div>
+
+          {summary?.chat.shopMode === 'paid' && (
+            <section style={darkCardStyle}>
+              <h2 style={{ fontSize: 15, fontWeight: 800, margin: 0 }}>
+                {redeemText(locale, 'chatActivateTitle')}
+                {summary.exhibitor.chatActive && (
+                  <span
+                    style={{
+                      marginLeft: 8,
+                      fontSize: 12,
+                      fontWeight: 800,
+                      color: '#4ade80',
+                    }}
+                  >
+                    {redeemText(locale, 'chatActiveLabel')}
+                  </span>
+                )}
+              </h2>
+              <p style={{ fontSize: 13.5, lineHeight: 1.7, marginTop: 8 }}>
+                {redeemText(locale, 'chatActivateNote')}
+                {summary.chat.shopChatPrice != null &&
+                  ` ¥${summary.chat.shopChatPrice.toLocaleString()}`}
+              </p>
+              <button
+                type="button"
+                style={smallButtonStyle}
+                disabled={busy}
+                onClick={() =>
+                  void toggleActive(!summary.exhibitor.chatActive)
+                }
+              >
+                {summary.exhibitor.chatActive
+                  ? redeemText(locale, 'chatDeactivateButton')
+                  : redeemText(locale, 'chatActivateButton')}
+              </button>
+            </section>
           )}
-        </h1>
-        {summary?.siteEnabled &&
-          (embedded ? (
-            <a
-              href={withEmbedMarker(specialSiteUrl(eventId))}
-              style={{
-                padding: '7px 12px',
-                fontSize: 12.5,
-                fontWeight: 700,
-                borderRadius: 999,
-                border: '1px solid #404040',
-                backgroundColor: '#171717',
-                color: '#f5f5f5',
-                cursor: 'pointer',
-                flexShrink: 0,
-                textDecoration: 'none',
-              }}
-            >
-              🌐 {redeemText(locale, 'siteViewButton')}
-            </a>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setSiteOpen(true)}
-              style={{
-                padding: '7px 12px',
-                fontSize: 12.5,
-                fontWeight: 700,
-                borderRadius: 999,
-                border: '1px solid #404040',
-                backgroundColor: '#171717',
-                color: '#f5f5f5',
-                cursor: 'pointer',
-                flexShrink: 0,
-              }}
-            >
-              🌐 {redeemText(locale, 'siteViewButton')}
-            </button>
-          ))}
-      </div>
+
+          {summary && rows.length === 0 && (
+            <p style={{ fontSize: 14, color: '#a3a3a3', marginTop: 14 }}>
+              {redeemText(locale, 'chatInboxEmpty')}
+            </p>
+          )}
+          {summary && rows.length > 0 && (
+            <div style={{ marginTop: 8 }}>
+              {rows.map((row) => {
+                const time = formatHubTime(
+                  row.lastActivityAt,
+                  new Date(),
+                  redeemText(locale, 'hubYesterday'),
+                );
+                return (
+                  <button
+                    key={row.key}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => handleRow(row)}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 12,
+                      width: '100%',
+                      padding: '10px 4px',
+                      borderBottom: '1px solid #262626',
+                      borderTop: 'none',
+                      borderLeft: 'none',
+                      borderRight: 'none',
+                      background: 'none',
+                      color: '#f5f5f5',
+                      textAlign: 'left',
+                      cursor: 'pointer',
+                      boxSizing: 'border-box',
+                    }}
+                  >
+                    <span
+                      aria-hidden
+                      style={{
+                        flexShrink: 0,
+                        width: 48,
+                        height: 48,
+                        borderRadius: '50%',
+                        backgroundColor: '#262626',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontSize: 23,
+                      }}
+                    >
+                      {row.icon}
+                    </span>
+                    <span style={{ flex: 1, minWidth: 0 }}>
+                      <span
+                        style={{
+                          display: 'block',
+                          fontSize: 15,
+                          fontWeight: 700,
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {row.name}
+                      </span>
+                      {row.comment && (
+                        <span
+                          style={{
+                            display: 'block',
+                            fontSize: 12.5,
+                            color: '#7dd3c8',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                            marginTop: 1,
+                          }}
+                        >
+                          {row.comment}
+                        </span>
+                      )}
+                      {row.preview && (
+                        <span
+                          style={{
+                            display: 'block',
+                            fontSize: 12.5,
+                            color: '#a3a3a3',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                            marginTop: 1,
+                          }}
+                        >
+                          {row.preview}
+                        </span>
+                      )}
+                    </span>
+                    <span
+                      style={{
+                        flexShrink: 0,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'flex-end',
+                        gap: 4,
+                      }}
+                    >
+                      {time && (
+                        <span style={{ fontSize: 11.5, color: '#a3a3a3' }}>
+                          {time}
+                        </span>
+                      )}
+                      {row.unread > 0 && (
+                        <span
+                          style={{
+                            backgroundColor: '#dc2626',
+                            color: '#fff',
+                            fontSize: 11.5,
+                            fontWeight: 800,
+                            borderRadius: 999,
+                            padding: '1px 7px',
+                          }}
+                        >
+                          {row.unread}
+                        </span>
+                      )}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </>
+      )}
 
       {loadFailed && (
         <p style={{ fontSize: 14, color: '#f87171', marginTop: 14 }}>
@@ -593,313 +789,174 @@ export default function ExhibitorChatPage() {
         </p>
       )}
 
-      {summary?.chat.shopMode === 'paid' && (
-        <section style={darkCardStyle}>
-          <h2 style={{ fontSize: 15, fontWeight: 800, margin: 0 }}>
-            {redeemText(locale, 'chatActivateTitle')}
-            {summary.exhibitor.chatActive && (
-              <span
-                style={{
-                  marginLeft: 8,
-                  fontSize: 12,
-                  fontWeight: 800,
-                  color: '#4ade80',
-                }}
-              >
-                {redeemText(locale, 'chatActiveLabel')}
-              </span>
-            )}
-          </h2>
-          <p style={{ fontSize: 13.5, lineHeight: 1.7, marginTop: 8 }}>
-            {redeemText(locale, 'chatActivateNote')}
-            {summary.chat.shopChatPrice != null &&
-              ` ¥${summary.chat.shopChatPrice.toLocaleString()}`}
-          </p>
-          <button
-            type="button"
-            style={smallButtonStyle}
-            disabled={busy}
-            onClick={() =>
-              void toggleActive(!summary.exhibitor.chatActive)
-            }
+      {selectedThread && (
+        <section
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            flex: 1,
+            minHeight: 0,
+          }}
+        >
+          <h2
+            style={{
+              fontSize: 15.5,
+              fontWeight: 800,
+              margin: 0,
+              flexShrink: 0,
+              display: 'flex',
+              alignItems: 'center',
+            }}
           >
-            {summary.exhibitor.chatActive
-              ? redeemText(locale, 'chatDeactivateButton')
-              : redeemText(locale, 'chatActivateButton')}
-          </button>
+            <button
+              type="button"
+              aria-label="back"
+              onClick={backToList}
+              style={talkBackButtonStyle}
+            >
+              ←
+            </button>
+            <span aria-hidden style={{ marginRight: 6 }}>
+              {selectedThread.pairType === 'exhibitor-organizer'
+                ? '⛩️'
+                : '👤'}
+            </span>
+            {threadTitle(selectedThread)}
+          </h2>
+          <div
+            ref={threadListRef}
+            style={{
+              flex: 1,
+              minHeight: 0,
+              overflowY: 'auto',
+              marginTop: 12,
+            }}
+          >
+            <ChatMessages
+              locale={locale}
+              dict="redeem"
+              tone="dark"
+              messages={conversationItems}
+              onTranslate={translate}
+            />
+          </div>
+          <div style={{ flexShrink: 0, marginTop: 14 }}>
+            <ChatComposer
+              locale={locale}
+              dict="redeem"
+              tone="dark"
+              placeholder={redeemText(locale, 'chatMessagePlaceholder')}
+              sendLabel={redeemText(locale, 'chatSend')}
+              disabled={busy}
+              onSend={sendReply}
+              uploadImage={uploadImage}
+            />
+          </div>
         </section>
       )}
 
-      {summary && rows.length === 0 && (
-        <p style={{ fontSize: 14, color: '#a3a3a3', marginTop: 14 }}>
-          {redeemText(locale, 'chatInboxEmpty')}
-        </p>
-      )}
-      {summary && rows.length > 0 && (
-        <div style={{ marginTop: 8 }}>
-          {rows.map((row) => {
-            const time = formatHubTime(
-              row.lastActivityAt,
-              new Date(),
-              redeemText(locale, 'hubYesterday'),
-            );
-            const selected =
-              (row.kind === 'customer' &&
-                selectedId === row.key.split(':')[1]) ||
-              (row.kind === 'organizer' &&
-                selectedThread?.pairType === 'exhibitor-organizer') ||
-              (row.kind === 'open' && showRoom);
-            return (
-              <button
-                key={row.key}
-                type="button"
-                disabled={busy}
-                onClick={() => handleRow(row)}
+      {roomOpen && (
+        <section
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            flex: 1,
+            minHeight: 0,
+          }}
+        >
+          <h2
+            style={{
+              fontSize: 15.5,
+              fontWeight: 800,
+              margin: 0,
+              flexShrink: 0,
+              display: 'flex',
+              alignItems: 'center',
+            }}
+          >
+            <button
+              type="button"
+              aria-label="back"
+              onClick={backToList}
+              style={talkBackButtonStyle}
+            >
+              ←
+            </button>
+            {redeemText(locale, 'chatOpenRoomTitle')}
+          </h2>
+          <div
+            style={{
+              flex: 1,
+              minHeight: 0,
+              overflowY: 'auto',
+              marginTop: 12,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 8,
+            }}
+          >
+            {roomMessages.map((message) => (
+              <div
+                key={message.id}
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  gap: 12,
-                  width: '100%',
-                  padding: '10px 4px',
-                  borderBottom: '1px solid #262626',
-                  borderTop: 'none',
-                  borderLeft: 'none',
-                  borderRight: 'none',
-                  background: selected ? '#171717' : 'none',
-                  color: '#f5f5f5',
-                  textAlign: 'left',
-                  cursor: 'pointer',
-                  boxSizing: 'border-box',
+                  gap: 10,
+                  padding: '8px 10px',
+                  borderRadius: 10,
+                  border: '1px solid #333333',
+                  backgroundColor: message.hidden ? '#111111' : '#1f1f1f',
                 }}
               >
-                <span
-                  aria-hidden
-                  style={{
-                    flexShrink: 0,
-                    width: 48,
-                    height: 48,
-                    borderRadius: '50%',
-                    backgroundColor: '#262626',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontSize: 23,
-                  }}
-                >
-                  {row.icon}
-                </span>
-                <span style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <span
+                    style={{
+                      fontSize: 12.5,
+                      fontWeight: 700,
+                      color: '#a3a3a3',
+                    }}
+                  >
+                    {message.senderName}
+                  </span>
+                  {message.hidden && (
+                    <span
+                      style={{
+                        marginLeft: 8,
+                        fontSize: 11.5,
+                        fontWeight: 700,
+                        color: '#f87171',
+                      }}
+                    >
+                      {redeemText(locale, 'chatHiddenLabel')}
+                    </span>
+                  )}
                   <span
                     style={{
                       display: 'block',
-                      fontSize: 15,
-                      fontWeight: 700,
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap',
+                      fontSize: 14,
+                      whiteSpace: 'pre-wrap',
+                      wordBreak: 'break-word',
                     }}
                   >
-                    {row.name}
+                    {message.text}
                   </span>
-                  {row.comment && (
-                    <span
-                      style={{
-                        display: 'block',
-                        fontSize: 12.5,
-                        color: '#7dd3c8',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                        marginTop: 1,
-                      }}
-                    >
-                      {row.comment}
-                    </span>
-                  )}
-                  {row.preview && (
-                    <span
-                      style={{
-                        display: 'block',
-                        fontSize: 12.5,
-                        color: '#a3a3a3',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                        marginTop: 1,
-                      }}
-                    >
-                      {row.preview}
-                    </span>
-                  )}
-                </span>
-                <span
-                  style={{
-                    flexShrink: 0,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'flex-end',
-                    gap: 4,
-                  }}
-                >
-                  {time && (
-                    <span style={{ fontSize: 11.5, color: '#a3a3a3' }}>
-                      {time}
-                    </span>
-                  )}
-                  {row.unread > 0 && (
-                    <span
-                      style={{
-                        backgroundColor: '#dc2626',
-                        color: '#fff',
-                        fontSize: 11.5,
-                        fontWeight: 800,
-                        borderRadius: 999,
-                        padding: '1px 7px',
-                      }}
-                    >
-                      {row.unread}
-                    </span>
-                  )}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      <div ref={conversationRef}>
-        {selectedThread && (
-          <section
-            style={{
-              ...darkCardStyle,
-              display: 'flex',
-              flexDirection: 'column',
-              height: 'min(600px, 72dvh)',
-            }}
-          >
-            <h2
-              style={{
-                fontSize: 15.5,
-                fontWeight: 800,
-                margin: 0,
-                flexShrink: 0,
-              }}
-            >
-              <span aria-hidden style={{ marginRight: 6 }}>
-                {selectedThread.pairType === 'exhibitor-organizer'
-                  ? '⛩️'
-                  : '👤'}
-              </span>
-              {threadTitle(selectedThread)}
-            </h2>
-            <div
-              ref={threadListRef}
-              style={{
-                flex: 1,
-                minHeight: 0,
-                overflowY: 'auto',
-                marginTop: 12,
-              }}
-            >
-              <ChatMessages
-                locale={locale}
-                dict="redeem"
-                tone="dark"
-                messages={conversationItems}
-                onTranslate={translate}
-              />
-            </div>
-            <div style={{ flexShrink: 0, marginTop: 14 }}>
-              <ChatComposer
-                locale={locale}
-                dict="redeem"
-                tone="dark"
-                placeholder={redeemText(locale, 'chatMessagePlaceholder')}
-                sendLabel={redeemText(locale, 'chatSend')}
-                disabled={busy}
-                onSend={sendReply}
-                uploadImage={uploadImage}
-              />
-            </div>
-          </section>
-        )}
-
-        {showRoom && summary?.roomAvailable && (
-          <section style={darkCardStyle}>
-            <h2 style={{ fontSize: 15, fontWeight: 800, margin: 0 }}>
-              {redeemText(locale, 'chatOpenRoomTitle')}
-            </h2>
-            <div
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 8,
-                marginTop: 10,
-              }}
-            >
-              {roomMessages.map((message) => (
-                <div
-                  key={message.id}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 10,
-                    padding: '8px 10px',
-                    borderRadius: 10,
-                    border: '1px solid #333333',
-                    backgroundColor: message.hidden ? '#111111' : '#1f1f1f',
-                  }}
-                >
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <span
-                      style={{
-                        fontSize: 12.5,
-                        fontWeight: 700,
-                        color: '#a3a3a3',
-                      }}
-                    >
-                      {message.senderName}
-                    </span>
-                    {message.hidden && (
-                      <span
-                        style={{
-                          marginLeft: 8,
-                          fontSize: 11.5,
-                          fontWeight: 700,
-                          color: '#f87171',
-                        }}
-                      >
-                        {redeemText(locale, 'chatHiddenLabel')}
-                      </span>
-                    )}
-                    <span
-                      style={{
-                        display: 'block',
-                        fontSize: 14,
-                        whiteSpace: 'pre-wrap',
-                        wordBreak: 'break-word',
-                      }}
-                    >
-                      {message.text}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    style={smallButtonStyle}
-                    onClick={() =>
-                      void setRoomHidden(message, !message.hidden)
-                    }
-                  >
-                    {message.hidden
-                      ? redeemText(locale, 'chatShow')
-                      : redeemText(locale, 'chatHide')}
-                  </button>
                 </div>
-              ))}
-            </div>
-          </section>
-        )}
-      </div>
+                <button
+                  type="button"
+                  style={smallButtonStyle}
+                  onClick={() =>
+                    void setRoomHidden(message, !message.hidden)
+                  }
+                >
+                  {message.hidden
+                    ? redeemText(locale, 'chatShow')
+                    : redeemText(locale, 'chatHide')}
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {actionMessage && (
         <p style={{ fontSize: 13.5, color: '#f87171', marginTop: 12 }}>
