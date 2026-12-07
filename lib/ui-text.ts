@@ -1493,6 +1493,12 @@ export const REDEEM_TEXT = {
     zh: '照片链接（以 https:// 开头）',
     ko: '사진 URL(https://로 시작)',
   },
+  profileImageLabel: {
+    ja: 'お店の写真',
+    en: 'Shop photo',
+    zh: '店铺照片',
+    ko: '가게 사진',
+  },
   profileIntroNote: {
     ja: 'トップ画像の下に、画像と文章のセクションを最大2段まで追加できます。',
     en: 'You can add up to two image-and-text sections below the top photo.',
@@ -3608,6 +3614,18 @@ export const ADMIN_TEXT = {
     en: 'Failed to save the image',
     zh: '图片保存失败',
     ko: '이미지 저장에 실패했습니다',
+  },
+  exhibitorImageLabel: {
+    ja: 'お店の写真（任意）',
+    en: 'Shop photo (optional)',
+    zh: '店铺照片（可选）',
+    ko: '가게 사진(선택)',
+  },
+  exhibitorImageUrlLabel: {
+    ja: '写真のURL',
+    en: 'Photo URL',
+    zh: '照片链接',
+    ko: '사진 URL',
   },
   pdfsTitle: {
     ja: '案内PDF（{count} / 5件）',

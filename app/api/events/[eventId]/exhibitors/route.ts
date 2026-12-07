@@ -11,6 +11,7 @@ import { NextResponse } from 'next/server';
 import { requireEventOwner } from '@/lib/event-auth';
 import {
   listExhibitors,
+  normalizeExhibitorImageUrl,
   normalizeIntroSectionsInput,
   parseExhibitorKind,
   updateExhibitorIntroSections,
@@ -54,6 +55,17 @@ export async function POST(
     return NextResponse.json({ error: '出店者名が必要です' }, { status: 400 });
   }
   const email = typeof body.email === 'string' ? body.email : '';
+  // お店の写真（任意）。アップロード済み URL か URL 貼り付けを受け付け、
+  // https 以外は 400 で理由を返す。
+  let imageUrl: string | null;
+  try {
+    imageUrl = normalizeExhibitorImageUrl(body.imageUrl);
+  } catch (error) {
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : '写真のURLが不正です' },
+      { status: 400 },
+    );
+  }
 
   try {
     const result = await registerExhibitor({
@@ -62,6 +74,7 @@ export async function POST(
       email,
       kind: parseExhibitorKind(body.kind),
       eventName: guard.event.name,
+      imageUrl,
     });
     const exhibitors = await listExhibitors(eventId);
     const exhibitor = exhibitors.find((e) => e.id === result.exhibitorId) ?? {
@@ -127,6 +140,22 @@ export async function PATCH(
   }
   const name = typeof body.name === 'string' ? body.name : '';
   const email = typeof body.email === 'string' ? body.email : '';
+  // お店の写真は、項目が渡されたときだけ書き換える（null は写真なし）。
+  // 渡されなければ lib 側でも触らない。
+  let imageUrl: string | null | undefined;
+  if (body.imageUrl !== undefined) {
+    try {
+      imageUrl = normalizeExhibitorImageUrl(body.imageUrl);
+    } catch (error) {
+      return NextResponse.json(
+        {
+          error:
+            error instanceof Error ? error.message : '写真のURLが不正です',
+        },
+        { status: 400 },
+      );
+    }
+  }
 
   // 紹介セクション（画像＋文章、最大2段）が来ていれば、先に検証だけ済ませる
   // （アカウント情報の保存後にまとめて反映する）。
@@ -150,6 +179,7 @@ export async function PATCH(
       name,
       email,
       kind: parseExhibitorKind(body.kind),
+      imageUrl,
     });
     if (introSections) {
       await updateExhibitorIntroSections(eventId, exhibitorId, introSections);

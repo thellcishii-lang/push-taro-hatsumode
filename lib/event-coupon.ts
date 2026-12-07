@@ -81,7 +81,7 @@ export interface EventExhibitor {
    * プロフィールで書く。未設定（旧ドキュメント）は空文字。
    */
   chatComment: string;
-  /** 出店者ページの写真（URL 貼り付けのみ）。未設定は null。 */
+  /** 出店者ページの写真（URL 貼り付け／アップロード）。未設定は null。 */
   imageUrl: string | null;
   /**
    * お店ページの紹介セクション（画像＋文章、最大2段）。
@@ -311,6 +311,36 @@ export function couponPhotoStoragePath(
   return `events/${eventId}/coupon-photos/${fileName}`;
 }
 
+// ─── 純粋関数: お店の写真のアップロード検証 ───
+
+/** お店の写真1枚の上限サイズ（クーポン画像と同じ 5MB）。 */
+export const EXHIBITOR_PHOTO_MAX_BYTES = COUPON_PHOTO_MAX_BYTES;
+
+/** 受け付けるお店の写真の Content-Type と拡張子の対応（クーポン画像と同じ）。 */
+export const EXHIBITOR_PHOTO_EXTENSIONS = COUPON_PHOTO_EXTENSIONS;
+
+export type ExhibitorPhotoValidation = CouponPhotoValidation;
+
+/**
+ * お店の写真の検証（純粋関数）。クーポン画像（validateCouponPhoto）と
+ * 同じ規則（jpg/png/webp のみ、1枚5MBまで）なので、そのまま委譲する。
+ * アップロード API が保存前に呼ぶ。
+ */
+export function validateExhibitorPhoto(input: {
+  contentType: string;
+  size: number;
+}): ExhibitorPhotoValidation {
+  return validateCouponPhoto(input);
+}
+
+/** お店の写真の保存先パス（クーポン画像の coupon-photos と同じ並び）。 */
+export function exhibitorPhotoStoragePath(
+  eventId: string,
+  fileName: string,
+): string {
+  return `events/${eventId}/exhibitor-photos/${fileName}`;
+}
+
 export interface EventClaim {
   id: string;
   memberId: string;
@@ -391,9 +421,24 @@ function couponsRef(eventId: string) {
 // ─── 出店者 ───
 
 /**
+ * お店の写真URLの入力を検証する（純粋関数・テスト対象）。
+ * クーポン画像（normalizeCouponImageUrl）と同じ作法: URL 貼り付けは
+ * https 必須。空は「写真なし」（null）に正規化する。アップロードで
+ * 得た URL も https なので、そのまま通る。
+ */
+export function normalizeExhibitorImageUrl(input: unknown): string | null {
+  if (typeof input !== 'string' || !input.trim()) return null;
+  const url = input.trim();
+  if (!url.startsWith('https://')) {
+    throw new Error('写真のURLは https:// で始まるものを入力してください');
+  }
+  return url;
+}
+
+/**
  * 出店者ページのプロフィール（紹介文・写真URL）の入力を検証する
- * （純粋関数・テスト対象）。写真は URL 貼り付けのみで https 必須。
- * 空の写真URLは「写真なし」（null）に正規化する。
+ * （純粋関数・テスト対象）。写真は URL 貼り付け／アップロードの
+ * どちらでも https 必須。空の写真URLは「写真なし」（null）に正規化する。
  */
 export function normalizeExhibitorProfileInput(input: {
   description?: unknown;
@@ -406,15 +451,7 @@ export function normalizeExhibitorProfileInput(input: {
       `紹介文は${MAX_EXHIBITOR_DESCRIPTION_LENGTH}文字以内で入力してください`,
     );
   }
-  let imageUrl: string | null = null;
-  if (typeof input.imageUrl === 'string' && input.imageUrl.trim()) {
-    const url = input.imageUrl.trim();
-    if (!url.startsWith('https://')) {
-      throw new Error('写真のURLは https:// で始まるものを入力してください');
-    }
-    imageUrl = url;
-  }
-  return { description, imageUrl };
+  return { description, imageUrl: normalizeExhibitorImageUrl(input.imageUrl) };
 }
 
 /**
@@ -524,6 +561,7 @@ export async function createExhibitor(
     email?: string | null;
     lang?: Locale;
     kind?: ExhibitorKind;
+    imageUrl?: string | null;
   },
 ): Promise<EventExhibitor> {
   const name = input.name.trim();
@@ -537,7 +575,7 @@ export async function createExhibitor(
     name,
     description: '',
     chatComment: '',
-    imageUrl: null,
+    imageUrl: normalizeExhibitorImageUrl(input.imageUrl),
     introSections: [],
     email,
     hasAccessCode: false,

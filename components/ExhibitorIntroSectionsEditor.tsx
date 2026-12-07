@@ -2,169 +2,182 @@
 
 // components/ExhibitorIntroSectionsEditor.tsx
 // お店ページの紹介セクション（画像＋文章、最大2段）の編集部品。
-// 出店者のプロフィール編集（消込画面）と主催者の出店者編集で共用する。
-// 画像は URL 貼り付けのみ（お店の写真と同じ作法。アップロードは持たない）。
+// 出店者本人のプロフィール編集（ExhibitorProfileSection）と主催者
+// コンソールの出店者編集フォームで共有する。文言は呼び出し側が
+// 言語に合わせて渡す（REDEEM_TEXT / ADMIN_TEXT）。
+// 画像は、お店の写真と同じ CouponImagePicker（アップロード＋URL
+// 貼り付け）を使う。uploadFile が無い呼び出しでは URL 入力だけになる。
 // 値の持ち方と保存のタイミングは呼び出し側が決め、この部品は
-// 「今の段の並び」を onChange でそのまま返す。
-// 検証（https 必須・文字数・段数）はサーバー側
-// （normalizeIntroSectionsInput）が正本で、画像も文章も無い段は
-// 保存時に落とされる。
-import {
-  MAX_EXHIBITOR_INTRO_SECTIONS,
-  MAX_EXHIBITOR_INTRO_TEXT_LENGTH,
-  type ExhibitorIntroSection,
-} from '@/lib/event-coupon';
+// 「今の段の並び」を onChange でそのまま返す。検証（https 必須・
+// 文字数・段数）はサーバー側（normalizeIntroSectionsInput）が正本。
+import type { CSSProperties } from 'react';
+import type { ExhibitorIntroSection } from '@/lib/event-coupon';
+import CouponImagePicker from '@/components/CouponImagePicker';
 
-export interface ExhibitorIntroSectionsLabels {
-  /** 段の見出し（{n} は呼び出し側で置き換え済みの文字列）。 */
+// 段数の上限は lib/event-coupon.ts の MAX_EXHIBITOR_INTRO_SECTIONS が
+// 正本（サーバー側で検証する）。ここはクライアント部品なので、サーバー
+// モジュールを読み込まないよう数値だけ合わせる。
+const MAX_SECTIONS = 2;
+
+export interface ExhibitorIntroSectionsEditorLabels {
+  /** セクションの見出し（例: 紹介セクション 1）。 */
   sectionTitle: (index: number) => string;
+  /** 画像URL欄のラベル（ピッカーのラベルにも使う）。 */
   imageUrlLabel: string;
+  /** 文章欄のラベル。 */
   textLabel: string;
+  /** セクション追加ボタンの文言。 */
   addButton: string;
+  /** セクション削除ボタンの文言。 */
   removeButton: string;
 }
 
-const defaultInputStyle: React.CSSProperties = {
-  display: 'block',
-  width: '100%',
-  padding: '12px 12px',
-  marginTop: 6,
-  border: '1px solid #cbd5e1',
-  borderRadius: 10,
-  fontSize: 16,
-  backgroundColor: '#ffffff',
-  boxSizing: 'border-box',
-};
-
-const defaultLabelStyle: React.CSSProperties = {
-  display: 'block',
-  fontSize: 13,
-  fontWeight: 600,
-  marginTop: 14,
-};
-
-const smallButtonStyle: React.CSSProperties = {
-  padding: '7px 14px',
-  fontSize: 12.5,
-  fontWeight: 600,
-  borderRadius: 999,
-  border: '1px solid #cbd5e1',
-  backgroundColor: '#ffffff',
-  color: '#B3352B',
-  cursor: 'pointer',
-  whiteSpace: 'nowrap',
-};
+export interface ExhibitorIntroSectionsPickerLabels {
+  select: string;
+  remove: string;
+  uploading: string;
+  uploadFailed: string;
+}
 
 export default function ExhibitorIntroSectionsEditor({
   sections,
   onChange,
   labels,
+  uploadFile,
+  pickerLabels,
   inputStyle,
   labelStyle,
   disabled,
 }: {
   sections: ExhibitorIntroSection[];
   onChange: (sections: ExhibitorIntroSection[]) => void;
-  labels: ExhibitorIntroSectionsLabels;
-  inputStyle?: React.CSSProperties;
-  labelStyle?: React.CSSProperties;
+  labels: ExhibitorIntroSectionsEditorLabels;
+  /** 画像ファイルをアップロードして公開 URL を返す（任意）。 */
+  uploadFile?: (file: File) => Promise<string>;
+  /** CouponImagePicker 用の文言（uploadFile を渡すとき用）。 */
+  pickerLabels?: ExhibitorIntroSectionsPickerLabels;
+  inputStyle?: CSSProperties;
+  labelStyle?: CSSProperties;
   disabled?: boolean;
 }) {
-  const input = inputStyle ?? defaultInputStyle;
-  const label = labelStyle ?? defaultLabelStyle;
-
-  const updateSection = (
-    index: number,
-    patch: Partial<ExhibitorIntroSection>,
-  ) => {
+  const update = (index: number, patch: Partial<ExhibitorIntroSection>) => {
     onChange(
       sections.map((section, i) =>
         i === index ? { ...section, ...patch } : section,
       ),
     );
   };
+  const remove = (index: number) => {
+    onChange(sections.filter((_, i) => i !== index));
+  };
+  const add = () => {
+    if (sections.length >= MAX_SECTIONS) return;
+    onChange([...sections, { imageUrl: null, text: '' }]);
+  };
 
   return (
     <div>
       {sections.map((section, index) => (
-        <div
-          key={index}
-          style={{
-            border: '1px solid #e2e8f0',
-            borderRadius: 12,
-            padding: '4px 14px 14px',
-            marginTop: 12,
-          }}
-        >
-          <p style={{ fontSize: 13, fontWeight: 700, margin: '10px 0 0' }}>
-            {labels.sectionTitle(index)}
-          </p>
-          <label style={{ ...label, marginTop: 8 }}>
-            {labels.imageUrlLabel}
-            <input
-              style={input}
-              value={section.imageUrl ?? ''}
-              onChange={(e) =>
-                updateSection(index, {
-                  imageUrl: e.target.value.trim()
-                    ? e.target.value
-                    : null,
-                })
-              }
-              placeholder="https://…"
+        <div key={index} style={{ marginTop: 10 }}>
+          <span style={labelStyle}>{labels.sectionTitle(index)}</span>
+          {uploadFile && pickerLabels ? (
+            <CouponImagePicker
+              imageUrl={section.imageUrl}
+              onChange={(url) => update(index, { imageUrl: url })}
+              uploadFile={uploadFile}
               disabled={disabled}
-            />
-          </label>
-          {section.imageUrl && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={section.imageUrl}
-              alt=""
-              style={{
-                width: '100%',
-                borderRadius: 12,
-                marginTop: 10,
-                display: 'block',
+              showUrlInput
+              labels={{
+                label: labels.imageUrlLabel,
+                select: pickerLabels.select,
+                remove: pickerLabels.remove,
+                uploading: pickerLabels.uploading,
+                uploadFailed: pickerLabels.uploadFailed,
+                urlLabel: labels.imageUrlLabel,
+                urlPlaceholder: 'https://…',
               }}
             />
+          ) : (
+            <>
+              <input
+                style={inputStyle}
+                value={section.imageUrl ?? ''}
+                placeholder="https://…"
+                disabled={disabled}
+                onChange={(e) =>
+                  update(index, {
+                    imageUrl: e.target.value.trim()
+                      ? e.target.value
+                      : null,
+                  })
+                }
+              />
+              {section.imageUrl && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={section.imageUrl}
+                  alt=""
+                  style={{
+                    display: 'block',
+                    width: '100%',
+                    maxHeight: 180,
+                    objectFit: 'cover',
+                    borderRadius: 12,
+                    marginTop: 8,
+                  }}
+                />
+              )}
+            </>
           )}
-          <label style={label}>
+          <label style={labelStyle}>
             {labels.textLabel}
             <textarea
-              style={{ ...input, minHeight: 76 }}
+              style={{ ...inputStyle, minHeight: 72 }}
               value={section.text}
-              maxLength={MAX_EXHIBITOR_INTRO_TEXT_LENGTH}
-              onChange={(e) => updateSection(index, { text: e.target.value })}
+              maxLength={300}
               disabled={disabled}
+              onChange={(e) => update(index, { text: e.target.value })}
             />
           </label>
-          <p style={{ marginTop: 10 }}>
-            <button
-              type="button"
-              onClick={() =>
-                onChange(sections.filter((_, i) => i !== index))
-              }
-              disabled={disabled}
-              style={{ ...smallButtonStyle, color: '#b91c1c' }}
-            >
-              {labels.removeButton}
-            </button>
-          </p>
-        </div>
-      ))}
-      {sections.length < MAX_EXHIBITOR_INTRO_SECTIONS && (
-        <p style={{ marginTop: 12 }}>
           <button
             type="button"
-            onClick={() =>
-              onChange([...sections, { imageUrl: null, text: '' }])
-            }
+            onClick={() => remove(index)}
             disabled={disabled}
-            style={smallButtonStyle}
+            style={{
+              marginTop: 8,
+              padding: '7px 12px',
+              fontSize: 12.5,
+              fontWeight: 600,
+              borderRadius: 10,
+              border: '1px solid #cbd5e1',
+              backgroundColor: '#ffffff',
+              color: '#b3352b',
+              cursor: 'pointer',
+            }}
           >
-            {labels.addButton}
+            {labels.removeButton}
           </button>
-        </p>
+        </div>
+      ))}
+      {sections.length < MAX_SECTIONS && (
+        <button
+          type="button"
+          onClick={add}
+          disabled={disabled}
+          style={{
+            marginTop: 10,
+            padding: '8px 14px',
+            fontSize: 13,
+            fontWeight: 600,
+            borderRadius: 10,
+            border: '1px dashed #94a3b8',
+            backgroundColor: '#ffffff',
+            color: '#334155',
+            cursor: 'pointer',
+          }}
+        >
+          ＋ {labels.addButton}
+        </button>
       )}
     </div>
   );
