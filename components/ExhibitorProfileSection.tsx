@@ -18,10 +18,9 @@
 // 固定文は lib/ui-text.ts の REDEEM_TEXT（本人の言語で出す）。
 import { useCallback, useEffect, useState } from 'react';
 import type { Locale } from '@/lib/i18n';
-import {
-  emptyExhibitorCompany,
-  type EventExhibitor,
-  type ExhibitorIntroSection,
+import type {
+  EventExhibitor,
+  ExhibitorIntroSection,
 } from '@/lib/event-coupon';
 import { redeemText, uiText } from '@/lib/ui-text';
 import ExhibitorAiKeySection from '@/components/ExhibitorAiKeySection';
@@ -142,7 +141,13 @@ export default function ExhibitorProfileSection({
           ? {
               ...data.exhibitor,
               introSections: data.exhibitor.introSections ?? [],
-              company: data.exhibitor.company ?? emptyExhibitorCompany(),
+              company: data.exhibitor.company ?? {
+                overview: '',
+                address: null,
+                url: null,
+                email: null,
+                phone: null,
+              },
             }
           : null,
       );
