@@ -224,6 +224,13 @@ export function summarizeSiteSettingsDiff(
   if (!same(b.colors, a.colors)) {
     lines.push('サイトの色を変更しました');
   }
+  if (!same(b.colorRequest, a.colorRequest)) {
+    lines.push(
+      a.colorRequest
+        ? `色リクエストを ${a.colorRequest.hex} に更新しました`
+        : '色リクエストを取り消しました',
+    );
+  }
   if (!same(b.topVisual, a.topVisual)) {
     lines.push(
       a.topVisual.mode === 'scrub'

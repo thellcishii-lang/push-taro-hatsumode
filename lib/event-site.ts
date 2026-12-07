@@ -176,6 +176,27 @@ export interface SiteColors {
   couponButton: string | null;
 }
 
+/** 色リクエストの対象。'theme' = テーマカラー、それ以外は colors の各キー。 */
+export type SiteColorRequestArea = 'theme' | keyof SiteColors;
+
+/**
+ * 主催者が管理画面のカラーホイールで選んだ色を、連携中の AI へ
+ * 伝えるためのリクエスト（最新の1件だけを持つ）。
+ * ホイールは保存プレビュー専用のため、選んだ色そのものは設定に残らない。
+ * そこで「AIに伝える」を押した時点の色をここに保存し、AI が色の変更を
+ * 頼まれたときにまずこの値を読んで、その色を themeColor / colors へ
+ * 適用する（適用の仕組みは従来の設定更新そのもの）。
+ * 未送信は null。
+ */
+export interface SiteColorRequest {
+  /** 選んだ色（#RRGGBB、小文字） */
+  hex: string;
+  /** その色の使い道 */
+  area: SiteColorRequestArea;
+  /** 送信した日時（ISO 8601） */
+  updatedAt: string;
+}
+
 /** 特設サイトの表示設定一式（イベントドキュメントの siteSettings 項目）。 */
 export interface SiteSettings {
   /**
@@ -188,6 +209,12 @@ export interface SiteSettings {
    * 管理画面には編集欄を持たない。null = 全エリア既定の見た目。
    */
   colors: SiteColors | null;
+  /**
+   * カラーホイールから AI へ送った色のリクエスト（最新の1件）。
+   * 色そのものの適用先ではなく「AIへの伝言」。AI が色変更時に読む。
+   * 未送信は null。
+   */
+  colorRequest: SiteColorRequest | null;
   topVisual: SiteTopVisual;
   /** トップの説明エリアのブロック（終了後のトップの主体） */
   topBlocks: SiteBlock[];
@@ -432,6 +459,7 @@ export function emptySiteSettings(): SiteSettings {
   return {
     themeColor: null,
     colors: null,
+    colorRequest: null,
     topVisual: { mode: 'single', images: [] },
     topBlocks: [],
     mapAddress: '',
@@ -798,6 +826,56 @@ export function parseSiteColors(value: unknown): SiteColors | null {
   return siteColorsFromRecord(record);
 }
 
+const SITE_COLOR_REQUEST_AREAS: readonly SiteColorRequestArea[] = [
+  'theme',
+  'registerButton',
+  'pageBackground',
+  'themeBox',
+  'chatBox',
+  'couponButton',
+];
+
+/**
+ * 色リクエスト1件の共通の読み解き。色・対象・日時のどれか1つでも
+ * 形式が合わなければ、リクエスト自体が無かったものとして null に倒す
+ * （colors と同じ寛容さ。伝言1件の形式違いで設定一式の保存や読み取りを
+ * 巻き込んで失敗させないため）。日時は ISO 8601 に正規化して返す。
+ */
+function siteColorRequestFromRecord(
+  record: Record<string, unknown>,
+): SiteColorRequest | null {
+  const hex = parseThemeColor(record.hex);
+  if (!hex) return null;
+  const area =
+    typeof record.area === 'string' &&
+    (SITE_COLOR_REQUEST_AREAS as readonly string[]).includes(record.area)
+      ? (record.area as SiteColorRequestArea)
+      : null;
+  if (!area) return null;
+  if (typeof record.updatedAt !== 'string') return null;
+  const time = Date.parse(record.updatedAt);
+  if (Number.isNaN(time)) return null;
+  return { hex, area, updatedAt: new Date(time).toISOString() };
+}
+
+/** 保存時検証: 色リクエスト。未指定・形式違いは null（= 未送信）に倒す。 */
+export function normalizeSiteColorRequest(
+  input: unknown,
+): SiteColorRequest | null {
+  const record = asRecord(input);
+  if (!record) return null;
+  return siteColorRequestFromRecord(record);
+}
+
+/** 読み取り用: 色リクエスト。保存時と同じく寛容に倒す。 */
+export function parseSiteColorRequest(
+  value: unknown,
+): SiteColorRequest | null {
+  const record = asRecord(value);
+  if (!record) return null;
+  return siteColorRequestFromRecord(record);
+}
+
 function normalizeNotices(input: unknown): SiteNotice[] {
   if (input === undefined || input === null) return [];
   if (!Array.isArray(input)) throw new Error('告知の形式が不正です');
@@ -1041,6 +1119,7 @@ export function normalizeSiteSettings(input: unknown): SiteSettings {
   return {
     themeColor: normalizeThemeColor(record.themeColor),
     colors: normalizeSiteColors(record.colors),
+    colorRequest: normalizeSiteColorRequest(record.colorRequest),
     topVisual: normalizeTopVisual(record.topVisual),
     topBlocks: normalizeSiteBlocks(record.topBlocks),
     mapAddress: normalizeShortText(record.mapAddress, '住所', MAX_MAP_ADDRESS_LENGTH),
@@ -1064,6 +1143,7 @@ export function parseSiteSettings(value: unknown): SiteSettings {
   return {
     themeColor: parseThemeColor(record.themeColor),
     colors: parseSiteColors(record.colors),
+    colorRequest: parseSiteColorRequest(record.colorRequest),
     topVisual: parseTopVisual(record.topVisual),
     topBlocks: parseSiteBlocks(record.topBlocks),
     mapAddress: parseShortText(record.mapAddress, MAX_MAP_ADDRESS_LENGTH),

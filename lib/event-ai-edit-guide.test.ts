@@ -66,6 +66,14 @@ describe('buildAiEditGuide（接続ガイド本文）', () => {
     expect(guide).toContain('主催者から指示があったときだけ変更してください');
   });
 
+  it('色のリクエスト（colorRequest）の案内が入っている', () => {
+    const guide = buildAiEditGuide('https://example.com');
+    expect(guide).toContain('colorRequest');
+    expect(guide).toContain('AIに伝える');
+    // 色の変更を頼まれたら、まず colorRequest を確認してその色を使う決め
+    expect(guide).toContain('colorRequest` を確認し、入っていればその色を使ってください');
+  });
+
   it('イベントIDはキーからの発見で得る案内になっている', () => {
     const guide = buildAiEditGuide('https://example.com');
     // 発見エンドポイント（eventId 不要）が接続手順の入口になっている

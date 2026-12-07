@@ -41,7 +41,11 @@ import {
   DEFAULT_SNS_FILTERS,
   MAX_SNS_FILTERS,
 } from '@/lib/event-site';
-import type { SiteBlock, SiteSettings } from '@/lib/event-site';
+import type {
+  SiteBlock,
+  SiteColorRequest,
+  SiteSettings,
+} from '@/lib/event-site';
 
 interface SitePageItem {
   id: string;
@@ -125,10 +129,13 @@ export default function EventSitePagesAdminPage() {
   const [savedThemeColor, setSavedThemeColor] = useState<string | null>(null);
   const previewRef = useRef<HTMLIFrameElement | null>(null);
   const themeColorRef = useRef<string | null>(null);
-  /** プレビュー欄（テーマカラーの浮動パネルの可動範囲と重ね先）。 */
+  /** プレビュー欄（テーマカラーの浮動パネルを開いた直後の重ね先）。 */
   const previewSectionRef = useRef<HTMLElement | null>(null);
   /** テーマカラーの浮動パネルの開閉。位置はパネル側の state に持つ。 */
   const [colorPopupOpen, setColorPopupOpen] = useState(false);
+  /** 色リクエスト（AIに伝える）の保存中と、保存結果の案内文。 */
+  const [colorRequestBusy, setColorRequestBusy] = useState(false);
+  const [colorRequestMessage, setColorRequestMessage] = useState('');
   const [loadMessage, setLoadMessage] = useState('');
   const [message, setMessage] = useState('');
   const [structureMessage, setStructureMessage] = useState('');
@@ -255,23 +262,28 @@ export default function EventSitePagesAdminPage() {
     }
   };
 
+  /** サイト設定一式を保存し、画面の state を保存結果にそろえる。 */
+  const persistSettings = async (nextSettings: SiteSettings) => {
+    const data = await callApi(`/api/events/${eventId}/site-settings`, {
+      method: 'PUT',
+      body: JSON.stringify({ siteEnabled, siteSettings: nextSettings }),
+    });
+    setSiteEnabled(data.siteEnabled === true);
+    setSettings(data.siteSettings as SiteSettings);
+    const savedColor =
+      typeof data.siteSettings?.themeColor === 'string'
+        ? data.siteSettings.themeColor
+        : null;
+    setThemeColorHex(savedColor ?? '');
+    setSavedThemeColor(savedColor);
+  };
+
   const handleSaveStructure = async () => {
     if (!settings) return;
     setStructureBusy(true);
     setStructureMessage('');
     try {
-      const data = await callApi(`/api/events/${eventId}/site-settings`, {
-        method: 'PUT',
-        body: JSON.stringify({ siteEnabled, siteSettings: settings }),
-      });
-      setSiteEnabled(data.siteEnabled === true);
-      setSettings(data.siteSettings as SiteSettings);
-      const savedColor =
-        typeof data.siteSettings?.themeColor === 'string'
-          ? data.siteSettings.themeColor
-          : null;
-      setThemeColorHex(savedColor ?? '');
-      setSavedThemeColor(savedColor);
+      await persistSettings(settings);
       setStructureMessage(adminText(locale, 'siteSaved'));
     } catch (e) {
       setStructureMessage(
@@ -279,6 +291,32 @@ export default function EventSitePagesAdminPage() {
       );
     } finally {
       setStructureBusy(false);
+    }
+  };
+
+  /**
+   * 「AIに伝える」: いま選んでいるテーマカラーを色リクエストとして
+   * その場で保存する。保存は設定一式の PUT で行うため、編集中の
+   * 他の変更も一緒に保存される（画面下部の保存ボタンと同じ結果）。
+   */
+  const handleSendColorRequest = async () => {
+    if (!settings || !settings.themeColor) return;
+    const request: SiteColorRequest = {
+      hex: settings.themeColor,
+      area: 'theme',
+      updatedAt: new Date().toISOString(),
+    };
+    setColorRequestBusy(true);
+    setColorRequestMessage('');
+    try {
+      await persistSettings({ ...settings, colorRequest: request });
+      setColorRequestMessage(adminText(locale, 'siteThemeColorRequestSent'));
+    } catch (e) {
+      setColorRequestMessage(
+        e instanceof Error ? e.message : adminText(locale, 'loadFailed'),
+      );
+    } finally {
+      setColorRequestBusy(false);
     }
   };
 
@@ -465,6 +503,10 @@ export default function EventSitePagesAdminPage() {
             onApply={applyThemeColor}
             onClose={() => setColorPopupOpen(false)}
             boundsRef={previewSectionRef}
+            colorRequest={settings.colorRequest}
+            onSendColorRequest={handleSendColorRequest}
+            colorRequestBusy={colorRequestBusy}
+            colorRequestMessage={colorRequestMessage}
           />
         )}
       </section>
