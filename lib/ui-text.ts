@@ -5271,6 +5271,12 @@ export const ADMIN_TEXT = {
     zh: '准备中',
     ko: '접수 준비 중',
   },
+  optionApplyFailed: {
+    ja: '申し込みに失敗しました',
+    en: 'Failed to apply',
+    zh: '申请失败',
+    ko: '신청에 실패했습니다',
+  },
   optionBillingActiveNote: {
     ja: '出店者課金が使えます。',
     en: 'Exhibitor billing is available.',

@@ -59,13 +59,37 @@ function jsonResponse(data: unknown) {
   } as Response;
 }
 
+function errorResponse(status: number, data: unknown) {
+  return {
+    ok: false,
+    status,
+    json: async () => data,
+  } as Response;
+}
+
 let optionsPayload: Record<string, unknown> | null = null;
+/** 申込API（POST /options/apply）の戻り。null なら成功扱い。 */
+let applyFailure: { status: number; error: string } | null = null;
+let applyCalls: Array<Record<string, unknown>> = [];
 
 beforeEach(() => {
   optionsPayload = null;
-  vi.stubGlobal('fetch', async (path: string) => {
+  applyFailure = null;
+  applyCalls = [];
+  vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
     const p = String(path);
     if (p.endsWith('/info-pdfs')) return jsonResponse({ pdfs: [] });
+    if (p.endsWith('/options/apply')) {
+      applyCalls.push(JSON.parse(String(init?.body ?? '{}')));
+      if (applyFailure) {
+        return errorResponse(applyFailure.status, { error: applyFailure.error });
+      }
+      return jsonResponse({
+        success: true,
+        intentId: 'intent-1',
+        paymentUrl: 'https://square.link/pay?mock=1',
+      });
+    }
     if (p.match(/\/api\/events\/[^/]+$/)) {
       return jsonResponse({
         event: {
@@ -131,7 +155,7 @@ describe('イベント設定のオプションセクション', () => {
     act(() => root.unmount());
   });
 
-  it('未契約・リンク設定済みなら申込ボタンが各リンクを開く', async () => {
+  it('未契約・リンク設定済みなら申込ボタンが出る（生リンクのアンカーは出ない）', async () => {
     optionsPayload = {
       billingOptionEnabled: false,
       adsOptionEnabled: false,
@@ -139,14 +163,79 @@ describe('イベント設定のオプションセクション', () => {
       adsPaymentLink: 'https://square.link/ads',
     };
     const { container, root } = await renderPage();
-    const applyLinks = [...container.querySelectorAll('a')].filter(
-      (a) => a.textContent === '申し込む',
+    const applyButtons = [...container.querySelectorAll('button')].filter(
+      (b) => b.textContent === '申し込む',
     );
-    expect(applyLinks.map((a) => a.getAttribute('href'))).toEqual([
-      'https://square.link/billing',
-      'https://square.link/ads',
-    ]);
+    expect(applyButtons.length).toBe(2);
+    // 決済リンクそのものは画面に埋め込まない（申込API経由で開く）
+    const rawLinks = [...container.querySelectorAll('a')].filter((a) =>
+      (a.getAttribute('href') ?? '').includes('square.link'),
+    );
+    expect(rawLinks.length).toBe(0);
     expect(container.textContent).not.toContain('受付準備中');
+    act(() => root.unmount());
+  });
+
+  it('申込ボタンを押すと、先に空タブを開いてから申込APIを呼び、決済URLへ遷移させる', async () => {
+    optionsPayload = {
+      billingOptionEnabled: false,
+      adsOptionEnabled: false,
+      billingPaymentLink: 'https://square.link/billing',
+      adsPaymentLink: 'https://square.link/ads',
+    };
+    const fakeWin = { location: { href: '' }, close: vi.fn(), opener: null as unknown };
+    const openSpy = vi
+      .spyOn(window, 'open')
+      .mockReturnValue(fakeWin as unknown as Window);
+    const { container, root } = await renderPage();
+    const applyButtons = [...container.querySelectorAll('button')].filter(
+      (b) => b.textContent === '申し込む',
+    );
+    await act(async () => {
+      applyButtons[0].click();
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    // ポップアップブロック回避: クリックと同期して空タブを開く
+    expect(openSpy).toHaveBeenCalledWith('', '_blank');
+    // 集金オプションの申込APIが呼ばれ、返った決済URLをそのタブで開く
+    expect(applyCalls).toEqual([{ kind: 'billing' }]);
+    expect(fakeWin.location.href).toBe('https://square.link/pay?mock=1');
+    expect(fakeWin.close).not.toHaveBeenCalled();
+    openSpy.mockRestore();
+    act(() => root.unmount());
+  });
+
+  it('申込APIが失敗したら空タブを閉じてエラーを表示する', async () => {
+    optionsPayload = {
+      billingOptionEnabled: false,
+      adsOptionEnabled: false,
+      billingPaymentLink: 'https://square.link/billing',
+      adsPaymentLink: 'https://square.link/ads',
+    };
+    applyFailure = {
+      status: 503,
+      error: '現在、課金オプションの受付を準備中です。恐れ入りますが、しばらくお待ちください。',
+    };
+    const fakeWin = { location: { href: '' }, close: vi.fn(), opener: null as unknown };
+    const openSpy = vi
+      .spyOn(window, 'open')
+      .mockReturnValue(fakeWin as unknown as Window);
+    const { container, root } = await renderPage();
+    const applyButtons = [...container.querySelectorAll('button')].filter(
+      (b) => b.textContent === '申し込む',
+    );
+    await act(async () => {
+      applyButtons[0].click();
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    expect(fakeWin.close).toHaveBeenCalled();
+    expect(fakeWin.location.href).toBe('');
+    expect(container.textContent).toContain('受付を準備中です');
+    openSpy.mockRestore();
     act(() => root.unmount());
   });
 

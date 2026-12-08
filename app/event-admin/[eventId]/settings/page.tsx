@@ -148,11 +148,8 @@ const optionBadgeStyle = (contracted: boolean): React.CSSProperties => ({
   backgroundColor: contracted ? '#dcfce7' : '#fef3c7',
 });
 
-const optionApplyLinkStyle: React.CSSProperties = {
-  ...primaryButtonStyle,
-  display: 'inline-block',
-  textDecoration: 'none',
-};
+/** 申込対象のオプション種別（サーバー側 lib/option-apply の OptionApplyKind と同じ値）。 */
+type OptionApplyKind = 'billing' | 'ads';
 
 export default function EventSettingsAdminPage() {
   const params = useParams<{ eventId: string }>();
@@ -183,6 +180,11 @@ export default function EventSettingsAdminPage() {
   const [adsMessage, setAdsMessage] = useState('');
   const [adsSaving, setAdsSaving] = useState(false);
   const [optionStatus, setOptionStatus] = useState<OptionStatus | null>(null);
+  const [optionApplying, setOptionApplying] = useState<OptionApplyKind | null>(null);
+  const [optionMessages, setOptionMessages] = useState<Record<OptionApplyKind, string>>({
+    billing: '',
+    ads: '',
+  });
   const [pdfTitle, setPdfTitle] = useState('');
   const [pdfUploading, setPdfUploading] = useState(false);
   const [message, setMessage] = useState('');
@@ -346,6 +348,42 @@ export default function EventSettingsAdminPage() {
   useEffect(() => {
     if (user) void loadFunSettings();
   }, [user, loadFunSettings]);
+
+  /**
+   * オプション申込: サーバー側で申込インテントの作成と申込受付メールの
+   * 送信を行い、返ってきた決済URLを開く。
+   * モバイルブラウザのポップアップブロック対策として、非同期処理の前に
+   * クリックと同期して空タブを開いておき、決済URLが返ってきたらその
+   * タブを遷移させる（失敗したらタブを閉じてエラーを出す）。
+   */
+  const handleOptionApply = async (kind: OptionApplyKind) => {
+    const win = window.open('', '_blank');
+    if (win) win.opener = null;
+    setOptionApplying(kind);
+    setOptionMessages((messages) => ({ ...messages, [kind]: '' }));
+    try {
+      const data = await callApi(`/api/events/${eventId}/options/apply`, {
+        method: 'POST',
+        body: JSON.stringify({ kind }),
+      });
+      const paymentUrl = typeof data.paymentUrl === 'string' ? data.paymentUrl : '';
+      if (!paymentUrl) throw new Error(adminText(locale, 'optionApplyFailed'));
+      if (win) {
+        win.location.href = paymentUrl;
+      } else {
+        // 空タブが開けなかった（ブロックされた）場合は自タブで開く
+        window.location.href = paymentUrl;
+      }
+    } catch (e) {
+      if (win) win.close();
+      setOptionMessages((messages) => ({
+        ...messages,
+        [kind]: e instanceof Error ? e.message : adminText(locale, 'optionApplyFailed'),
+      }));
+    } finally {
+      setOptionApplying(null);
+    }
+  };
 
   const updatePrizeRow = (index: number, field: keyof GachaPrizeRow, value: string) => {
     setPrizeRows((rows) =>
@@ -789,14 +827,16 @@ export default function EventSettingsAdminPage() {
             {optionStatus && !optionStatus.billingOptionEnabled && (
               <div style={{ marginTop: 12 }}>
                 {optionStatus.billingPaymentLink ? (
-                  <a
-                    href={optionStatus.billingPaymentLink}
-                    target="_blank"
-                    rel="noreferrer"
-                    style={optionApplyLinkStyle}
+                  <button
+                    onClick={() => void handleOptionApply('billing')}
+                    disabled={optionApplying !== null}
+                    style={primaryButtonStyle}
                   >
-                    {adminText(locale, 'optionApplyButton')}
-                  </a>
+                    <span style={adminButtonContentStyle}>
+                      {optionApplying === 'billing' && <ButtonSpinner />}
+                      {adminText(locale, 'optionApplyButton')}
+                    </span>
+                  </button>
                 ) : (
                   <button
                     disabled
@@ -804,6 +844,9 @@ export default function EventSettingsAdminPage() {
                   >
                     {adminText(locale, 'optionNotAcceptingLabel')}
                   </button>
+                )}
+                {optionMessages.billing && (
+                  <p style={adminErrorTextStyle}>{optionMessages.billing}</p>
                 )}
               </div>
             )}
@@ -842,14 +885,16 @@ export default function EventSettingsAdminPage() {
             {optionStatus && !optionStatus.adsOptionEnabled && (
               <div style={{ marginTop: 12 }}>
                 {optionStatus.adsPaymentLink ? (
-                  <a
-                    href={optionStatus.adsPaymentLink}
-                    target="_blank"
-                    rel="noreferrer"
-                    style={optionApplyLinkStyle}
+                  <button
+                    onClick={() => void handleOptionApply('ads')}
+                    disabled={optionApplying !== null}
+                    style={primaryButtonStyle}
                   >
-                    {adminText(locale, 'optionApplyButton')}
-                  </a>
+                    <span style={adminButtonContentStyle}>
+                      {optionApplying === 'ads' && <ButtonSpinner />}
+                      {adminText(locale, 'optionApplyButton')}
+                    </span>
+                  </button>
                 ) : (
                   <button
                     disabled
@@ -857,6 +902,9 @@ export default function EventSettingsAdminPage() {
                   >
                     {adminText(locale, 'optionNotAcceptingLabel')}
                   </button>
+                )}
+                {optionMessages.ads && (
+                  <p style={adminErrorTextStyle}>{optionMessages.ads}</p>
                 )}
               </div>
             )}
