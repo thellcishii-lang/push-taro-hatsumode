@@ -547,6 +547,14 @@ export default function EventBillingAdminPage() {
           <p style={{ fontSize: 13.5, color: '#475569', marginTop: 10, lineHeight: 1.7 }}>
             {adminText(locale, 'billingOptionOffNote')}
           </p>
+          <p style={{ margin: '10px 0 0' }}>
+            <a
+              href={`/event-admin/${eventId}/settings`}
+              style={{ fontSize: 13.5, fontWeight: 600, color: '#B3352B' }}
+            >
+              {adminText(locale, 'optionsOpenSettingsLink')}
+            </a>
+          </p>
         </section>
       )}
 

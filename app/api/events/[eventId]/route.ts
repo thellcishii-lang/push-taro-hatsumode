@@ -13,6 +13,8 @@ import {
   UpdateEventInput,
 } from '@/lib/event-store';
 import { canDeleteEvent, seasonEndDateFor } from '@/lib/event';
+import { findOrganizerByOwnerUid } from '@/lib/organizers';
+import { buildOrganizerOptionStatus } from '@/lib/option-links';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,7 +36,13 @@ export async function GET(
   const { eventId } = await params;
   const result = await loadOwnedEvent(request, eventId);
   if ('error' in result) return result.error;
-  return NextResponse.json({ event: result.event });
+  // 契約オプション（集金／広告）の状態と申込リンクを設定画面に出すため付ける。
+  // 契約者レコードが引けなくてもイベント取得自体は止めない（未契約扱い）。
+  const organizer = await findOrganizerByOwnerUid(result.event.ownerUid).catch(
+    () => null,
+  );
+  const options = buildOrganizerOptionStatus(organizer, process.env);
+  return NextResponse.json({ event: result.event, options });
 }
 
 const EDITABLE_FIELDS: Array<keyof UpdateEventInput> = [

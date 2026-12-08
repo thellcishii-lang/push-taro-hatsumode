@@ -3,7 +3,7 @@
 // 削除できる状態（下書き・終了）でのみ完全削除を実行することを検証する。
 // 開催中は 409 で止まり、削除は一切呼ばれない。
 import { NextResponse } from 'next/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   requireEventOwner: vi.fn(),
@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   passwordChangeBlock: vi.fn(),
   getEvent: vi.fn(),
   updateEvent: vi.fn(),
+  findOrganizerByOwnerUid: vi.fn(),
 }));
 
 vi.mock('@/lib/event-auth', () => ({
@@ -24,8 +25,11 @@ vi.mock('@/lib/event-store', () => ({
   updateEvent: mocks.updateEvent,
   deleteEventCompletely: mocks.deleteEventCompletely,
 }));
+vi.mock('@/lib/organizers', () => ({
+  findOrganizerByOwnerUid: mocks.findOrganizerByOwnerUid,
+}));
 
-import { DELETE, PATCH } from './route';
+import { DELETE, GET, PATCH } from './route';
 
 const EVENT_ID = 'event-1';
 
@@ -145,5 +149,98 @@ describe('PATCH /api/events/[eventId]（終了日「未定」）', () => {
     );
     expect(response?.status).toBe(400);
     expect(mocks.updateEvent).not.toHaveBeenCalled();
+  });
+});
+
+describe('GET /api/events/[eventId]（オプション状態）', () => {
+  const ownedEvent = {
+    id: EVENT_ID,
+    ownerUid: 'owner-1',
+    name: 'テスト神社',
+    status: 'live',
+  };
+  const ENV_KEYS = [
+    'HATSUMODE_BILLING_OPTION_PAYMENT_LINK',
+    'HATSUMODE_ADS_OPTION_PAYMENT_LINK',
+  ] as const;
+  let savedEnv: Record<string, string | undefined> = {};
+
+  function getRequest() {
+    return new Request(`http://localhost/api/events/${EVENT_ID}`, {
+      method: 'GET',
+    });
+  }
+
+  beforeEach(() => {
+    savedEnv = {};
+    for (const key of ENV_KEYS) {
+      savedEnv[key] = process.env[key];
+      delete process.env[key];
+    }
+    mocks.getUidFromRequest.mockResolvedValue('owner-1');
+    mocks.getEvent.mockResolvedValue(ownedEvent);
+    mocks.findOrganizerByOwnerUid.mockResolvedValue(null);
+  });
+
+  afterEach(() => {
+    for (const key of ENV_KEYS) {
+      if (savedEnv[key] === undefined) delete process.env[key];
+      else process.env[key] = savedEnv[key];
+    }
+  });
+
+  it('契約フラグと申込リンクを options に付けて返す', async () => {
+    mocks.findOrganizerByOwnerUid.mockResolvedValue({
+      billingOptionEnabled: true,
+      adsOptionEnabled: false,
+    });
+    process.env.HATSUMODE_ADS_OPTION_PAYMENT_LINK = 'https://square.link/ads';
+    const response = (await GET(getRequest(), {
+      params: Promise.resolve({ eventId: EVENT_ID }),
+    }))!;
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.event.id).toBe(EVENT_ID);
+    expect(body.options).toEqual({
+      billingOptionEnabled: true,
+      adsOptionEnabled: false,
+      billingPaymentLink: null,
+      adsPaymentLink: 'https://square.link/ads',
+    });
+  });
+
+  it('契約者レコードが無ければ両方未契約・リンク未設定なら null', async () => {
+    const response = (await GET(getRequest(), {
+      params: Promise.resolve({ eventId: EVENT_ID }),
+    }))!;
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.options).toEqual({
+      billingOptionEnabled: false,
+      adsOptionEnabled: false,
+      billingPaymentLink: null,
+      adsPaymentLink: null,
+    });
+  });
+
+  it('契約者レコードの取得に失敗してもイベントは返る（未契約扱い）', async () => {
+    mocks.findOrganizerByOwnerUid.mockRejectedValue(new Error('firestore down'));
+    const response = (await GET(getRequest(), {
+      params: Promise.resolve({ eventId: EVENT_ID }),
+    }))!;
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.event.id).toBe(EVENT_ID);
+    expect(body.options.billingOptionEnabled).toBe(false);
+    expect(body.options.adsOptionEnabled).toBe(false);
+  });
+
+  it('他人のイベントは 403 で options も付けない', async () => {
+    mocks.getUidFromRequest.mockResolvedValue('someone-else');
+    const response = (await GET(getRequest(), {
+      params: Promise.resolve({ eventId: EVENT_ID }),
+    }))!;
+    expect(response.status).toBe(403);
+    expect(mocks.findOrganizerByOwnerUid).not.toHaveBeenCalled();
   });
 });
