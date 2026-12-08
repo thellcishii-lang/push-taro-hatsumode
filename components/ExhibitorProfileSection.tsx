@@ -15,6 +15,12 @@
 // このパネルの中に出す（消込画面に編集フォームを直接置かない）。
 // プレビューは重ね表示で、上部の切替で「一覧での見え方」と
 // 「ページでの見え方」を分けて見られる。
+// 「ページでの見え方」は、来場者向けの実ページと共用の描画部品
+// （ShopPageView / AdPageView / AdvertiserPageView）に、来場者と
+// 同じ公開APIのデータを渡して描く。以前は iframe や手書きの近似
+// 描画で実ページと見た目がずれていたため、この形に統一した
+// （2026-12-07 の E2E 指摘）。公開APIの内容が取れないときは、
+// exhibitor-me の手元データで同じ部品を描く。
 // 固定文は lib/ui-text.ts の REDEEM_TEXT（本人の言語で出す）。
 import { useCallback, useEffect, useState } from 'react';
 import type { Locale } from '@/lib/i18n';
@@ -22,12 +28,18 @@ import type {
   EventExhibitor,
   ExhibitorIntroSection,
 } from '@/lib/event-coupon';
-import { redeemText, uiText } from '@/lib/ui-text';
+import { redeemText } from '@/lib/ui-text';
 import ExhibitorAiKeySection from '@/components/ExhibitorAiKeySection';
 import ExhibitorAdSection from '@/components/ExhibitorAdSection';
 import PreviewOverlay from '@/components/PreviewOverlay';
-import { AdCard, type PublicAd } from '@/components/AdsPublic';
-import { withEmbedMarker } from '@/lib/site-viewer';
+import { AdCard, adCardStyle, type PublicAd } from '@/components/AdsPublic';
+import ShopPageView, {
+  type ShopPageChatInfo,
+  type ShopPageCoupon,
+  type ShopPageExhibitor,
+} from '@/components/ShopPageView';
+import AdPageView from '@/components/AdPageView';
+import AdvertiserPageView from '@/components/AdvertiserPageView';
 import { redeemEntryButtonStyle } from '@/components/redeem-button-styles';
 
 type CallApi = (path: string, init?: RequestInit) => Promise<unknown>;
@@ -177,6 +189,71 @@ export default function ExhibitorProfileSection({
     void load();
   }, [load]);
 
+  // プレビュー（ページでの見え方）用に、来場者と同じ公開APIの内容を
+  // 取る。イベント名はどのプレビューでも使うので共通で持つ。
+  // 取れなかった場合は exhibitor-me の手元データで描く（呼び出し側）。
+  const [publicEventName, setPublicEventName] = useState('');
+  const [shopPublic, setShopPublic] = useState<{
+    exhibitor: ShopPageExhibitor;
+    coupons: ShopPageCoupon[];
+    chatInfo: ShopPageChatInfo | null;
+  } | null>(null);
+  const [storePublic, setStorePublic] = useState<{
+    ad: PublicAd | null;
+  } | null>(null);
+
+  const loadPublicEventName = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/events/${eventId}/public`);
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.event) {
+        setPublicEventName(String(data.event.name ?? ''));
+      }
+    } catch {
+      // イベント名が無くてもプレビューは出す
+    }
+  }, [eventId]);
+
+  const loadShopPublic = useCallback(
+    async (exhibitorId: string) => {
+      try {
+        const res = await fetch(
+          `/api/events/${eventId}/exhibitors/${exhibitorId}?lang=${locale}`,
+        );
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.exhibitor) {
+          setShopPublic({
+            exhibitor: data.exhibitor as ShopPageExhibitor,
+            coupons: (data.coupons as ShopPageCoupon[]) ?? [],
+            chatInfo: (data.chat as ShopPageChatInfo) ?? null,
+          });
+        }
+      } catch {
+        // 取れなければ手元データで描く
+      }
+    },
+    [eventId, locale],
+  );
+
+  const loadStorePublic = useCallback(
+    async (exhibitorId: string) => {
+      try {
+        const res = await fetch(`/api/events/${eventId}/ads/public`);
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) {
+          const found =
+            ((data.ads as PublicAd[]) ?? []).find(
+              (item) => item.exhibitorId === exhibitorId,
+            ) ?? null;
+          setStorePublic({ ad: found });
+        }
+      } catch {
+        // 取れなければ手元データで描く
+      }
+    },
+    [eventId],
+  );
+
   const shellTitle = redeemText(
     locale,
     kind === 'advertiser' ? 'advertiserEditLink' : 'profileEditLink',
@@ -211,6 +288,10 @@ export default function ExhibitorProfileSection({
   const openPreview = (kind: Exclude<PreviewKind, null>) => {
     setPreviewTab('list');
     setPreview(kind);
+    // ページでの見え方は来場者と同じ公開APIの内容で描く
+    void loadPublicEventName();
+    if (kind === 'shop') void loadShopPublic(exhibitor.id);
+    if (kind === 'store') void loadStorePublic(exhibitor.id);
   };
 
   const buttons = (
@@ -389,15 +470,7 @@ export default function ExhibitorProfileSection({
         >
           {previewTab === 'list' ? (
             <div style={{ padding: 16, maxWidth: 480, margin: '0 auto' }}>
-              <article
-                style={{
-                  backgroundColor: '#ffffff',
-                  border: '1px solid #e2e8f0',
-                  borderRadius: 18,
-                  overflow: 'hidden',
-                  boxShadow: '0 2px 10px rgba(15, 23, 42, 0.07)',
-                }}
-              >
+              <article style={{ ...adCardStyle, overflow: 'hidden' }}>
                 {exhibitor.imageUrl && (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
@@ -441,18 +514,23 @@ export default function ExhibitorProfileSection({
               </article>
             </div>
           ) : (
-            <iframe
-              src={withEmbedMarker(
-                `/e/${eventId}/exhibitors/${exhibitor.id}`,
-              )}
-              title={redeemText(locale, 'previewTitleShop')}
-              style={{
-                width: '100%',
-                height: '100%',
-                border: 'none',
-                display: 'block',
-                backgroundColor: '#ffffff',
-              }}
+            <ShopPageView
+              eventId={eventId}
+              locale={locale}
+              eventName={publicEventName}
+              exhibitor={
+                shopPublic?.exhibitor ?? {
+                  id: exhibitor.id,
+                  name: exhibitor.name,
+                  description: exhibitor.description,
+                  imageUrl: exhibitor.imageUrl,
+                  introSections: exhibitor.introSections,
+                }
+              }
+              coupons={shopPublic?.coupons ?? []}
+              chatInfo={shopPublic?.chatInfo ?? null}
+              loaded
+              preview
             />
           )}
         </PreviewOverlay>
@@ -472,15 +550,7 @@ export default function ExhibitorProfileSection({
         >
           {previewTab === 'list' ? (
             <div style={{ padding: 16, maxWidth: 480, margin: '0 auto' }}>
-              <article
-                style={{
-                  backgroundColor: '#ffffff',
-                  border: '1px solid #e2e8f0',
-                  borderRadius: 18,
-                  overflow: 'hidden',
-                  boxShadow: '0 2px 10px rgba(15, 23, 42, 0.07)',
-                }}
-              >
+              <article style={{ ...adCardStyle, overflow: 'hidden' }}>
                 {exhibitor.imageUrl && (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
@@ -518,18 +588,27 @@ export default function ExhibitorProfileSection({
               </article>
             </div>
           ) : (
-            <iframe
-              src={withEmbedMarker(
-                `/e/${eventId}/advertisers/${exhibitor.id}`,
-              )}
-              title={redeemText(locale, 'previewTitleStore')}
-              style={{
-                width: '100%',
-                height: '100%',
-                border: 'none',
-                display: 'block',
-                backgroundColor: '#ffffff',
-              }}
+            <AdvertiserPageView
+              eventId={eventId}
+              locale={locale}
+              eventName={publicEventName}
+              ad={
+                storePublic?.ad ?? {
+                  exhibitorId: exhibitor.id,
+                  advertiserName: exhibitor.name,
+                  kind: exhibitor.kind,
+                  imageUrl: null,
+                  title: '',
+                  text: '',
+                  linkUrl: null,
+                  coupon: null,
+                  company: exhibitor.company,
+                  introSections: exhibitor.introSections,
+                }
+              }
+              loading={false}
+              hasLiveAd={storePublic?.ad != null}
+              preview
             />
           )}
         </PreviewOverlay>
@@ -547,135 +626,58 @@ export default function ExhibitorProfileSection({
           onTabChange={setPreviewTab}
           onClose={() => setPreview(null)}
         >
-          <div style={{ padding: 16, maxWidth: 480, margin: '0 auto' }}>
+          <div>
             {ownAd && ownAd.live && ownAd.pending && (
-              <div style={{ display: 'flex', gap: 8, marginBottom: 4 }}>
-                {(
-                  [
-                    ['pending', redeemText(locale, 'adPendingTitle')],
-                    ['live', redeemText(locale, 'adLiveTitle')],
-                  ] as const
-                ).map(([variant, label]) => (
-                  <button
-                    key={variant}
-                    type="button"
-                    onClick={() => setAdVariant(variant)}
-                    style={{
-                      padding: '7px 14px',
-                      fontSize: 12.5,
-                      fontWeight: 700,
-                      borderRadius: 999,
-                      border: `1px solid ${adVariant === variant ? ACCENT : '#cbd5e1'}`,
-                      backgroundColor:
-                        adVariant === variant ? ACCENT : '#ffffff',
-                      color: adVariant === variant ? '#ffffff' : '#334155',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {label}
-                  </button>
-                ))}
+              <div
+                style={{ padding: '16px 16px 0', maxWidth: 480, margin: '0 auto' }}
+              >
+                <div style={{ display: 'flex', gap: 8 }}>
+                  {(
+                    [
+                      ['pending', redeemText(locale, 'adPendingTitle')],
+                      ['live', redeemText(locale, 'adLiveTitle')],
+                    ] as const
+                  ).map(([variant, label]) => (
+                    <button
+                      key={variant}
+                      type="button"
+                      onClick={() => setAdVariant(variant)}
+                      style={{
+                        padding: '7px 14px',
+                        fontSize: 12.5,
+                        fontWeight: 700,
+                        borderRadius: 999,
+                        border: `1px solid ${adVariant === variant ? ACCENT : '#cbd5e1'}`,
+                        backgroundColor:
+                          adVariant === variant ? ACCENT : '#ffffff',
+                        color: adVariant === variant ? '#ffffff' : '#334155',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
             {previewTab === 'list' ? (
-              <AdCard
-                eventId={eventId}
-                ad={toPublicAd(adContent)}
-                locale={locale}
-              />
+              <div style={{ padding: 16, maxWidth: 480, margin: '0 auto' }}>
+                <AdCard
+                  eventId={eventId}
+                  ad={toPublicAd(adContent)}
+                  locale={locale}
+                  linkless
+                />
+              </div>
             ) : (
-              <article
-                style={{
-                  backgroundColor: '#ffffff',
-                  border: '1px solid #e2e8f0',
-                  borderRadius: 18,
-                  overflow: 'hidden',
-                  boxShadow: '0 2px 10px rgba(15, 23, 42, 0.07)',
-                  marginTop: 12,
-                }}
-              >
-                {adContent.imageUrl && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={adContent.imageUrl}
-                    alt={adContent.title}
-                    style={{
-                      width: '100%',
-                      maxHeight: 260,
-                      objectFit: 'cover',
-                      display: 'block',
-                    }}
-                  />
-                )}
-                <div style={{ padding: '16px 18px' }}>
-                  <p
-                    style={{
-                      fontSize: 12.5,
-                      fontWeight: 700,
-                      color: '#64748b',
-                      margin: 0,
-                    }}
-                  >
-                    {uiText(locale, 'adsAdvertiser')}: {exhibitor.name}
-                  </p>
-                  <h3 style={{ fontSize: 20, fontWeight: 800, margin: '8px 0 0' }}>
-                    {adContent.title}
-                  </h3>
-                  {adContent.text && (
-                    <p
-                      style={{ fontSize: 15, margin: '10px 0 0', whiteSpace: 'pre-wrap' }}
-                    >
-                      {adContent.text}
-                    </p>
-                  )}
-                  {adContent.linkUrl && (
-                    <span
-                      style={{
-                        display: 'block',
-                        textAlign: 'center',
-                        marginTop: 16,
-                        padding: '13px 20px',
-                        fontWeight: 700,
-                        fontSize: 15,
-                        backgroundColor: '#ffffff',
-                        color: ACCENT,
-                        border: `2px solid ${ACCENT}`,
-                        borderRadius: 14,
-                      }}
-                    >
-                      {uiText(locale, 'adOfficialLink')}
-                    </span>
-                  )}
-                  {adContent.coupon && (
-                    <div
-                      style={{
-                        marginTop: 18,
-                        paddingTop: 16,
-                        borderTop: '1px solid #e2e8f0',
-                      }}
-                    >
-                      <h4 style={{ fontSize: 15, fontWeight: 800, margin: 0 }}>
-                        🎫 {uiText(locale, 'adCouponHeading')}
-                      </h4>
-                      <p style={{ fontSize: 15, fontWeight: 700, margin: '8px 0 0' }}>
-                        {adContent.coupon.title}
-                      </p>
-                      {adContent.coupon.description && (
-                        <p
-                          style={{
-                            fontSize: 13.5,
-                            color: '#475569',
-                            margin: '4px 0 0',
-                            whiteSpace: 'pre-wrap',
-                          }}
-                        >
-                          {adContent.coupon.description}
-                        </p>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </article>
+              <AdPageView
+                eventId={eventId}
+                locale={locale}
+                eventName={publicEventName}
+                ad={toPublicAd(adContent)}
+                loading={false}
+                preview
+              />
             )}
           </div>
         </PreviewOverlay>

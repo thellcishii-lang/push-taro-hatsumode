@@ -93,15 +93,19 @@ export function usePublicAds(eventId: string): {
   return { locale, eventName, ads };
 }
 
-/** 広告カード（一覧・広告主ページで共用）。 */
+/** 広告カード（一覧・広告主ページで共用）。
+ * linkless=true のときはプレビュー用に、タイトルをリンクにしない
+ * （見た目は同じで、たどれないだけ）。 */
 export function AdCard({
   eventId,
   ad,
   locale,
+  linkless = false,
 }: {
   eventId: string;
   ad: PublicAd;
   locale: Locale;
+  linkless?: boolean;
 }) {
   return (
     <article style={{ ...adCardStyle, overflow: 'hidden', marginTop: 12 }}>
@@ -118,12 +122,16 @@ export function AdCard({
           {uiText(locale, 'adsAdvertiser')}: {ad.advertiserName}
         </p>
         <h3 style={{ fontSize: 17, fontWeight: 800, margin: '6px 0 0' }}>
-          <a
-            href={`/e/${eventId}/ads/${ad.exhibitorId}`}
-            style={{ color: '#0f172a', textDecoration: 'none' }}
-          >
-            {ad.title}
-          </a>
+          {linkless ? (
+            ad.title
+          ) : (
+            <a
+              href={`/e/${eventId}/ads/${ad.exhibitorId}`}
+              style={{ color: '#0f172a', textDecoration: 'none' }}
+            >
+              {ad.title}
+            </a>
+          )}
         </h3>
         {ad.text && (
           <p
