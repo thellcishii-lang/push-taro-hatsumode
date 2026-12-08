@@ -7,9 +7,15 @@
 // 共用する。以前はプレビュー側が iframe で別描画していて、実ページと
 // 見た目がずれていたため、描画はここ1か所に統一した。
 // preview=true のときはプレビュー用: リンクはたどれない見た目だけの
-// 要素にし、戻るリンクは出さない。掲載中の広告が無い広告主でも、
-// 会社情報と紹介セクションのプレビューは見られるよう、hasLiveAd=false
-// のときは広告ブロックだけを省いて「見つかりません」は出さない。
+// 要素にする。掲載中の広告が無い広告主でも、会社情報と紹介
+// セクションのプレビューは見られるよう、hasLiveAd=false のときは
+// 広告ブロックだけを省いて「見つかりません」は出さない。
+// 形は特設サイト（本家の広告主ページ）と同じにする: 広告の画像を
+// 全幅で敷いたヒーロー（イベント名・広告主名・会社概要を重ねる）→
+// 赤帯（広告主名＋イベント名）→ 広告一覧へ戻る → 広告・会社情報・
+// 紹介セクション。お店ページ（ShopPageView）と同じく、素朴な形への
+// 統一は向きが逆だったため、2026-12-08 の E2E 指摘でヒーローの形に
+// 合わせ直した。
 import type { Locale } from '@/lib/i18n';
 import { redeemText, uiText } from '@/lib/ui-text';
 import {
@@ -18,6 +24,7 @@ import {
   adContainerStyle,
   type PublicAd,
 } from '@/components/AdsPublic';
+import { PageBackLink, PageBar, PageHero } from '@/components/PageHero';
 
 const COMPANY_LINK_STYLE: React.CSSProperties = {
   color: '#B3352B',
@@ -49,22 +56,22 @@ export default function AdvertiserPageView({
         preview ? { ...adContainerStyle, minHeight: 'auto' } : adContainerStyle
       }
     >
-      <p style={{ fontSize: 13, fontWeight: 700, color: '#64748b', margin: 0 }}>
-        {eventName}
-      </p>
-      <p
-        style={{
-          fontSize: 12.5,
-          fontWeight: 700,
-          color: '#64748b',
-          margin: '10px 0 0',
-        }}
-      >
-        {uiText(locale, 'adsAdvertiser')}
-      </p>
-      <h1 style={{ fontSize: 22, fontWeight: 800, margin: '4px 0 0' }}>
-        {ad ? ad.advertiserName : ''}
-      </h1>
+      {ad && (
+        <>
+          <PageHero
+            imageUrl={ad.imageUrl}
+            sub={eventName}
+            title={ad.advertiserName}
+            description={ad.company?.overview ?? ''}
+          />
+          <PageBar name={ad.advertiserName} sub={eventName} />
+          <PageBackLink
+            href={`/e/${eventId}/ads`}
+            label={uiText(locale, 'backToAdsList')}
+            preview={preview}
+          />
+        </>
+      )}
 
       {loading && (
         <p style={{ fontSize: 14, color: '#64748b', marginTop: 16 }}>
@@ -215,17 +222,6 @@ export default function AdvertiserPageView({
             </article>
           ))}
         </section>
-      )}
-
-      {!preview && (
-        <p style={{ marginTop: 24 }}>
-          <a
-            href={`/e/${eventId}/ads`}
-            style={{ fontSize: 14, fontWeight: 700, color: '#475569' }}
-          >
-            ← {uiText(locale, 'adsTitle')}
-          </a>
-        </p>
       )}
     </main>
   );

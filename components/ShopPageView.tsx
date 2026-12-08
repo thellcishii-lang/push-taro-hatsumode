@@ -4,15 +4,24 @@
 // お店ページ（公開）の描画本体。来場者向けの実ページ
 // （app/e/[eventId]/exhibitors/[exhibitorId]/page.tsx）と、出店者側の
 // お店プレビュー（components/ExhibitorProfileSection.tsx）で共用する。
-// 以前はプレビュー側が iframe や手書きカードで別描画していて、
-// 実ページと見た目がずれていた（写真が切り取られる・紹介セクションや
-// クーポンが出ない等）ため、描画はここ1か所に統一した。
-// preview=true のときはプレビュー用: リンクはたどれない見た目だけの
-// 要素にし、「消込画面へ戻る」「トップへ戻る」は出さない（プレビューは
-// 重ね表示の中で完結させる）。
+// 形は特設サイト（本家のお店ページ）と同じにする: お店の写真を
+// 全幅で敷いたヒーロー（イベント名・店名・紹介文を重ねる）→
+// 赤帯（店名＋イベント名）→ お店一覧へ戻る → 紹介セクション →
+// クーポン → お店の情報（紹介文の全文とチャット）。
+// 2026-12-07 の PR #90 でプレビューと実ページの描画はここに
+// 統一したが、その形が「お店側の素朴な形（店名・写真・紹介文を
+// 縦に並べるだけ）」だったため参拝者側まで素朴になってしまった。
+// 2026-12-08 の E2E 指摘で向きが逆だったと分かり、特設サイトの
+// ヒーローの形に合わせ直した。
+// preview=true のときはプレビュー用: リンクはたどれない見た目
+// だけの要素にする。プレビュー側の都合の部品（「お店ページを
+// 見る」の見出し・閉じる・出店者画面に戻る）はこの描画には
+// 含めない（出店者画面に戻るボタンは、実ページの呼び出し元が
+// 描画の外に置く）。
 import type { Locale } from '@/lib/i18n';
 import { uiText } from '@/lib/ui-text';
 import { adCardStyle, adContainerStyle } from '@/components/AdsPublic';
+import { PageBackLink, PageBar, PageHero } from '@/components/PageHero';
 
 export interface ShopPageExhibitor {
   id: string;
@@ -69,7 +78,6 @@ export default function ShopPageView({
   exhibitor,
   coupons,
   chatInfo,
-  ownShop = false,
   loaded,
   preview = false,
 }: {
@@ -79,42 +87,18 @@ export default function ShopPageView({
   exhibitor: ShopPageExhibitor | null;
   coupons: ShopPageCoupon[];
   chatInfo: ShopPageChatInfo | null;
-  ownShop?: boolean;
   loaded: boolean;
   preview?: boolean;
 }) {
+  const chatVisible = Boolean(
+    chatInfo?.visible && (chatInfo.inquiryAvailable || chatInfo.openAvailable),
+  );
   return (
     <main
       style={
         preview ? { ...adContainerStyle, minHeight: 'auto' } : adContainerStyle
       }
     >
-      <p style={{ fontSize: 13, fontWeight: 700, color: '#64748b', margin: 0 }}>
-        {eventName}
-      </p>
-
-      {ownShop && !preview && (
-        <p style={{ margin: '12px 0 0' }}>
-          <a
-            href={`/e/${eventId}/redeem`}
-            style={{
-              display: 'block',
-              textAlign: 'center',
-              backgroundColor: '#B3352B',
-              color: '#ffffff',
-              fontSize: 15,
-              fontWeight: 800,
-              borderRadius: 14,
-              padding: '12px 16px',
-              textDecoration: 'none',
-              boxShadow: '0 4px 14px rgba(179, 53, 43, 0.35)',
-            }}
-          >
-            {uiText(locale, 'backToExhibitor')}
-          </a>
-        </p>
-      )}
-
       {!loaded && (
         <p style={{ fontSize: 14, color: '#64748b', marginTop: 16 }}>
           {uiText(locale, 'loading')}
@@ -129,34 +113,18 @@ export default function ShopPageView({
       )}
       {exhibitor && (
         <>
-          <h1 style={{ fontSize: 22, fontWeight: 800, margin: '8px 0 0' }}>
-            {exhibitor.name}
-          </h1>
-          {exhibitor.imageUrl && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={exhibitor.imageUrl}
-              alt={exhibitor.name}
-              style={{
-                width: '100%',
-                borderRadius: 16,
-                marginTop: 12,
-                display: 'block',
-              }}
-            />
-          )}
-          {exhibitor.description && (
-            <p
-              style={{
-                fontSize: 14.5,
-                lineHeight: 1.8,
-                whiteSpace: 'pre-wrap',
-                margin: '12px 0 0',
-              }}
-            >
-              {exhibitor.description}
-            </p>
-          )}
+          <PageHero
+            imageUrl={exhibitor.imageUrl}
+            sub={eventName}
+            title={exhibitor.name}
+            description={exhibitor.description}
+          />
+          <PageBar name={exhibitor.name} sub={eventName} />
+          <PageBackLink
+            href={`/e/${eventId}`}
+            label={uiText(locale, 'backToShopList')}
+            preview={preview}
+          />
 
           {(exhibitor.introSections ?? [])
             .filter((section) => section.imageUrl || section.text.trim())
@@ -188,45 +156,6 @@ export default function ShopPageView({
                 )}
               </section>
             ))}
-
-          {chatInfo?.visible &&
-            (chatInfo.inquiryAvailable || chatInfo.openAvailable) && (
-              <div
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 8,
-                  marginTop: 16,
-                }}
-              >
-                {chatInfo.inquiryAvailable &&
-                  (preview ? (
-                    <span style={CHAT_INQUIRY_STYLE}>
-                      💬 {uiText(locale, 'chatInquiryToShop')}
-                    </span>
-                  ) : (
-                    <a
-                      href={`/e/${eventId}/chat`}
-                      style={CHAT_INQUIRY_STYLE}
-                    >
-                      💬 {uiText(locale, 'chatInquiryToShop')}
-                    </a>
-                  ))}
-                {chatInfo.openAvailable &&
-                  (preview ? (
-                    <span style={CHAT_OPEN_STYLE}>
-                      💬 {uiText(locale, 'chatOpenShopTitle')}
-                    </span>
-                  ) : (
-                    <a
-                      href={`/e/${eventId}/chat/open/${exhibitor.id}`}
-                      style={CHAT_OPEN_STYLE}
-                    >
-                      💬 {uiText(locale, 'chatOpenShopTitle')}
-                    </a>
-                  ))}
-              </div>
-            )}
 
           <h2 style={{ fontSize: 16, fontWeight: 800, marginTop: 24 }}>
             {uiText(locale, 'exhibitorPageCoupons')}
@@ -278,18 +207,55 @@ export default function ShopPageView({
               </p>
             </>
           )}
-        </>
-      )}
 
-      {!preview && (
-        <p style={{ marginTop: 24 }}>
-          <a
-            href={`/e/${eventId}`}
-            style={{ fontSize: 14, fontWeight: 700, color: '#475569' }}
-          >
-            ← {uiText(locale, 'backToEvent')}
-          </a>
-        </p>
+          {exhibitor.description && (
+            <p
+              style={{
+                fontSize: 14.5,
+                lineHeight: 1.8,
+                whiteSpace: 'pre-wrap',
+                margin: '24px 0 0',
+              }}
+            >
+              {exhibitor.description}
+            </p>
+          )}
+
+          {chatVisible && chatInfo && (
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 8,
+                marginTop: 16,
+              }}
+            >
+              {chatInfo.inquiryAvailable &&
+                (preview ? (
+                  <span style={CHAT_INQUIRY_STYLE}>
+                    💬 {uiText(locale, 'chatInquiryToShop')}
+                  </span>
+                ) : (
+                  <a href={`/e/${eventId}/chat`} style={CHAT_INQUIRY_STYLE}>
+                    💬 {uiText(locale, 'chatInquiryToShop')}
+                  </a>
+                ))}
+              {chatInfo.openAvailable &&
+                (preview ? (
+                  <span style={CHAT_OPEN_STYLE}>
+                    💬 {uiText(locale, 'chatOpenShopTitle')}
+                  </span>
+                ) : (
+                  <a
+                    href={`/e/${eventId}/chat/open/${exhibitor.id}`}
+                    style={CHAT_OPEN_STYLE}
+                  >
+                    💬 {uiText(locale, 'chatOpenShopTitle')}
+                  </a>
+                ))}
+            </div>
+          )}
+        </>
       )}
     </main>
   );

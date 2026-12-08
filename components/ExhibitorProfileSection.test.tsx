@@ -4,8 +4,8 @@
 // - 「ページでの見え方」は iframe ではなく、来場者と同じ公開APIの
 //   内容を実ページ共用の描画（ShopPageView）で出すこと
 //   （クーポンや紹介セクションまで実ページどおりに出る）。
-// - 写真が一覧カードのように切り取られていないこと
-//   （実ページは自然な縦横比・角丸16）。
+// - 実ページの形は特設サイトと同じヒーロー（写真を全幅で敷いて
+//   店名・紹介文を重ねる）＋赤帯＋お店一覧へ戻る、であること。
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -153,15 +153,21 @@ describe('ExhibitorProfileSection のお店プレビュー', () => {
     expect(previewDialog.textContent).toContain('テスト神社 初詣');
     expect(previewDialog.textContent).toContain('紹介セクション本文');
     expect(previewDialog.textContent).toContain('公開クーポン');
-    // メイン写真は切り取られていない（実ページどおり角丸16・objectFitなし）
+    // メイン写真はヒーローとして全幅に敷かれている（特設サイトと
+    // 同じく objectFit: cover で全面表示し、店名が重なる）
     const mainImage = previewDialog.querySelector(
-      'img[alt="テスト屋台"]',
+      'img[src="https://example.com/shop.jpg"]',
     ) as HTMLImageElement | null;
     expect(mainImage).not.toBeNull();
-    expect(mainImage?.style.objectFit).toBe('');
-    expect(mainImage?.style.borderRadius).toBe('16px');
+    expect(mainImage?.style.objectFit).toBe('cover');
+    expect(mainImage?.style.position).toBe('absolute');
+    // 赤帯（店名）と「お店一覧へ戻る」が出る。ただしプレビューでは
+    // リンクにはしない（たどれない見た目だけ）
+    expect(previewDialog.textContent).toContain('テスト屋台');
+    expect(previewDialog.textContent).toContain('お店一覧へ戻る');
     // プレビューの中には消込画面への戻りボタンやトップへの戻りリンクは無い
     expect(previewDialog.textContent).not.toContain('消込画面に戻る');
+    expect(previewDialog.textContent).not.toContain('出店者画面に戻る');
     expect(
       previewDialog.querySelector('a[href="/e/event-1"]'),
     ).toBeNull();
