@@ -279,3 +279,61 @@ describe('日次リセットとおみくじ・行事予定', () => {
     expect(fake.getDoc(`events/${EVENT_ID}`)?.status).toBe('ended');
   });
 });
+
+describe('終了処理とポータル連携済みのチャット保持', () => {
+  const LINKED = 'mem-linked';
+  const threadBase = {
+    status: 'open',
+    memberName: '参拝者',
+    exhibitorId: null,
+    lastMessageText: 'ありがとうございました',
+    lastSender: 'member',
+    unreadForMember: 0,
+    unreadForOrganizer: 1,
+    unreadForExhibitor: 0,
+    createdAt: '2027-01-01T09:00:00.000Z',
+    updatedAt: '2027-01-03T10:00:00.000Z',
+  };
+
+  beforeEach(() => {
+    seedAll();
+    // ポータルプロフィールを持つ = ポータル連携済みの本人
+    fake.seed('portalProfiles', LINKED, { name: 'ポータル名' });
+    fake.seed(`events/${EVENT_ID}/chatThreads`, 't-linked', {
+      ...threadBase,
+      pairType: 'member-organizer',
+      memberId: LINKED,
+    });
+    fake.seed(`events/${EVENT_ID}/chatThreads/t-linked/messages`, 'm1', {
+      sender: 'member',
+      text: 'よろしくお願いします',
+    });
+    fake.seed(`events/${EVENT_ID}/chatThreads`, 't-plain', {
+      ...threadBase,
+      pairType: 'member-organizer',
+      memberId: 'mem-plain',
+    });
+  });
+
+  it('連携済みの本人のチャットは全消しでも消えず、ポータル側の控えに残る', async () => {
+    const result = await executeEventFinalization(event, NOW);
+    expect(result.completed).toBe(true);
+    expect(result.archivedChatCount).toBe(1);
+    // 控えがトップレベルに残り、発言も写っている
+    const kept = fake.getDoc('portalChatThreads/t-linked');
+    expect(kept?.memberId).toBe(LINKED);
+    expect(kept?.eventId).toBe(EVENT_ID);
+    expect(fake.count('portalChatThreads/t-linked/messages')).toBe(1);
+    // イベント側のチャットは（連携していない分も含め）消えている
+    expect(fake.count(`events/${EVENT_ID}/chatThreads`)).toBe(0);
+    expect(result.deletedChatCount).toBe(1);
+  });
+
+  it('日次リセットでは保持しない（従来どおり消える）', async () => {
+    const result = await executeEventReset(event, NOW);
+    expect(result.completed).toBe(true);
+    expect(result.archivedChatCount).toBeUndefined();
+    expect(fake.count('portalChatThreads')).toBe(0);
+    expect(fake.count(`events/${EVENT_ID}/chatThreads`)).toBe(0);
+  });
+});

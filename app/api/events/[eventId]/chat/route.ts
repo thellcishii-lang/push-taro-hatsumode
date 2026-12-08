@@ -26,6 +26,9 @@ import {
 } from '@/lib/event-chat-store';
 import { listThemePosts } from '@/lib/event-site-pages';
 import { listSocialPosts } from '@/lib/event-social';
+import { resolveChatIdentity } from '@/lib/member-chat';
+import { listMemberChatThreadsForMember } from '@/lib/member-chat-store';
+import { buildMemberChatThreadView } from '@/lib/member-chat-view';
 
 export const dynamic = 'force-dynamic';
 
@@ -119,6 +122,26 @@ export async function GET(
   // 自分のチャットアイコン（アイコン変更欄の現在値表示用）
   const myIconUrl = await getChatProfileIconUrl(eventId, auth.memberId);
 
+  // お客さん同士のチャット（イベントの外にあるスレッド）。
+  // ハブから入れるようにここへ含める。イベントが終わっても残る会話で、
+  // 未読はバッジの合計にも数える（本人のチャットは全部ここに出る作法）。
+  const identity = resolveChatIdentity(auth.memberId);
+  const memberThreads = identity
+    ? (
+        await Promise.all(
+          (
+            await listMemberChatThreadsForMember(identity.identityKey)
+          ).map((thread) =>
+            buildMemberChatThreadView(thread, identity.identityKey),
+          ),
+        )
+      ).filter((view) => view !== null)
+    : [];
+  const memberUnread = memberThreads.reduce(
+    (sum, t) => sum + t.unread,
+    0,
+  );
+
   return NextResponse.json({
     chat: {
       enabled: chat.enabled,
@@ -130,7 +153,9 @@ export async function GET(
     visible: appChatVisible(chat),
     registered: subscriberSnap.exists,
     threads: threadViews,
-    totalUnread: threadViews.reduce((sum, t) => sum + t.unread, 0),
+    memberThreads,
+    totalUnread:
+      threadViews.reduce((sum, t) => sum + t.unread, 0) + memberUnread,
     shops,
     siteRoom: {
       roomId: SITE_OPEN_ROOM_ID,

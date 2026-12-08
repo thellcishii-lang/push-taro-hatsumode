@@ -57,6 +57,17 @@ interface ChatThreadView {
   unread: number;
 }
 
+interface MemberThreadView {
+  id: string;
+  otherMemberId: string;
+  otherName: string;
+  otherIconUrl: string | null;
+  lastMessageText: string;
+  lastSenderMemberId: string;
+  lastMessageAt: string;
+  unread: number;
+}
+
 interface ChatSummary {
   visible: boolean;
   registered: boolean;
@@ -66,6 +77,7 @@ interface ChatSummary {
     shopOpenEnabled: boolean;
   };
   threads: ChatThreadView[];
+  memberThreads: MemberThreadView[];
   totalUnread: number;
   shops: ChatShop[];
   siteRoom: {
@@ -327,6 +339,21 @@ export default function ChatHomePage() {
         defaultOrder: 50,
       });
     }
+    // お客さん同士のチャット（イベントの外のスレッド。イベントが
+    // 終わっても残り、どのイベントのハブからでも同じ会話に入れる）
+    (data.memberThreads ?? []).forEach((thread, index) => {
+      rows.push({
+        key: `member:${thread.id}`,
+        kind: 'customer',
+        name: thread.otherName || uiText(locale, 'chatMemberNameFallback'),
+        comment: '',
+        icon: chatIconOrDefault(thread.otherIconUrl, '👤'),
+        preview: thread.lastMessageText,
+        lastActivityAt: thread.lastMessageAt || null,
+        unread: thread.unread,
+        defaultOrder: 60 + index,
+      });
+    });
     return sortHubRows(rows);
   };
 
@@ -349,6 +376,9 @@ export default function ChatHomePage() {
       return `/e/${eventId}/chat/open/${row.key.split(':')[1]}`;
     }
     if (row.kind === 'open') return `/e/${eventId}/chat/open/${data.siteRoom.roomId}`;
+    if (row.kind === 'customer') {
+      return `/e/${eventId}/chat/member/${row.key.split(':')[1]}`;
+    }
     if (row.kind === 'theme') {
       return postingScreenHref(eventId, 'theme', 'visitor');
     }
