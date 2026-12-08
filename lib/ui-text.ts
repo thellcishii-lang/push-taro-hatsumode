@@ -1697,6 +1697,18 @@ export const REDEEM_TEXT = {
     zh: '连接消息',
     ko: '연결 메시지',
   },
+  aiKeyCopyAllButton: {
+    ja: '文章をすべてコピー',
+    en: 'Copy the whole message',
+    zh: '复制全部内容',
+    ko: '전체 내용 복사',
+  },
+  aiKeyCopiedLabel: {
+    ja: 'コピーしました',
+    en: 'Copied',
+    zh: '已复制',
+    ko: '복사했습니다',
+  },
   aiKeyListEmpty: {
     ja: '発行済みのキーはありません',
     en: 'No keys issued yet',
