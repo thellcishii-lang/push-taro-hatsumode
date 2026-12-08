@@ -527,6 +527,14 @@ export default function EventAdsAdminPage() {
           <p style={{ fontSize: 13.5, lineHeight: 1.7, margin: '8px 0 0' }}>
             {adminText(locale, 'adsOptionOffNote')}
           </p>
+          <p style={{ margin: '10px 0 0' }}>
+            <a
+              href={`/event-admin/${eventId}/settings`}
+              style={{ fontSize: 13.5, fontWeight: 600, color: VIOLET }}
+            >
+              {adminText(locale, 'optionsOpenSettingsLink')}
+            </a>
+          </p>
         </section>
       )}
       {adsOptionEnabled && !adsEnabled && (

@@ -48,6 +48,14 @@ interface InfoPdf {
   url: string;
 }
 
+/** 契約オプションの状態（GET /api/events/{eventId} の options）。 */
+interface OptionStatus {
+  billingOptionEnabled: boolean;
+  adsOptionEnabled: boolean;
+  billingPaymentLink: string | null;
+  adsPaymentLink: string | null;
+}
+
 /** ガチャ等位の編集行（入力欄は文字列で持つ。当選上限の空欄は無制限）。 */
 interface GachaPrizeRow {
   name: string;
@@ -131,6 +139,21 @@ const sectionTitleStyle: React.CSSProperties = {
   margin: 0,
 };
 
+const optionBadgeStyle = (contracted: boolean): React.CSSProperties => ({
+  fontSize: 11.5,
+  fontWeight: 700,
+  padding: '2px 10px',
+  borderRadius: 999,
+  color: contracted ? '#15803d' : '#b45309',
+  backgroundColor: contracted ? '#dcfce7' : '#fef3c7',
+});
+
+const optionApplyLinkStyle: React.CSSProperties = {
+  ...primaryButtonStyle,
+  display: 'inline-block',
+  textDecoration: 'none',
+};
+
 export default function EventSettingsAdminPage() {
   const params = useParams<{ eventId: string }>();
   const eventId = params.eventId;
@@ -159,6 +182,7 @@ export default function EventSettingsAdminPage() {
   const [adsPrice, setAdsPrice] = useState('');
   const [adsMessage, setAdsMessage] = useState('');
   const [adsSaving, setAdsSaving] = useState(false);
+  const [optionStatus, setOptionStatus] = useState<OptionStatus | null>(null);
   const [pdfTitle, setPdfTitle] = useState('');
   const [pdfUploading, setPdfUploading] = useState(false);
   const [message, setMessage] = useState('');
@@ -298,6 +322,21 @@ export default function EventSettingsAdminPage() {
       setAdsSlots(String(data.event?.adsSlots ?? 5));
       setAdsPrice(
         typeof data.event?.adsPrice === 'number' ? String(data.event.adsPrice) : '',
+      );
+      const opts = data.options;
+      setOptionStatus(
+        opts
+          ? {
+              billingOptionEnabled: opts.billingOptionEnabled === true,
+              adsOptionEnabled: opts.adsOptionEnabled === true,
+              billingPaymentLink:
+                typeof opts.billingPaymentLink === 'string'
+                  ? opts.billingPaymentLink
+                  : null,
+              adsPaymentLink:
+                typeof opts.adsPaymentLink === 'string' ? opts.adsPaymentLink : null,
+            }
+          : null,
       );
     } catch {
       // おみくじ・ガチャ設定が読み込めなくても他の管理は止めない
@@ -723,8 +762,139 @@ export default function EventSettingsAdminPage() {
       </section>
 
       <section style={{ marginTop: 32 }}>
+        <h2 style={sectionTitleStyle}>{adminText(locale, 'optionsSettingsTitle')}</h2>
+        <p style={{ fontSize: 12.5, color: '#64748b', marginTop: 5 }}>
+          {adminText(locale, 'optionsSettingsNote')}
+        </p>
+        <div style={{ ...cardStyle, marginTop: 12, padding: 24 }}>
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <span style={{ fontSize: 15, fontWeight: 800 }}>
+                {adminText(locale, 'optionBillingTitle')}
+              </span>
+              {optionStatus && (
+                <span style={optionBadgeStyle(optionStatus.billingOptionEnabled)}>
+                  {adminText(
+                    locale,
+                    optionStatus.billingOptionEnabled
+                      ? 'optionContractedBadge'
+                      : 'optionNotContractedBadge',
+                  )}
+                </span>
+              )}
+            </div>
+            <p style={{ fontSize: 12.5, color: '#64748b', marginTop: 6 }}>
+              {adminText(locale, 'optionBillingPriceNote')}
+            </p>
+            {optionStatus && !optionStatus.billingOptionEnabled && (
+              <div style={{ marginTop: 12 }}>
+                {optionStatus.billingPaymentLink ? (
+                  <a
+                    href={optionStatus.billingPaymentLink}
+                    target="_blank"
+                    rel="noreferrer"
+                    style={optionApplyLinkStyle}
+                  >
+                    {adminText(locale, 'optionApplyButton')}
+                  </a>
+                ) : (
+                  <button
+                    disabled
+                    style={{ ...primaryButtonStyle, opacity: 0.55, cursor: 'not-allowed' }}
+                  >
+                    {adminText(locale, 'optionNotAcceptingLabel')}
+                  </button>
+                )}
+              </div>
+            )}
+            {optionStatus?.billingOptionEnabled && (
+              <p style={{ fontSize: 13.5, marginTop: 10 }}>
+                {adminText(locale, 'optionBillingActiveNote')}{' '}
+                <a
+                  href={`/event-admin/${eventId}/billing`}
+                  style={{ color: VIOLET, fontWeight: 600 }}
+                >
+                  {adminText(locale, 'optionBillingOpenPage')}
+                </a>
+              </p>
+            )}
+          </div>
+
+          <div style={{ borderTop: '1px solid #e2e8f0', marginTop: 24, paddingTop: 24 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <span style={{ fontSize: 15, fontWeight: 800 }}>
+                {adminText(locale, 'optionAdsTitle')}
+              </span>
+              {optionStatus && (
+                <span style={optionBadgeStyle(optionStatus.adsOptionEnabled)}>
+                  {adminText(
+                    locale,
+                    optionStatus.adsOptionEnabled
+                      ? 'optionContractedBadge'
+                      : 'optionNotContractedBadge',
+                  )}
+                </span>
+              )}
+            </div>
+            <p style={{ fontSize: 12.5, color: '#64748b', marginTop: 6 }}>
+              {adminText(locale, 'optionAdsPriceNote')}
+            </p>
+            {optionStatus && !optionStatus.adsOptionEnabled && (
+              <div style={{ marginTop: 12 }}>
+                {optionStatus.adsPaymentLink ? (
+                  <a
+                    href={optionStatus.adsPaymentLink}
+                    target="_blank"
+                    rel="noreferrer"
+                    style={optionApplyLinkStyle}
+                  >
+                    {adminText(locale, 'optionApplyButton')}
+                  </a>
+                ) : (
+                  <button
+                    disabled
+                    style={{ ...primaryButtonStyle, opacity: 0.55, cursor: 'not-allowed' }}
+                  >
+                    {adminText(locale, 'optionNotAcceptingLabel')}
+                  </button>
+                )}
+              </div>
+            )}
+            {optionStatus?.adsOptionEnabled && (
+              <div style={{ marginTop: 12 }}>
+                <label style={{ display: 'block', fontSize: 13, fontWeight: 600 }}>
+                  <input
+                    type="checkbox"
+                    checked={adsEnabled}
+                    onChange={(e) => setAdsEnabled(e.target.checked)}
+                  />{' '}
+                  {adminText(locale, 'adsEnabledLabel')}
+                </label>
+                <button
+                  onClick={() => void handleSaveAdsSettings()}
+                  disabled={adsSaving}
+                  style={{ ...primaryButtonStyle, marginTop: 12 }}
+                >
+                  <span style={adminButtonContentStyle}>
+                    {adsSaving && <ButtonSpinner />}
+                    {adminText(locale, 'optionAdsSaveButton')}
+                  </span>
+                </button>
+                {adsMessage && <p style={adminFeedbackStyle}>{adsMessage}</p>}
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
+
+      <section style={{ marginTop: 32 }}>
         <h2 style={sectionTitleStyle}>{adminText(locale, 'adsSettingsTitle')}</h2>
         <div style={{ ...cardStyle, marginTop: 12, padding: 24 }}>
+          {optionStatus && !optionStatus.adsOptionEnabled && (
+            <p style={{ fontSize: 13, color: '#b45309', margin: '0 0 16px', lineHeight: 1.7 }}>
+              {adminText(locale, 'adsSettingsOptionOffNote')}
+            </p>
+          )}
           <div style={{ marginBottom: 16 }}>
             <label style={{ display: 'block', fontSize: 13, fontWeight: 600 }}>
               <input
