@@ -33,6 +33,10 @@ export async function GET(
       gachaEnabled: event.gachaEnabled,
       // 主催者リンク（最大3件、タイトル付きで参拝者画面に表示する）
       links: event.links,
+      // ホーム画面アイコンの画像 URL（主催者設定）。参拝者画面は
+      // これを apple-touch-icon として差し込む。未設定は null で、
+      // その場合は既定のアイコン（/apple-icon）が使われる。
+      appIconUrl: event.appIconUrl,
       // 特設サイトのお題（参加者投稿）。特設サイトが有効なイベント
       // でのみ返し、参拝者画面は enabled の間だけ投稿欄を出す。
       // 投稿の取得・送信は /api/events/[eventId]/site/theme 側で行う。

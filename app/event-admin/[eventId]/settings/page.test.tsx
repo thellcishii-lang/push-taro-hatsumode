@@ -71,11 +71,14 @@ let optionsPayload: Record<string, unknown> | null = null;
 /** 申込API（POST /options/apply）の戻り。null なら成功扱い。 */
 let applyFailure: { status: number; error: string } | null = null;
 let applyCalls: Array<Record<string, unknown>> = [];
+/** イベントのホーム画面アイコン URL（未設定は null）。 */
+let eventAppIconUrl: string | null = null;
 
 beforeEach(() => {
   optionsPayload = null;
   applyFailure = null;
   applyCalls = [];
+  eventAppIconUrl = null;
   vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
     const p = String(path);
     if (p.endsWith('/info-pdfs')) return jsonResponse({ pdfs: [] });
@@ -95,6 +98,7 @@ beforeEach(() => {
         event: {
           name: 'テスト神社',
           links: [],
+          appIconUrl: eventAppIconUrl,
           omikujiEnabled: true,
           newYearPushEnabled: true,
           gachaEnabled: false,
@@ -261,6 +265,38 @@ describe('イベント設定のオプションセクション', () => {
     expect(text).toContain('広告のオン/オフを保存');
     // 未契約の注意書きは出ない
     expect(text).not.toContain('広告オプションが未契約のため');
+    act(() => root.unmount());
+  });
+});
+
+describe('イベント設定のホーム画面アイコンセクション', () => {
+  it('未設定なら既定アイコンのプレビューと画像を選ぶボタンが出て、既定に戻すは出ない', async () => {
+    const { container, root } = await renderPage();
+    const text = container.textContent ?? '';
+    expect(text).toContain('ホーム画面アイコン');
+    const preview = [...container.querySelectorAll('img')].find((img) =>
+      (img.getAttribute('src') ?? '').endsWith('/icon-512x512.png'),
+    );
+    expect(preview).toBeDefined();
+    const selectButtons = [...container.querySelectorAll('button')].filter(
+      (b) => b.textContent === '画像を選ぶ',
+    );
+    expect(selectButtons.length).toBe(1);
+    expect(text).not.toContain('既定に戻す');
+    act(() => root.unmount());
+  });
+
+  it('設定済みならその画像がプレビューに出て、既定に戻すボタンが出る', async () => {
+    eventAppIconUrl = 'https://example.com/custom-icon.png';
+    const { container, root } = await renderPage();
+    const preview = [...container.querySelectorAll('img')].find(
+      (img) => img.getAttribute('src') === 'https://example.com/custom-icon.png',
+    );
+    expect(preview).toBeDefined();
+    const removeButtons = [...container.querySelectorAll('button')].filter(
+      (b) => b.textContent === '既定に戻す',
+    );
+    expect(removeButtons.length).toBe(1);
     act(() => root.unmount());
   });
 });

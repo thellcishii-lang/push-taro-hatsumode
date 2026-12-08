@@ -301,3 +301,38 @@ describe('おみくじ・ガチャ設定', () => {
     ).rejects.toThrow('ガチャの等位は1〜10で指定してください');
   });
 });
+
+describe('ホーム画面アイコン設定', () => {
+  const iconUrl = 'https://storage.googleapis.com/bucket/events/e1/app-icons/a.png';
+
+  it('作成: 既定は未設定（null）', async () => {
+    const event = await createEvent({
+      name: 'テストイベント',
+      ownerUid: 'owner-1',
+      startDate: '2026-12-20',
+      endDate: '2027-01-31',
+    });
+    expect(event.appIconUrl).toBeNull();
+  });
+
+  it('読み取り: 旧データ（項目なし）は未設定（null）として読む', async () => {
+    const events = await listEventsByOwner('owner-1');
+    const legacy = events.find((event) => event.id === 'ev-live');
+    expect(legacy?.appIconUrl).toBeNull();
+  });
+
+  it('更新: URL を保存でき、null で既定に戻せる', async () => {
+    await updateEvent('ev-live', { appIconUrl: iconUrl });
+    let events = await listEventsByOwner('owner-1');
+    expect(events.find((event) => event.id === 'ev-live')?.appIconUrl).toBe(iconUrl);
+    await updateEvent('ev-live', { appIconUrl: null });
+    events = await listEventsByOwner('owner-1');
+    expect(events.find((event) => event.id === 'ev-live')?.appIconUrl).toBeNull();
+  });
+
+  it('更新: https 以外の URL は弾く', async () => {
+    await expect(
+      updateEvent('ev-live', { appIconUrl: 'http://example.com/icon.png' }),
+    ).rejects.toThrow('アイコン画像のURLが不正です');
+  });
+});

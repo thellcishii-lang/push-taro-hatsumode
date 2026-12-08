@@ -27,6 +27,7 @@ import type { ReactNode } from 'react';
 import { adminText } from '@/lib/ui-text';
 import type { Locale } from '@/lib/i18n';
 import { ADMIN_CARD_BORDER, ADMIN_CARD_SHADOW, ADMIN_VIOLET } from '@/components/AdminBrand';
+import { useEventHomeIcon } from '@/components/EventHomeIcon';
 
 function NavIcon({ children }: { children: ReactNode }) {
   return (
@@ -202,6 +203,16 @@ export function AdminNav({
   /** 主催者トップ（eventId なし）でのみ使う、AI連携への導線の対象イベント。 */
   aiEvents?: Array<{ id: string; name: string }>;
 }) {
+  // イベント内の画面では、主催者が管理画面をホーム画面に追加した
+  // ときも、そのイベントのアイコン（主催者設定）になるようにする
+  // （共通処理: components/EventHomeIcon.tsx）。主催者トップ
+  // （eventId なし）では何もしない。
+  useEventHomeIcon(eventId ?? '', {
+    manifestHref: eventId
+      ? `/api/manifest/event/${eventId}/admin`
+      : undefined,
+  });
+
   const items: Array<{
     key: string;
     href: string;

@@ -494,6 +494,36 @@ export function exhibitorPhotoStoragePath(
   return `events/${eventId}/exhibitor-photos/${fileName}`;
 }
 
+// ─── 純粋関数: ホーム画面アイコン画像のアップロード検証 ───
+
+/** ホーム画面アイコン画像1枚の上限サイズ（クーポン画像と同じ 5MB）。 */
+export const APP_ICON_PHOTO_MAX_BYTES = COUPON_PHOTO_MAX_BYTES;
+
+/** 受け付けるホーム画面アイコン画像の Content-Type と拡張子の対応。 */
+export const APP_ICON_PHOTO_EXTENSIONS = COUPON_PHOTO_EXTENSIONS;
+
+export type AppIconPhotoValidation = CouponPhotoValidation;
+
+/**
+ * ホーム画面アイコン画像の検証（純粋関数）。クーポン画像
+ * （validateCouponPhoto）と同じ規則（jpg/png/webp のみ、1枚5MBまで）
+ * なので、そのまま委譲する。アップロード API が保存前に呼ぶ。
+ */
+export function validateAppIconPhoto(input: {
+  contentType: string;
+  size: number;
+}): AppIconPhotoValidation {
+  return validateCouponPhoto(input);
+}
+
+/** ホーム画面アイコン画像の保存先パス（クーポン画像と同じ並び）。 */
+export function appIconPhotoStoragePath(
+  eventId: string,
+  fileName: string,
+): string {
+  return `events/${eventId}/app-icons/${fileName}`;
+}
+
 export interface EventClaim {
   id: string;
   memberId: string;
