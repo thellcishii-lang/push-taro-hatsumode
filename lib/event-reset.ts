@@ -6,6 +6,10 @@
 // - 終了処理（最終消去）では加えて、行事予定（schedule サブコレクション）と
 //   おみくじ抽選記録（トップレベルの omikujiDraws、そのイベント分だけ）、
 //   ガチャ抽選記録と当選数カウンタ（gachaDraws / gachaPrizeCounts）も消す。
+// - チャットは終了処理でも全消しの例外がある: ポータル連携済みの本人の
+//   問い合わせチャットは消さず、トップレベルの portalChatThreads へ
+//   写して残す（チャットはポータルに残す決定。lib/portal-chat-archive.ts）。
+//   保持が済むまではスレッドの消去を始めない。
 //   どちらも日次リセットでは絶対に消さない: 行事予定は複数日にまたがり、
 //   抽選記録は「期間中1回だけ」を守る台帳だからである。
 // - 削除は小さなバッチで刻み、1回の実行には上限（予算）を設ける。
@@ -36,6 +40,7 @@ import { trySendFinalReportEmail } from './event-report-send';
 import { findOrganizerByOwnerUid } from './organizers';
 import { cancelEventSubscriptionsForFinalization } from './event-billing';
 import { removeEventFromUnifiedPortal } from './portal-link';
+import { archivePortalLinkedEventChats } from './portal-chat-archive';
 import { SCHEDULE_SUBCOLLECTION } from './event-schedule';
 import {
   CHAT_THREADS_COLLECTION,
@@ -240,6 +245,13 @@ export interface EventResetResult {
    * 端末情報が残るため会話も残す。none は日次リセット自体をしない）。
    */
   deletedChatCount?: number;
+  /**
+   * 終了処理で消さずに保持したチャットの件数（スレッド数）。
+   * ポータル連携済みの本人の問い合わせチャットは、全消しでも消さず
+   * トップレベルの portalChatThreads へ写して残す（終了処理のときだけ。
+   * 詳細は lib/portal-chat-archive.ts）。
+   */
+  archivedChatCount?: number;
 }
 
 async function executeClear(
@@ -274,29 +286,58 @@ async function executeClear(
   // 参拝者の端末キーに紐づくデータなので、端末情報を消すタイミング
   // （終了処理と full-daily の日次リセット）で一緒に消す。
   // keep-phones では端末情報が残るため会話も残す。
+  // ただし終了処理では、消す前にポータル連携済みの本人の問い合わせ
+  // チャットだけは消さずに保持する（チャットはポータルに残す決定。
+  // lib/portal-chat-archive.ts）。保持が終わっていない間はスレッドを
+  // 消し始めない（消してからでは保持できないため）。日次リセットは
+  // 従来どおり保持しない（対象はイベント終了時のみ）。
   let deletedChatCount = 0;
+  let archivedChatCount = 0;
   const shouldWipeChat =
     kind === 'finalize' || event.resetMode === 'full-daily';
   if (shouldWipeChat) {
-    if (remainingBudget <= 0) {
-      completed = false;
-    } else {
-      const threadsResult = await drainChatThreads(event.id, remainingBudget);
-      deletedChatCount += threadsResult.deleted;
-      remainingBudget -= threadsResult.deleted;
-      if (threadsResult.exhausted) completed = false;
+    let archiveSettled = true;
+    if (kind === 'finalize') {
+      if (remainingBudget <= 0) {
+        completed = false;
+        archiveSettled = false;
+      } else {
+        const archiveResult = await archivePortalLinkedEventChats(
+          event,
+          remainingBudget,
+        );
+        archivedChatCount = archiveResult.archived;
+        remainingBudget -= archiveResult.archived;
+        if (archiveResult.exhausted) {
+          completed = false;
+          archiveSettled = false;
+        }
+      }
     }
-    if (remainingBudget <= 0) {
-      completed = false;
-    } else {
-      const openRef = db
-        .collection('events')
-        .doc(event.id)
-        .collection(OPEN_CHAT_MESSAGES_COLLECTION);
-      const openResult = await drainCollection(openRef, remainingBudget);
-      deletedChatCount += openResult.deleted;
-      remainingBudget -= openResult.deleted;
-      if (openResult.exhausted) completed = false;
+    if (archiveSettled) {
+      if (remainingBudget <= 0) {
+        completed = false;
+      } else {
+        const threadsResult = await drainChatThreads(
+          event.id,
+          remainingBudget,
+        );
+        deletedChatCount += threadsResult.deleted;
+        remainingBudget -= threadsResult.deleted;
+        if (threadsResult.exhausted) completed = false;
+      }
+      if (remainingBudget <= 0) {
+        completed = false;
+      } else {
+        const openRef = db
+          .collection('events')
+          .doc(event.id)
+          .collection(OPEN_CHAT_MESSAGES_COLLECTION);
+        const openResult = await drainCollection(openRef, remainingBudget);
+        deletedChatCount += openResult.deleted;
+        remainingBudget -= openResult.deleted;
+        if (openResult.exhausted) completed = false;
+      }
     }
   }
 
@@ -372,6 +413,7 @@ async function executeClear(
     deletedOmikujiDrawCount,
     deletedGachaDrawCount,
     deletedChatCount,
+    archivedChatCount,
   };
 }
 

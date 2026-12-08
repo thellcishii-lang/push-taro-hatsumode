@@ -1009,6 +1009,18 @@ export const UI_TEXT = {
     zh: '咨询',
     ko: '문의',
   },
+  chatMemberNameFallback: {
+    ja: 'お客さま',
+    en: 'Customer',
+    zh: '顾客',
+    ko: '고객',
+  },
+  chatMemberEmpty: {
+    ja: 'まだメッセージはありません',
+    en: 'No messages yet',
+    zh: '暂无消息',
+    ko: '아직 메시지가 없습니다',
+  },
   chatNoThreads: {
     ja: 'まだ問い合わせはありません',
     en: 'No messages yet',

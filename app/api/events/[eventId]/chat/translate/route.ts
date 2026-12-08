@@ -17,6 +17,11 @@ import {
   getOpenChatMessageById,
   getThreadMessage,
 } from '@/lib/event-chat-store';
+import {
+  cacheMemberChatTranslation,
+  getMemberChatMessage,
+  getMemberChatThread,
+} from '@/lib/member-chat-store';
 import { translateToLocale } from '@/lib/translate';
 
 export const dynamic = 'force-dynamic';
@@ -94,7 +99,8 @@ export async function POST(
   let cached: string | undefined;
   let cacheTarget:
     | { scope: 'thread'; threadId: string; messageId: string }
-    | { scope: 'open'; messageId: string };
+    | { scope: 'open'; messageId: string }
+    | { scope: 'member'; threadId: string; messageId: string };
 
   if (body.scope === 'thread') {
     const threadId = typeof body.threadId === 'string' ? body.threadId : '';
@@ -137,6 +143,38 @@ export async function POST(
     text = message.text;
     cached = message.translations[locale];
     cacheTarget = { scope: 'open', messageId };
+  } else if (body.scope === 'member') {
+    // お客さん同士の発言（スレッドはイベントの外にあるが、翻訳の
+    // 入口はこの画面の文脈に合わせてここに置く。当事者だけが読める）
+    const threadId = typeof body.threadId === 'string' ? body.threadId : '';
+    if (!threadId) {
+      return NextResponse.json(
+        { error: 'リクエスト形式が不正です' },
+        { status: 400 },
+      );
+    }
+    const member = await memberIdFromRequest(request);
+    const thread = await getMemberChatThread(threadId);
+    if (
+      'error' in member ||
+      !thread ||
+      !thread.memberIds.includes(member.memberId)
+    ) {
+      return NextResponse.json(
+        { error: '発言が見つかりません' },
+        { status: 404 },
+      );
+    }
+    const message = await getMemberChatMessage(threadId, messageId);
+    if (!message) {
+      return NextResponse.json(
+        { error: '発言が見つかりません' },
+        { status: 404 },
+      );
+    }
+    text = message.text;
+    cached = message.translations[locale];
+    cacheTarget = { scope: 'member', threadId, messageId };
   } else {
     return NextResponse.json(
       { error: 'リクエスト形式が不正です' },
@@ -163,7 +201,16 @@ export async function POST(
   }
   // キャッシュ保存の失敗で翻訳結果自体は返す（次回また訳せばよい）
   try {
-    await cacheMessageTranslation(eventId, cacheTarget, locale, translation);
+    if (cacheTarget.scope === 'member') {
+      await cacheMemberChatTranslation(
+        cacheTarget.threadId,
+        cacheTarget.messageId,
+        locale,
+        translation,
+      );
+    } else {
+      await cacheMessageTranslation(eventId, cacheTarget, locale, translation);
+    }
   } catch (error) {
     console.error('[chat/translate] 翻訳キャッシュの保存に失敗:', error);
   }
