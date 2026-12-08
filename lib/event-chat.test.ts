@@ -10,9 +10,11 @@ import {
   chatImageStoragePath,
   emptyChatRateState,
   evaluateChatPostQuota,
+  normalizeChatIconUrl,
   normalizeChatMessageInput,
   normalizeChatMessageText,
   normalizeChatName,
+  parseChatIconUrl,
   parseChatMessage,
   parseChatThread,
   parseOpenChatMessage,
@@ -144,6 +146,93 @@ describe('parseChatThread / parseChatMessage / parseOpenChatMessage', () => {
         hidden: 'yes',
       })?.hidden,
     ).toBe(false);
+  });
+});
+
+describe('チャットアイコン画像 URL（normalizeChatIconUrl / parseChatIconUrl）', () => {
+  it('保存時: 未指定・空は null、https の URL はそのまま返す', () => {
+    expect(normalizeChatIconUrl(undefined)).toBeNull();
+    expect(normalizeChatIconUrl(null)).toBeNull();
+    expect(normalizeChatIconUrl('')).toBeNull();
+    expect(normalizeChatIconUrl('  ')).toBeNull();
+    expect(
+      normalizeChatIconUrl(' https://example.com/icon.jpg '),
+    ).toBe('https://example.com/icon.jpg');
+  });
+
+  it('保存時: https でない URL や文字列でない値はエラー', () => {
+    expect(() => normalizeChatIconUrl('http://example.com/icon.jpg')).toThrow();
+    expect(() => normalizeChatIconUrl(42)).toThrow();
+    expect(() =>
+      normalizeChatIconUrl(`https://example.com/${'a'.repeat(2048)}`),
+    ).toThrow();
+  });
+
+  it('読み取り: 壊れた値は null に倒す', () => {
+    expect(parseChatIconUrl('https://example.com/icon.jpg')).toBe(
+      'https://example.com/icon.jpg',
+    );
+    expect(parseChatIconUrl('http://example.com/icon.jpg')).toBeNull();
+    expect(parseChatIconUrl('')).toBeNull();
+    expect(parseChatIconUrl(null)).toBeNull();
+    expect(parseChatIconUrl(42)).toBeNull();
+  });
+
+  it('オープンチャットの発言に投稿者アイコンが載る（未設定は null）', () => {
+    expect(
+      parseOpenChatMessage('o1', {
+        roomId: 'site',
+        memberId: 'm1',
+        name: 'はなこ',
+        posterIconUrl: 'https://example.com/icon.jpg',
+        text: 'こんにちは',
+      })?.posterIconUrl,
+    ).toBe('https://example.com/icon.jpg');
+    expect(
+      parseOpenChatMessage('o1', {
+        roomId: 'site',
+        memberId: 'm1',
+        text: 'こんにちは',
+      })?.posterIconUrl,
+    ).toBeNull();
+    expect(
+      parseOpenChatMessage('o1', {
+        roomId: 'site',
+        memberId: 'm1',
+        posterIconUrl: 'http://example.com/icon.jpg',
+        text: 'こんにちは',
+      })?.posterIconUrl,
+    ).toBeNull();
+  });
+});
+
+describe('主催者のチャットアイコン（organizerIconUrl）', () => {
+  it('チャット設定の正規化に含まれる（未設定は null）', () => {
+    const normalized = normalizeSiteChatSettings({
+      ...emptySiteChatSettings(),
+      organizerIconUrl: ' https://example.com/org.jpg ',
+    });
+    expect(normalized.organizerIconUrl).toBe('https://example.com/org.jpg');
+    expect(
+      normalizeSiteChatSettings({ ...emptySiteChatSettings() })
+        .organizerIconUrl,
+    ).toBeNull();
+    expect(() =>
+      normalizeSiteChatSettings({
+        ...emptySiteChatSettings(),
+        organizerIconUrl: 'http://example.com/org.jpg',
+      }),
+    ).toThrow();
+  });
+
+  it('読み取り時は壊れた値を null に倒す', () => {
+    expect(
+      parseSiteChatSettings({ organizerIconUrl: 'http://x' })
+        .organizerIconUrl,
+    ).toBeNull();
+    expect(parseSiteChatSettings({ organizerIconUrl: 42 }).organizerIconUrl)
+      .toBeNull();
+    expect(emptySiteChatSettings().organizerIconUrl).toBeNull();
   });
 });
 

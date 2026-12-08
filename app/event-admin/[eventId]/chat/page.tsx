@@ -33,6 +33,8 @@ import {
   type ChatMessageItem,
 } from '@/components/ChatMessages';
 import { ChatComposer } from '@/components/ChatComposer';
+import { ChatIconPicker } from '@/components/ChatIconPicker';
+import { isChatIconImageUrl } from '@/lib/chat-hub';
 import { AdminShell } from '@/components/AdminShell';
 import { CapWarningBanner } from '@/components/CapWarningBanner';
 import { AdminNav } from '../AdminNav';
@@ -53,8 +55,10 @@ interface ThreadItem {
   pairType: string;
   memberId: string | null;
   memberName: string;
+  memberIconUrl: string | null;
   exhibitorId: string | null;
   exhibitorName: string | null;
+  exhibitorIconUrl: string | null;
   status: string;
   lastMessageText: string;
   lastSender: string;
@@ -76,6 +80,7 @@ interface OpenMessageItem {
   id: string;
   memberId: string;
   senderName: string;
+  posterIconUrl: string | null;
   text: string;
   hidden: boolean;
   createdAt: string;
@@ -119,6 +124,12 @@ export default function EventChatAdminPage() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [newShopId, setNewShopId] = useState('');
+  // 自分のチャットアイコンはチャット設定（siteSettings.chat）に持つ。
+  // 設定オブジェクト全体を保持し、アイコンだけ差し替えて保存する。
+  const [chatSettings, setChatSettings] = useState<Record<
+    string,
+    unknown
+  > | null>(null);
   const [modRoom, setModRoom] = useState('site');
   const [modMessages, setModMessages] = useState<OpenMessageItem[]>([]);
   const messagesScrollRef = useRef<HTMLDivElement | null>(null);
@@ -155,6 +166,37 @@ export default function EventChatAdminPage() {
     }
   }, [user, eventId, selectedId, callApi]);
 
+  const loadChatSettings = useCallback(async () => {
+    if (!user) return;
+    try {
+      const data = await callApi(`/api/events/${eventId}/chat/settings`);
+      if (data.chat && typeof data.chat === 'object') {
+        setChatSettings(data.chat as Record<string, unknown>);
+      }
+    } catch {
+      // 設定の取得失敗は静かに（アイコン欄が出ないだけ）
+    }
+  }, [user, eventId, callApi]);
+
+  const saveOrganizerIcon = async (
+    iconUrl: string | null,
+  ): Promise<void> => {
+    if (!chatSettings) throw new Error('settings not loaded');
+    const data = await callApi(`/api/events/${eventId}/chat/settings`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        chat: { ...chatSettings, organizerIconUrl: iconUrl },
+      }),
+    });
+    if (data.error) throw new Error(String(data.error));
+    if (data.chat && typeof data.chat === 'object') {
+      setChatSettings(data.chat as Record<string, unknown>);
+    } else {
+      setChatSettings({ ...chatSettings, organizerIconUrl: iconUrl });
+    }
+  };
+
   const loadModeration = useCallback(async () => {
     if (!user) return;
     try {
@@ -170,6 +212,7 @@ export default function EventChatAdminPage() {
   useEffect(() => {
     if (!user) return;
     void loadThreads();
+    void loadChatSettings();
     (async () => {
       try {
         const [eventData, exhibitorData] = await Promise.all([
@@ -192,7 +235,7 @@ export default function EventChatAdminPage() {
     })();
     const timer = setInterval(() => void loadThreads(), 15000);
     return () => clearInterval(timer);
-  }, [user, eventId, callApi, loadThreads]);
+  }, [user, eventId, callApi, loadThreads, loadChatSettings]);
 
   useEffect(() => {
     void loadMessages();
@@ -432,6 +475,29 @@ export default function EventChatAdminPage() {
                     </span>
                   )}
                 </h2>
+                {chatSettings && (
+                  <div
+                    style={{
+                      padding: '10px 14px',
+                      borderBottom: '1px solid #eef2f7',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <ChatIconPicker
+                      locale={locale}
+                      dict="admin"
+                      tone="light"
+                      iconUrl={
+                        typeof chatSettings.organizerIconUrl === 'string'
+                          ? chatSettings.organizerIconUrl
+                          : null
+                      }
+                      fallbackEmoji="⛩️"
+                      uploadImage={uploadImage}
+                      onSaveIcon={saveOrganizerIcon}
+                    />
+                  </div>
+                )}
                 <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
                   {inboxRows.length === 0 && (
                     <p style={{ fontSize: 13.5, color: '#64748b', margin: 16 }}>
@@ -456,8 +522,45 @@ export default function EventChatAdminPage() {
                         cursor: 'pointer',
                       }}
                     >
-                      <span style={{ fontSize: 20, lineHeight: 1.25 }}>
-                        {row.kind === 'shop' ? '🏮' : '👤'}
+                      <span
+                        aria-hidden
+                        style={{
+                          flexShrink: 0,
+                          width: 34,
+                          height: 34,
+                          borderRadius: '50%',
+                          backgroundColor: '#e2e8f0',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          fontSize: 17,
+                          overflow: 'hidden',
+                        }}
+                      >
+                        {(() => {
+                          const rowThread = threads.find(
+                            (t) => t.id === row.id,
+                          );
+                          const rowIcon =
+                            row.kind === 'shop'
+                              ? (rowThread?.exhibitorIconUrl ?? '🏮')
+                              : (rowThread?.memberIconUrl ?? '👤');
+                          return isChatIconImageUrl(rowIcon) ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={rowIcon}
+                              alt=""
+                              style={{
+                                width: '100%',
+                                height: '100%',
+                                objectFit: 'cover',
+                                display: 'block',
+                              }}
+                            />
+                          ) : (
+                            rowIcon
+                          );
+                        })()}
                       </span>
                       <span style={{ flex: 1, minWidth: 0 }}>
                         <span
@@ -646,8 +749,8 @@ export default function EventChatAdminPage() {
                           message.sender === 'ai'
                             ? '🤖'
                             : message.sender === 'exhibitor'
-                              ? '🏮'
-                              : '👤',
+                              ? (selectedThread.exhibitorIconUrl ?? '🏮')
+                              : (selectedThread.memberIconUrl ?? '👤'),
                         senderName:
                           message.sender === 'ai'
                             ? adminText(locale, 'chatSenderAiLabel')
@@ -760,6 +863,37 @@ export default function EventChatAdminPage() {
                     flexShrink: 0,
                   }}
                 >
+                  <span
+                    aria-hidden
+                    style={{
+                      flexShrink: 0,
+                      width: 30,
+                      height: 30,
+                      borderRadius: '50%',
+                      backgroundColor: '#e2e8f0',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      fontSize: 15,
+                      overflow: 'hidden',
+                    }}
+                  >
+                    {message.posterIconUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={message.posterIconUrl}
+                        alt=""
+                        style={{
+                          width: '100%',
+                          height: '100%',
+                          objectFit: 'cover',
+                          display: 'block',
+                        }}
+                      />
+                    ) : (
+                      '💬'
+                    )}
+                  </span>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <span style={{ fontSize: 12.5, fontWeight: 700, color: '#475569' }}>
                       {message.senderName}

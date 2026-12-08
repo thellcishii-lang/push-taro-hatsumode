@@ -29,6 +29,7 @@ interface OpenMessage {
   id: string;
   name: string;
   senderName: string;
+  posterIconUrl: string | null;
   text: string;
   imageUrl: string | null;
   translations: Partial<Record<Locale, string>>;
@@ -217,7 +218,7 @@ export default function OpenChatRoomPage() {
   const items: ChatMessageItem[] = messages.map((m) => ({
     id: m.id,
     mine: m.mine,
-    icon: '💬',
+    icon: m.posterIconUrl ?? '💬',
     senderName: m.senderName || m.name,
     text: m.text,
     imageUrl: m.imageUrl,

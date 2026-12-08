@@ -6,7 +6,9 @@
 // - 元の配列は書き換えない
 import { describe, expect, it } from 'vitest';
 import {
+  chatIconOrDefault,
   formatHubTime,
+  isChatIconImageUrl,
   postingScreenHref,
   resolvePostingBackHref,
   sortHubRows,
@@ -164,5 +166,23 @@ describe('resolvePostingBackHref（投稿画面の戻り先）', () => {
     expect(resolvePostingBackHref(EVENT_ID, 'unknown')).toBe(
       `/e/${EVENT_ID}/chat`,
     );
+  });
+});
+
+describe('チャットアイコンの判定（isChatIconImageUrl / chatIconOrDefault）', () => {
+  it('https の URL だけを画像アイコンとみなす', () => {
+    expect(isChatIconImageUrl('https://example.com/icon.jpg')).toBe(true);
+    expect(isChatIconImageUrl('⛩️')).toBe(false);
+    expect(isChatIconImageUrl('http://example.com/icon.jpg')).toBe(false);
+    expect(isChatIconImageUrl('')).toBe(false);
+  });
+
+  it('アイコン URL があればそれを、無ければ既定の絵文字を返す', () => {
+    expect(chatIconOrDefault('https://example.com/i.jpg', '⛩️')).toBe(
+      'https://example.com/i.jpg',
+    );
+    expect(chatIconOrDefault(null, '⛩️')).toBe('⛩️');
+    expect(chatIconOrDefault(undefined, '🏮')).toBe('🏮');
+    expect(chatIconOrDefault('', '👤')).toBe('👤');
   });
 });

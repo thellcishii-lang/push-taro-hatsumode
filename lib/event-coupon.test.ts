@@ -14,6 +14,7 @@ import {
   memberIdForDevice,
   normalizeCouponImageUrl,
   normalizeExhibitorChatComment,
+  normalizeExhibitorChatIconUrl,
   normalizeExhibitorImageUrl,
   normalizeExhibitorProfileInput,
   maxIntroSectionsForKind,
@@ -158,6 +159,7 @@ describe('visibleCatalogCoupons（課金停止中の出店者をカタログか�
     name: `出店者${id}`,
     description: '',
     chatComment: '',
+    chatIconUrl: null,
     imageUrl: null,
     introSections: [],
     company: { overview: '', address: null, url: null, email: null, phone: null },
@@ -250,6 +252,24 @@ describe('normalizeExhibitorChatComment（出店者のひとこと）', () => {
       ),
     ).toThrow();
     expect(() => normalizeExhibitorChatComment(42)).toThrow();
+  });
+});
+
+describe('normalizeExhibitorChatIconUrl（出店者のチャットアイコン）', () => {
+  it('未指定・空は null、https の URL は前後空白を除いて返す', () => {
+    expect(normalizeExhibitorChatIconUrl(undefined)).toBeNull();
+    expect(normalizeExhibitorChatIconUrl(null)).toBeNull();
+    expect(normalizeExhibitorChatIconUrl('')).toBeNull();
+    expect(
+      normalizeExhibitorChatIconUrl(' https://example.com/shop.jpg '),
+    ).toBe('https://example.com/shop.jpg');
+  });
+
+  it('https でない URL や非文字列はエラー', () => {
+    expect(() =>
+      normalizeExhibitorChatIconUrl('http://example.com/shop.jpg'),
+    ).toThrow();
+    expect(() => normalizeExhibitorChatIconUrl(42)).toThrow();
   });
 });
 

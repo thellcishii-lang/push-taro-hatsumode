@@ -76,6 +76,7 @@ export async function POST(
       name: name.trim(),
       description: '',
       chatComment: '',
+      chatIconUrl: null,
       imageUrl: null,
       introSections: [],
       email: result.email,

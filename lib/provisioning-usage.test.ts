@@ -56,6 +56,7 @@ function eventWith(status: EventConfig['status']): EventConfig {
         organizerShopEnabled: false,
         aiAutoReply: false,
         organizerComment: '',
+        organizerIconUrl: null,
       },
     },
     couponCap: 100,

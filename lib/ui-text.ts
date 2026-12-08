@@ -1009,6 +1009,36 @@ export const UI_TEXT = {
     zh: '显示名（可选）',
     ko: '표시 이름 (선택)',
   },
+  chatIconLabel: {
+    ja: 'チャットアイコン',
+    en: 'Chat icon',
+    zh: '聊天图标',
+    ko: '채팅 아이콘',
+  },
+  chatIconChangeButton: {
+    ja: '画像を選ぶ',
+    en: 'Choose image',
+    zh: '选择图片',
+    ko: '이미지 선택',
+  },
+  chatIconRemoveButton: {
+    ja: '元に戻す',
+    en: 'Reset',
+    zh: '恢复默认',
+    ko: '기본으로 되돌리기',
+  },
+  chatIconSaved: {
+    ja: 'アイコンを変更しました',
+    en: 'Icon updated',
+    zh: '图标已更改',
+    ko: '아이콘을 변경했습니다',
+  },
+  chatIconFailed: {
+    ja: 'アイコンの変更に失敗しました',
+    en: 'Failed to update the icon',
+    zh: '图标更改失败',
+    ko: '아이콘 변경에 실패했습니다',
+  },
   chatSend: {
     ja: '送信',
     en: 'Send',
@@ -2140,6 +2170,36 @@ export const REDEEM_TEXT = {
     en: 'Status line saved',
     zh: '状态已保存',
     ko: '한마디를 저장했습니다',
+  },
+  chatIconLabel: {
+    ja: 'チャットアイコン',
+    en: 'Chat icon',
+    zh: '聊天图标',
+    ko: '채팅 아이콘',
+  },
+  chatIconChangeButton: {
+    ja: '画像を選ぶ',
+    en: 'Choose image',
+    zh: '选择图片',
+    ko: '이미지 선택',
+  },
+  chatIconRemoveButton: {
+    ja: '元に戻す',
+    en: 'Reset',
+    zh: '恢复默认',
+    ko: '기본으로 되돌리기',
+  },
+  chatIconSaved: {
+    ja: 'アイコンを変更しました',
+    en: 'Icon updated',
+    zh: '图标已更改',
+    ko: '아이콘을 변경했습니다',
+  },
+  chatIconFailed: {
+    ja: 'アイコンの変更に失敗しました',
+    en: 'Failed to update the icon',
+    zh: '图标更改失败',
+    ko: '아이콘 변경에 실패했습니다',
   },
 } as const satisfies Record<string, Record<Locale, string>>;
 
@@ -6314,6 +6374,36 @@ export const ADMIN_TEXT = {
     en: 'Chat settings saved',
     zh: '聊天设置已保存',
     ko: '채팅 설정을 저장했습니다',
+  },
+  chatIconLabel: {
+    ja: 'チャットアイコン',
+    en: 'Chat icon',
+    zh: '聊天图标',
+    ko: '채팅 아이콘',
+  },
+  chatIconChangeButton: {
+    ja: '画像を選ぶ',
+    en: 'Choose image',
+    zh: '选择图片',
+    ko: '이미지 선택',
+  },
+  chatIconRemoveButton: {
+    ja: '元に戻す',
+    en: 'Reset',
+    zh: '恢复默认',
+    ko: '기본으로 되돌리기',
+  },
+  chatIconSaved: {
+    ja: 'アイコンを変更しました',
+    en: 'Icon updated',
+    zh: '图标已更改',
+    ko: '아이콘을 변경했습니다',
+  },
+  chatIconFailed: {
+    ja: 'アイコンの変更に失敗しました',
+    en: 'Failed to update the icon',
+    zh: '图标更改失败',
+    ko: '아이콘 변경에 실패했습니다',
   },
   chatInboxTitle: {
     ja: 'チャット',

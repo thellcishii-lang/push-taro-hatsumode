@@ -10,6 +10,7 @@ import { requireExhibitorSession } from '@/lib/exhibitor-session';
 import { shopChatAvailable, shopOpenChatAvailable } from '@/lib/event-chat';
 import {
   findOrCreateThread,
+  getChatProfileIconUrls,
   getExhibitorChatActive,
   listOpenChatMessages,
   listThreadsForExhibitor,
@@ -54,6 +55,13 @@ export async function GET(
   const latestSocialPost = snsEnabled
     ? (await listSocialPosts(db, eventId))[0]
     : undefined;
+  // お客さま（参拝者）のチャットアイコンをスレッド表示用にまとめて引く
+  const memberIconUrls = await getChatProfileIconUrls(
+    eventId,
+    threads
+      .map((thread) => thread.memberId)
+      .filter((id): id is string => typeof id === 'string' && id !== ''),
+  );
   return NextResponse.json({
     chat: {
       enabled: chat.enabled,
@@ -66,8 +74,10 @@ export async function GET(
       id: exhibitorId,
       name: session.exhibitor.name,
       chatComment: session.exhibitor.chatComment,
+      chatIconUrl: session.exhibitor.chatIconUrl,
       chatActive,
     },
+    organizerIconUrl: chat.organizerIconUrl,
     chatActive,
     inquiryAvailable: shopChatAvailable(chat, chatActive),
     openAvailable,
@@ -90,6 +100,9 @@ export async function GET(
       id: thread.id,
       pairType: thread.pairType,
       memberName: thread.memberName,
+      memberIconUrl: thread.memberId
+        ? (memberIconUrls.get(thread.memberId) ?? null)
+        : null,
       status: thread.status,
       lastMessageText: thread.lastMessageText,
       lastSender: thread.lastSender,

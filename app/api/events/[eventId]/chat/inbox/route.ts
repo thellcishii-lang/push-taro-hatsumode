@@ -6,6 +6,7 @@ import { requireEventOwner } from '@/lib/event-auth';
 import { getExhibitor, listExhibitors } from '@/lib/event-coupon';
 import {
   findOrCreateThread,
+  getChatProfileIconUrls,
   listThreadsForOrganizer,
 } from '@/lib/event-chat-store';
 
@@ -24,6 +25,16 @@ export async function GET(
     listExhibitors(eventId),
   ]);
   const exhibitorNames = new Map(exhibitors.map((e) => [e.id, e.name]));
+  const exhibitorIcons = new Map(
+    exhibitors.map((e) => [e.id, e.chatIconUrl]),
+  );
+  // 参拝者のチャットアイコンをスレッド表示用にまとめて引く
+  const memberIconUrls = await getChatProfileIconUrls(
+    eventId,
+    threads
+      .map((thread) => thread.memberId)
+      .filter((id): id is string => typeof id === 'string' && id !== ''),
+  );
   return NextResponse.json({
     threads: threads.map((thread) => ({
       id: thread.id,
@@ -32,9 +43,15 @@ export async function GET(
       // （端末認証の ID で、個人情報ではない）。
       memberId: thread.memberId,
       memberName: thread.memberName,
+      memberIconUrl: thread.memberId
+        ? (memberIconUrls.get(thread.memberId) ?? null)
+        : null,
       exhibitorId: thread.exhibitorId,
       exhibitorName: thread.exhibitorId
         ? (exhibitorNames.get(thread.exhibitorId) ?? '')
+        : null,
+      exhibitorIconUrl: thread.exhibitorId
+        ? (exhibitorIcons.get(thread.exhibitorId) ?? null)
         : null,
       status: thread.status,
       lastMessageText: thread.lastMessageText,

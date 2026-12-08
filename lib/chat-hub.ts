@@ -39,6 +39,23 @@ export interface HubRow {
 }
 
 /**
+ * チャットのアイコン文字列が画像 URL かどうか。
+ * アイコンは「絵文字1つ」か「画像 URL（https）」のどちらかで、
+ * 画像 URL のときは表示側が丸い画像として描く。
+ */
+export function isChatIconImageUrl(icon: string): boolean {
+  return icon.startsWith('https://');
+}
+
+/** アイコン画像 URL が設定されていればそれを、無ければ既定の絵文字を返す。 */
+export function chatIconOrDefault(
+  iconUrl: string | null | undefined,
+  fallback: string,
+): string {
+  return iconUrl ? iconUrl : fallback;
+}
+
+/**
  * トーク一覧の並び替え（純粋関数）。
  * 活動のある行を最新順に、活動の無い行をその後ろに既定順で並べる。
  * 入力配列は変更しない。

@@ -17,11 +17,14 @@ import { useExternalReturnBack } from '@/lib/external-return';
 import { normalizeLocale, type Locale } from '@/lib/i18n';
 import { uiText } from '@/lib/ui-text';
 import {
+  chatIconOrDefault,
   formatHubTime,
+  isChatIconImageUrl,
   postingScreenHref,
   sortHubRows,
   type HubRow,
 } from '@/lib/chat-hub';
+import { ChatIconPicker } from '@/components/ChatIconPicker';
 import { syncAppBadge } from '@/lib/app-badge';
 import { SiteViewer } from '@/components/SiteViewer';
 import {
@@ -35,6 +38,7 @@ interface ChatShop {
   exhibitorId: string;
   name: string;
   comment: string;
+  iconUrl: string | null;
   inquiryAvailable: boolean;
   openAvailable: boolean;
   openLastMessageText: string;
@@ -71,6 +75,8 @@ interface ChatSummary {
     lastMessageAt: string;
   };
   organizerComment: string;
+  organizerIconUrl: string | null;
+  myIconUrl: string | null;
   siteEnabled: boolean;
   theme: {
     enabled: boolean;
@@ -97,6 +103,9 @@ export default function ChatHomePage() {
   const [busy, setBusy] = useState(false);
   const [actionMessage, setActionMessage] = useState('');
   const [siteOpen, setSiteOpen] = useState(false);
+  // 自分のチャットアイコン（サーバーのプロフィールが正。保存したら
+  // ここも差し替えて、定期再取得までは新しいアイコンを見せる）
+  const [myIconUrl, setMyIconUrl] = useState<string | null>(null);
   // iframe の中で開かれた場合は、特設サイト入口を通常遷移にして
   // iframe の入れ子を作らない（lib/site-viewer.ts 参照）
   const embedded = useEmbeddedView();
@@ -153,6 +162,42 @@ export default function ChatHomePage() {
     if (summary) syncAppBadge(summary.totalUnread);
   }, [summary]);
 
+  useEffect(() => {
+    if (summary) setMyIconUrl(summary.myIconUrl ?? null);
+  }, [summary]);
+
+  const uploadIconImage = async (file: File): Promise<string> => {
+    if (!user) throw new Error('not signed in');
+    const idToken = await user.getIdToken();
+    const form = new FormData();
+    form.append('file', file);
+    const res = await fetch(`/api/events/${eventId}/chat/images`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${idToken}` },
+      body: form,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || typeof data.url !== 'string') {
+      throw new Error('upload failed');
+    }
+    return data.url as string;
+  };
+
+  const saveMyIcon = async (iconUrl: string | null): Promise<void> => {
+    if (!user) throw new Error('not signed in');
+    const idToken = await user.getIdToken();
+    const res = await fetch(`/api/events/${eventId}/chat/profile`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: JSON.stringify({ iconUrl }),
+    });
+    if (!res.ok) throw new Error('save failed');
+    setMyIconUrl(iconUrl);
+  };
+
   const startThread = async (input: {
     pairType: 'member-organizer' | 'member-exhibitor';
     exhibitorId?: string;
@@ -203,7 +248,7 @@ export default function ChatHomePage() {
         kind: 'organizer',
         name: uiText(locale, 'chatSenderOrganizer'),
         comment: data.organizerComment,
-        icon: '⛩️',
+        icon: chatIconOrDefault(data.organizerIconUrl, '⛩️'),
         preview: organizerThread?.lastMessageText ?? '',
         lastActivityAt: organizerThread?.lastMessageAt || null,
         unread: organizerThread?.unread ?? 0,
@@ -222,7 +267,7 @@ export default function ChatHomePage() {
           kind: 'shop-inquiry',
           name: shop.name,
           comment: shop.comment,
-          icon: '🏮',
+          icon: chatIconOrDefault(shop.iconUrl, '🏮'),
           preview: thread?.lastMessageText ?? '',
           lastActivityAt: thread?.lastMessageAt || null,
           unread: thread?.unread ?? 0,
@@ -235,7 +280,7 @@ export default function ChatHomePage() {
           kind: 'shop-open',
           name: `${shop.name}｜${uiText(locale, 'chatOpenShopTitle')}`,
           comment: shop.comment,
-          icon: '🏮',
+          icon: chatIconOrDefault(shop.iconUrl, '🏮'),
           preview: shop.openLastMessageText,
           lastActivityAt: shop.openLastMessageAt || null,
           unread: 0,
@@ -459,6 +504,20 @@ export default function ChatHomePage() {
             />
           </label>
 
+          {summary.registered && (
+            <div style={{ marginTop: 12 }}>
+              <ChatIconPicker
+                locale={locale}
+                dict="ui"
+                tone="dark"
+                iconUrl={myIconUrl}
+                fallbackEmoji="👤"
+                uploadImage={uploadIconImage}
+                onSaveIcon={saveMyIcon}
+              />
+            </div>
+          )}
+
           <div style={{ marginTop: 10 }}>
             {rows.map((row) => {
               const href = rowHref(row, summary);
@@ -481,9 +540,24 @@ export default function ChatHomePage() {
                       alignItems: 'center',
                       justifyContent: 'center',
                       fontSize: 23,
+                      overflow: 'hidden',
                     }}
                   >
-                    {row.icon}
+                    {isChatIconImageUrl(row.icon) ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={row.icon}
+                        alt=""
+                        style={{
+                          width: '100%',
+                          height: '100%',
+                          objectFit: 'cover',
+                          display: 'block',
+                        }}
+                      />
+                    ) : (
+                      row.icon
+                    )}
                   </span>
                   <span style={{ flex: 1, minWidth: 0 }}>
                     <span
