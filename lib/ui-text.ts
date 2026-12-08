@@ -4311,6 +4311,42 @@ export const ADMIN_TEXT = {
     zh: '变更套餐',
     ko: '플랜 변경',
   },
+  contractPlansTitle: {
+    ja: '契約プラン（料金段階）',
+    en: 'Contract plan (price levels)',
+    zh: '合同套餐（价格档位）',
+    ko: '계약 플랜(요금 단계)',
+  },
+  contractCurrentBadge: {
+    ja: '現在のプラン',
+    en: 'Current plan',
+    zh: '当前套餐',
+    ko: '현재 플랜',
+  },
+  contractPlanCap: {
+    ja: '登録者 {cap} 人まで',
+    en: 'Up to {cap} subscribers',
+    zh: '注册人数最多 {cap} 人',
+    ko: '등록자 {cap}명까지',
+  },
+  contractPlanUnlimited: {
+    ja: '登録者 無制限',
+    en: 'Unlimited subscribers',
+    zh: '注册人数无限制',
+    ko: '등록자 무제한',
+  },
+  contractPlanPrice: {
+    ja: '¥{price}（税別・シーズン）',
+    en: '¥{price} (excl. tax, per season)',
+    zh: '¥{price}（不含税・每季）',
+    ko: '¥{price}(세금 별도·시즌)',
+  },
+  contractCurrentCapNote: {
+    ja: '現在の契約枠は {cap} 人です。',
+    en: 'Your current subscriber cap is {cap}.',
+    zh: '当前合同上限为 {cap} 人。',
+    ko: '현재 계약 한도는 {cap}명입니다.',
+  },
   couponPurchaseButton: {
     ja: 'クーポン追加購入',
     en: 'Buy coupon slots',
