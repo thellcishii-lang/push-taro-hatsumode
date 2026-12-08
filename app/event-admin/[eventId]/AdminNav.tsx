@@ -8,16 +8,20 @@
 // 現在地はどちらもバイオレットの塗りつぶしで示す（承認済みモック準拠）。
 // 構造: イベント内の画面では、先頭に「イベント一覧」への戻りリンク、
 // その下にイベント名（見出し）、続いてイベントメニュー
-// （ダッシュボード → プッシュ＋消込 → 予約配信 → クーポン管理 → 課金 → 設定 → 行事予定）
+// （ダッシュボード → AI連携（番号なし） → ①プッシュ消し込み → ②予約配信 →
+// ③クーポン管理 → ④行事予定 → ⑤参拝者画面設定 → ⑥チャット →
+// ⑦特設サイト → ⑧広告管理 → ⑨課金管理 → ⑩SNS AI連携）
 // を並べ、今どのイベントの中にいるかがサイドバーで分かるようにする。
+// 番号はラベル文言（lib/ui-text.ts の nav* ）に含まれる丸数字と、
+// 現在地判定に使う key の丸数字でそろえる（2026-12-08 の並び替えで確定）。
 // イベントのダッシュボード（/event-admin/[eventId]）を開いた時点で
 // サイドバーがこのイベントメニューに切り替わる。
 // eventId が無い場合（主催者トップ）はイベント設定を現在地として出し、
-// その下に AI設定への導線を出す。AI設定はイベント単位（キーはイベント
+// その下に AI連携への導線を出す。AI連携はイベント単位（キーはイベント
 // ごとに発行）なので、トップからは対象イベントを選んで渡す必要があり、
-// aiEvents で受け取ったイベントが1つならそのイベントの AI設定へ直行、
+// aiEvents で受け取ったイベントが1つならそのイベントの AI連携へ直行、
 // 複数ならイベント名付きで1行ずつ並べて選べるようにする。
-// イベントが無い場合は AI設定の行自体を出さない。
+// イベントが無い場合は AI連携の行自体を出さない。
 // 上限警告バナー（CapWarningBanner）は各画面のコンテンツ側で描画する。
 import type { ReactNode } from 'react';
 import { adminText } from '@/lib/ui-text';
@@ -195,7 +199,7 @@ export function AdminNav({
   locale: Locale;
   /** サイドバー内ではカード枠なしにする（AdminShell が指定）。 */
   plain?: boolean;
-  /** 主催者トップ（eventId なし）でのみ使う、AI設定への導線の対象イベント。 */
+  /** 主催者トップ（eventId なし）でのみ使う、AI連携への導線の対象イベント。 */
   aiEvents?: Array<{ id: string; name: string }>;
 }) {
   const items: Array<{
@@ -206,27 +210,27 @@ export function AdminNav({
   }> = eventId
     ? [
         { key: 'ダッシュボード', href: `/event-admin/${eventId}`, label: adminText(locale, 'navDashboard'), icon: dashboardIcon },
+        // AI連携は番号なしでダッシュボードの直下に置く（2026-12-08 の並び替え）。
+        { key: 'AI連携', href: `/event-admin/${eventId}/ai`, label: adminText(locale, 'navAiSettings'), icon: aiIcon },
         { key: '①', href: `/event-admin/${eventId}/push`, label: adminText(locale, 'navPush'), icon: pushIcon },
         { key: '②', href: `/event-admin/${eventId}/schedule`, label: adminText(locale, 'navSchedule'), icon: scheduleIcon },
         { key: '③', href: `/event-admin/${eventId}/coupons`, label: adminText(locale, 'navCoupons'), icon: couponsIcon },
+        { key: '④', href: `/event-admin/${eventId}/timetable`, label: adminText(locale, 'navTimetable'), icon: timetableIcon },
+        { key: '⑤', href: `/event-admin/${eventId}/settings`, label: adminText(locale, 'navConfig'), icon: gearIcon },
+        { key: '⑥', href: `/event-admin/${eventId}/chat`, label: adminText(locale, 'navChat'), icon: pushIcon },
+        { key: '⑦', href: `/event-admin/${eventId}/site`, label: adminText(locale, 'navSite'), icon: dashboardIcon },
+        { key: '⑧', href: `/event-admin/${eventId}/ads`, label: adminText(locale, 'navAds'), icon: couponsIcon },
         // 課金は別料金オプション。ナビは常時出し、オプション OFF の
         // 契約では課金ページ側で案内文を出す（API が 404 を返す）。
-        { key: '④', href: `/event-admin/${eventId}/billing`, label: adminText(locale, 'navBilling'), icon: billingIcon },
-        { key: '⑤', href: `/event-admin/${eventId}/settings`, label: adminText(locale, 'navConfig'), icon: gearIcon },
-        { key: '⑥', href: `/event-admin/${eventId}/timetable`, label: adminText(locale, 'navTimetable'), icon: timetableIcon },
-        { key: '⑦', href: `/event-admin/${eventId}/ads`, label: adminText(locale, 'navAds'), icon: couponsIcon },
-        { key: '⑧', href: `/event-admin/${eventId}/site`, label: adminText(locale, 'navSite'), icon: dashboardIcon },
-        { key: '⑨', href: `/event-admin/${eventId}/social`, label: adminText(locale, 'navSocial'), icon: pushIcon },
-        { key: '⑩', href: `/event-admin/${eventId}/chat`, label: adminText(locale, 'navChat'), icon: pushIcon },
-        // AI設定は既存番号をずらさないよう末尾（⑪）に置く。
-        { key: '⑪', href: `/event-admin/${eventId}/ai`, label: adminText(locale, 'navAiSettings'), icon: aiIcon },
+        { key: '⑨', href: `/event-admin/${eventId}/billing`, label: adminText(locale, 'navBilling'), icon: billingIcon },
+        { key: '⑩', href: `/event-admin/${eventId}/social`, label: adminText(locale, 'navSocial'), icon: pushIcon },
       ]
     : [
         { key: '設定', href: '/event-admin', label: adminText(locale, 'navSettings'), icon: settingsIcon },
-        // AI設定はイベント単位なので、トップではイベント設定の直下に
-        // 対象イベントへの行を出す（1つなら素の「AI設定」、複数なら
-        // イベント名付きで1行ずつ）。ラベルは AI設定画面の見出しと
-        // 同じ aiSettingsTitle を使う（番号付きの navAiSettings は
+        // AI連携はイベント単位なので、トップではイベント設定の直下に
+        // 対象イベントへの行を出す（1つなら素の「AI連携」、複数なら
+        // イベント名付きで1行ずつ）。ラベルは AI連携画面の見出しと
+        // 同じ aiSettingsTitle を使う（navAiSettings は
         // イベント内メニュー専用）。
         ...(aiEvents ?? []).map((ev) => ({
           key: `AI設定:${ev.id}`,

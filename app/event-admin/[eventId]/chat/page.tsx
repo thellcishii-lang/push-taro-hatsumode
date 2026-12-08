@@ -393,7 +393,7 @@ export default function EventChatAdminPage() {
         <AdminNav
           eventId={eventId}
           eventName={eventName}
-          current="⑩"
+          current="⑥"
           locale={locale}
         />
       }

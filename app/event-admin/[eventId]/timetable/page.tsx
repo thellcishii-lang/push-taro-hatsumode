@@ -321,7 +321,7 @@ export default function EventTimetableAdminPage() {
       email={user.email}
       onLogout={() => void signOut(auth)}
       languageSelect={<AdminLanguageSelect locale={locale} onChange={setLocale} />}
-      nav={<AdminNav eventId={eventId} eventName={eventName} current="⑥" locale={locale} />}
+      nav={<AdminNav eventId={eventId} eventName={eventName} current="④" locale={locale} />}
     >
       <h1 style={adminPageTitleStyle}>{adminText(locale, 'timetablePageTitle')}</h1>
       <CapWarningBanner locale={locale} />

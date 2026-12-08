@@ -1,7 +1,7 @@
 'use client';
 
 // app/event-admin/[eventId]/ai/page.tsx
-// Push-taro 初詣 主催者向けの「AI設定」画面（サイドバー⑪）。
+// Push-taro 初詣 主催者向けの「AI連携」画面（サイドバー・ダッシュボード直下、番号なし）。
 // AI 連携だけを集めた専用画面: AI編集キーの発行・失効と編集履歴
 // （AiEditSection の流用）を置く。接続ガイド（/ai-edit-guide）は
 // AI が自分で読みに行くものなので、人の目向けの導線は置かない。
@@ -81,7 +81,7 @@ export default function EventAiSettingsPage() {
         <AdminNav
           eventId={eventId}
           eventName={eventName}
-          current="⑪"
+          current="AI連携"
           locale={locale}
         />
       }
