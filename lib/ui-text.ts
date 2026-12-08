@@ -193,6 +193,12 @@ export const UI_TEXT = {
     zh: '已领取的优惠券',
     ko: '취득한 쿠폰',
   },
+  sectionCloseButton: {
+    ja: '閉じる',
+    en: 'Close',
+    zh: '关闭',
+    ko: '닫기',
+  },
   noticesTitle: {
     ja: 'お知らせ',
     en: 'Notices',
