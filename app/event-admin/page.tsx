@@ -18,8 +18,9 @@
 // 終了受付済み（manualEndAt）のイベントはカードで「終了処理中」と表示し、
 // 同時作成枠にも数えない（判定は lib/event.ts の countsTowardConcurrentCap）。
 // 終了済みのイベントは一覧に出ない（GET /api/events 側で除外）。
-// 契約まわりの導線として、一覧の上にプラン変更を置く
-// （本家の EVENT 専用契約ページへのリンク）。
+// 契約まわりの導線として、一覧の上に契約プラン（料金段階の一覧・
+// 現在の段階に印）とプラン変更を置く（プラン変更は本家の
+// EVENT 専用契約ページへのリンク。手続き自体は本家で行う）。
 // 将来の管理画面3分割（プッシュ＋消込／予約／クーポン管理）の土台として、
 // まずはイベント設定に絞った単独画面にしている。
 // 同時に仕込めるイベントは3つまで（下書き＋開催中。終了は数えない）で、
@@ -74,6 +75,10 @@ import {
 } from '@/lib/event';
 import { LOCALE_LABELS, SUPPORTED_LOCALES, Locale } from '@/lib/i18n';
 import { adminText, uiText } from '@/lib/ui-text';
+import {
+  CONTRACT_PLAN_LEVELS,
+  contractPlanLevelForCap,
+} from '@/lib/contract-plans';
 
 interface EventForm {
   name: string;
@@ -287,6 +292,12 @@ export default function EventAdminPage() {
   const [endBusy, setEndBusy] = useState(false);
   // 初回パスワード変更ゲートの状態（unknown の間は管理画面を出さない）。
   const [passwordGate, setPasswordGate] = useState<'unknown' | 'required' | 'clear'>('unknown');
+  // 契約枠（GET /api/organizers/me 由来）。契約プラン表示に使う。
+  // cap が null は「無制限」の料金段階。レコード自体が無い場合は hasRecord が false。
+  const [contractCap, setContractCap] = useState<{
+    hasRecord: boolean;
+    cap: number | null;
+  } | null>(null);
   const [newPassword, setNewPassword] = useState('');
   const [newPasswordConfirm, setNewPasswordConfirm] = useState('');
   const [gateMessage, setGateMessage] = useState('');
@@ -342,6 +353,13 @@ export default function EventAdminPage() {
         const data = await callApi('/api/organizers/me');
         if (!cancelled) {
           setPasswordGate(data.mustChangePassword ? 'required' : 'clear');
+          setContractCap({
+            hasRecord: data.hasOrganizerRecord === true,
+            cap:
+              typeof data.contractSubscriberCap === 'number'
+                ? data.contractSubscriberCap
+                : null,
+          });
         }
       } catch {
         // 判定に失敗しても管理画面は開けるようにする
@@ -627,6 +645,12 @@ export default function EventAdminPage() {
       status === 'live' ? 'statusLive' : status === 'ended' ? 'statusEnded' : 'statusDraft',
     );
 
+  // 契約枠がどの料金段階に一致するか。一時的な枠上げなどで
+  // 一致しない場合は null（その場合は現在の枠の数値を注記で出す）。
+  const currentPlanLevel = contractCap?.hasRecord
+    ? contractPlanLevelForCap(contractCap.cap)
+    : null;
+
   return (
     <AdminShell
       locale={locale}
@@ -645,7 +669,7 @@ export default function EventAdminPage() {
 
       <CapWarningBanner locale={locale} />
 
-      {/* 契約まわりの導線: プラン変更は本家の契約管理へリンクする */}
+      {/* 契約まわり: 料金段階の一覧（現在の段階に印）と、本家の契約管理への導線 */}
       <section
         style={{
           ...cardStyle,
@@ -653,30 +677,112 @@ export default function EventAdminPage() {
           padding: '16px 20px',
           backgroundColor: '#F5F3FF',
           border: '1px solid #DDD6FE',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 12,
-          flexWrap: 'wrap',
         }}
       >
-        <p style={{ fontSize: 13, color: '#475569', margin: 0 }}>
-          {adminText(locale, 'contractActionsNote')}
-        </p>
-        <button
-          type="button"
-          onClick={() =>
-            void openHonkeLink({ purpose: 'account', fallbackUrl: HONKE_SHOP_URL })
-          }
+        <div
           style={{
-            ...primaryButtonStyle,
-            whiteSpace: 'nowrap',
-            cursor: 'pointer',
-            fontFamily: 'inherit',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+            flexWrap: 'wrap',
           }}
         >
-          {adminText(locale, 'planChangeButton')}
-        </button>
+          <p style={{ fontSize: 13, color: '#475569', margin: 0 }}>
+            {adminText(locale, 'contractActionsNote')}
+          </p>
+          <button
+            type="button"
+            onClick={() =>
+              void openHonkeLink({ purpose: 'account', fallbackUrl: HONKE_SHOP_URL })
+            }
+            style={{
+              ...primaryButtonStyle,
+              whiteSpace: 'nowrap',
+              cursor: 'pointer',
+              fontFamily: 'inherit',
+            }}
+          >
+            {adminText(locale, 'planChangeButton')}
+          </button>
+        </div>
+        {contractCap?.hasRecord && (
+          <div style={{ marginTop: 14 }}>
+            <h2 style={{ fontSize: 14, fontWeight: 800, margin: 0, color: '#0f172a' }}>
+              {adminText(locale, 'contractPlansTitle')}
+            </h2>
+            <ul
+              style={{
+                listStyle: 'none',
+                padding: 0,
+                margin: '10px 0 0',
+                display: 'grid',
+                gap: 8,
+              }}
+            >
+              {CONTRACT_PLAN_LEVELS.map((level) => {
+                const isCurrent = currentPlanLevel === level;
+                return (
+                  <li
+                    key={level.subscriberCap ?? 'unlimited'}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 10,
+                      flexWrap: 'wrap',
+                      padding: '10px 14px',
+                      borderRadius: 10,
+                      backgroundColor: isCurrent ? '#EDE9FE' : '#FFFFFF',
+                      border: isCurrent
+                        ? '2px solid #7C3AED'
+                        : '1px solid #E2E8F0',
+                    }}
+                  >
+                    <span style={{ fontSize: 13.5, fontWeight: 700, color: '#0f172a' }}>
+                      {level.subscriberCap === null
+                        ? adminText(locale, 'contractPlanUnlimited')
+                        : adminText(locale, 'contractPlanCap', {
+                            cap: level.subscriberCap.toLocaleString('ja-JP'),
+                          })}
+                    </span>
+                    <span
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
+                    >
+                      <span style={{ fontSize: 13, color: '#475569' }}>
+                        {adminText(locale, 'contractPlanPrice', {
+                          price: level.priceJpy.toLocaleString('ja-JP'),
+                        })}
+                      </span>
+                      {isCurrent && (
+                        <span
+                          style={{
+                            padding: '3px 10px',
+                            fontSize: 12,
+                            fontWeight: 700,
+                            borderRadius: 999,
+                            backgroundColor: '#7C3AED',
+                            color: '#FFFFFF',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {adminText(locale, 'contractCurrentBadge')}
+                        </span>
+                      )}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+            {!currentPlanLevel && typeof contractCap.cap === 'number' && (
+              <p style={{ fontSize: 12.5, color: '#64748b', marginTop: 10 }}>
+                {adminText(locale, 'contractCurrentCapNote', {
+                  cap: contractCap.cap.toLocaleString('ja-JP'),
+                })}
+              </p>
+            )}
+          </div>
+        )}
       </section>
 
       <section style={{ marginTop: 22 }}>

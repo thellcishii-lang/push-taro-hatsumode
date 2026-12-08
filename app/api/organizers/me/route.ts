@@ -1,6 +1,10 @@
 // ログイン中ユーザーの契約者情報（本人用）。
 // 管理画面が初回パスワード変更ゲートの要否を判断するために使う。
-// 契約者レコードが無いユーザー（運営アカウント等）は mustChangePassword: false。
+// あわせて契約枠（contractSubscriberCap）を返し、管理画面の契約プラン
+// 表示（料金段階の一覧と現在の段階の印）に使う。契約枠が null は
+// 「無制限」の料金段階。契約者レコードが無いユーザー（運営アカウント等）は
+// mustChangePassword: false で、contractSubscriberCap も null になる
+// （レコードの有無は hasOrganizerRecord で区別する）。
 // このエンドポイント自体はパスワード変更ゲートの対象にしない
 // （ゲートを解除するために必要なので）。
 import { NextResponse } from 'next/server';
@@ -18,5 +22,6 @@ export async function GET(request: Request) {
   return NextResponse.json({
     hasOrganizerRecord: organizer !== null,
     mustChangePassword: shouldBlockForPasswordChange(organizer),
+    contractSubscriberCap: organizer ? organizer.subscriberCap : null,
   });
 }
