@@ -141,6 +141,17 @@ export interface EventConfig {
    */
   adsPrice: number | null;
   /**
+   * ホーム画面アイコンの画像 URL（主催者が設定画面で設定する）。
+   * 参拝者がこのイベントのページをスマホのホーム画面に追加したときに
+   * 出るアイコン。未設定は null で、その場合は全イベント共通の既定
+   * アイコン（/icon-192x192.png 等）になる。manifest
+   * （app/api/manifest/event/[eventId]）と apple-touch-icon
+   * （参拝者画面が差し込む）がこの URL を指す。
+   * 導入前に作られたイベントには項目自体が無いため、読み取り時は
+   * null（未設定）に倒す。
+   */
+  appIconUrl: string | null;
+  /**
    * 特設サイト（本家 push-taro.com 上の公開ページ）を有効にするか。
    * 契約・プロビジョニング側が立てるフラグで、既定オフ。オンの間だけ
    * 本家が公開 API 経由でサイトを描ける（実体は lib/event-site.ts）。
@@ -235,6 +246,7 @@ export interface CreateEventInput {
   adsEnabled?: boolean;
   adsSlots?: number;
   adsPrice?: number | null;
+  appIconUrl?: string | null;
   siteEnabled?: boolean;
   siteSettings?: SiteSettings;
   couponCap?: number;
@@ -325,6 +337,41 @@ export function parseEventLinks(value: unknown): EventLink[] {
     }
   }
   return links;
+}
+
+/** ホーム画面アイコン画像 URL の長さ上限（チャットのアイコン URL と同じ値）。 */
+export const MAX_APP_ICON_URL_LENGTH = 2048;
+
+/**
+ * 保存済みのホーム画面アイコン URL を防御的に読む（読み取り用。
+ * throw しない）。未設定・項目が無い旧イベント・不正な値は
+ * null（未設定＝既定アイコン）に倒す。
+ */
+export function parseAppIconUrl(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const url = value.trim();
+  if (!url || !isHttpsUrl(url) || url.length > MAX_APP_ICON_URL_LENGTH) {
+    return null;
+  }
+  return url;
+}
+
+/**
+ * ホーム画面アイコン URL の入力を検証して正規化する（書き込み用）。
+ * 未指定・null・空文字は null（未設定＝既定アイコンに戻す）。
+ * https 以外や長すぎる URL は throw。
+ */
+export function normalizeAppIconUrl(input: unknown): string | null {
+  if (input === undefined || input === null) return null;
+  if (typeof input !== 'string') {
+    throw new Error('アイコン画像のURL形式が不正です');
+  }
+  const url = input.trim();
+  if (!url) return null;
+  if (!isHttpsUrl(url) || url.length > MAX_APP_ICON_URL_LENGTH) {
+    throw new Error('アイコン画像のURLが不正です');
+  }
+  return url;
 }
 
 /** 広告の掲載枠数の上限。 */

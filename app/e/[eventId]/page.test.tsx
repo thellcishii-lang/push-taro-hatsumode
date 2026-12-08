@@ -35,6 +35,7 @@ const fixture = vi.hoisted(() => ({
   snsEnabled: true,
   totalUnread: 0,
   omikujiEnabled: false,
+  appIconUrl: null as string | null,
   notices: [] as unknown[],
   claims: [] as unknown[],
   coupons: [] as unknown[],
@@ -111,6 +112,7 @@ beforeEach(() => {
   fixture.snsEnabled = true;
   fixture.totalUnread = 0;
   fixture.omikujiEnabled = false;
+  fixture.appIconUrl = null;
   fixture.notices = [];
   fixture.claims = [];
   fixture.coupons = [];
@@ -145,6 +147,7 @@ beforeEach(() => {
             resetMode: eventState.resetMode,
             defaultLocale: 'ja',
             admissionQrEnabled: false,
+            appIconUrl: fixture.appIconUrl,
             omikujiEnabled: fixture.omikujiEnabled,
             gachaEnabled: false,
             siteEnabled: fixture.siteEnabled,
@@ -465,85 +468,6 @@ describe('参拝者トップのセクションタイル', () => {
     await click(findTile(container, 'クーポンカタログ'));
     expect(container.textContent).toContain('出店者1');
     expect(container.textContent).toContain('出店者2');
-    // アコーディオン式: 別のタイルを開くと、先に開いていた方は閉じる
-    expect(container.textContent).not.toContain('取得クーポン1');
-    expect(
-      findTile(container, '取得済みクーポン').getAttribute('aria-expanded'),
-    ).toBe('false');
-
-    await act(async () => root.unmount());
-  });
-
-  it('開いたタイルは濃く沈んで白文字になり、開くと中身へスクロールする', async () => {
-    seedSections();
-    const scrollSpy = vi.fn();
-    const proto = window.HTMLElement.prototype as unknown as {
-      scrollIntoView?: unknown;
-    };
-    const originalScroll = proto.scrollIntoView;
-    proto.scrollIntoView = scrollSpy;
-    try {
-      const { container, root } = await renderPage();
-
-      const tile = findTile(container, 'お知らせ');
-      const closedBackground = tile.style.background;
-      // 閉じているタイルは薄い地＋ブランド色の文字（読める組み合わせ）
-      expect(tile.style.color).toBe('rgb(179, 53, 43)');
-      expect(tile.style.boxShadow).toContain('inset');
-
-      await click(tile);
-      // 開いた中身の頭へスクロールする
-      expect(scrollSpy).toHaveBeenCalled();
-
-      const opened = findTile(container, 'お知らせ');
-      // 開いたタイルは濃くなり、白文字で、少し沈む（押し込み表現）
-      expect(opened.style.background).not.toBe(closedBackground);
-      expect(opened.style.background).toContain('#B3352B');
-      expect(opened.style.color).toBe('rgb(255, 255, 255)');
-      expect(opened.style.transform).toBe('translateY(1px)');
-      expect(opened.style.boxShadow).toContain('inset');
-
-      await act(async () => root.unmount());
-    } finally {
-      proto.scrollIntoView = originalScroll;
-    }
-  });
-
-  it('中身の頭にある閉じるボタンでも閉じられる', async () => {
-    seedSections();
-    const { container, root } = await renderPage();
-
-    await click(findTile(container, 'お知らせ'));
-    expect(container.textContent).toContain('告知文5');
-
-    const closeButton = Array.from(container.querySelectorAll('button')).find(
-      (b) => b.textContent?.includes('✕'),
-    );
-    expect(closeButton, '中身の頭に閉じるボタンがある').toBeTruthy();
-    await click(closeButton as HTMLElement);
-
-    expect(container.textContent).not.toContain('告知文5');
-    expect(findTile(container, 'お知らせ').getAttribute('aria-expanded')).toBe(
-      'false',
-    );
-
-    await act(async () => root.unmount());
-  });
-
-  it('イベント名タブはアイコンの色（#ff6b6b）の地に白文字で、浮いている', async () => {
-    const { container, root } = await renderPage();
-
-    const h1 = Array.from(container.querySelectorAll('h1')).find(
-      (h) => h.textContent === 'テスト神社',
-    );
-    expect(h1, 'イベント名の見出しがある').toBeTruthy();
-    expect(h1!.style.color).toBe('rgb(255, 255, 255)');
-    const header = h1!.closest('header') as HTMLElement;
-    expect(header).toBeTruthy();
-    expect(header.style.background).toContain('#ff6b6b');
-    // タイルと同じく浮かせる（外側の影＋内側のハイライト）
-    expect(header.style.boxShadow).toContain('inset');
-    expect(header.style.boxShadow).toContain('0 8px 20px');
 
     await act(async () => root.unmount());
   });
@@ -577,5 +501,33 @@ describe('参拝者トップのセクションタイル', () => {
     expect(tile.getAttribute('aria-expanded')).toBe('true');
 
     await act(async () => root.unmount());
+  });
+});
+
+describe('ホーム画面アイコン（apple-touch-icon）', () => {
+  function appleTouchIconLinks(): HTMLLinkElement[] {
+    return Array.from(
+      document.head.querySelectorAll<HTMLLinkElement>(
+        'link[rel="apple-touch-icon"]',
+      ),
+    );
+  }
+
+  it('アイコン未設定なら apple-touch-icon は差し込まれない', async () => {
+    const { root } = await renderPage();
+    expect(appleTouchIconLinks()).toEqual([]);
+    await act(async () => root.unmount());
+  });
+
+  it('アイコン設定済みなら、その画像を指す apple-touch-icon が差し込まれ、片付けで外れる', async () => {
+    fixture.appIconUrl = 'https://example.com/custom-icon.png';
+    const { root } = await renderPage();
+    const links = appleTouchIconLinks();
+    expect(links.length).toBe(1);
+    expect(links[0].getAttribute('href')).toBe(
+      'https://example.com/custom-icon.png',
+    );
+    await act(async () => root.unmount());
+    expect(appleTouchIconLinks()).toEqual([]);
   });
 });

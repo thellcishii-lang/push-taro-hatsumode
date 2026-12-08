@@ -16,12 +16,6 @@
 // （既定は閉じた状態）。4セクションの並びは 取得済みクーポン →
 // クーポンカタログ → お知らせ → 行事予定。件数が増えても縦に
 // 伸び放題にならない。
-// 開閉の作法（同日の追加E2E）: セクションタイルはアコーディオン式で
-// 同時に開けるのは1つだけ。開いたタイルは色が濃くなり、押し込まれた
-// ように見える（押したことが色と立体感の両方で分かる）。タイル列の
-// 全タイルには影と質感で立体感を付けて「押せるボタン」に見せる。
-// 開いたら中身の頭までスクロールし、中身の頭にも閉じるボタンを置く
-// （タイルをもう一度押しても閉じられる）。
 // 取得状態は画面を開いている間15秒ごと＋タブ復帰時に再取得し、
 // 消込が手動リロードなしで「使用済み」に切り替わるようにしている。
 // 見た目は承認済みモック（参拝者 v2）準拠: ブランド行＋薄紫のイベント
@@ -56,6 +50,7 @@ import {
 import { QRCodeSVG } from 'qrcode.react';
 import { Html5Qrcode } from 'html5-qrcode';
 import { SiteViewer } from '@/components/SiteViewer';
+import { useEventHomeIcon } from '@/components/EventHomeIcon';
 import {
   specialSiteUrl,
   useEmbeddedView,
@@ -88,6 +83,12 @@ interface PublicEvent {
   gachaEnabled?: boolean;
   /** 主催者リンク（最大3件）。未登録なら空で、画面に何も出さない */
   links?: PublicEventLink[];
+  /**
+   * ホーム画面アイコンの画像 URL（主催者設定）。設定されていれば
+   * apple-touch-icon をこの画像に差し替える。未設定・旧応答は null で、
+   * 既定のアイコンのまま。
+   */
+  appIconUrl?: string | null;
   /** 特設サイトが有効か（特設サイト入口の表示判定） */
   siteEnabled?: boolean;
   /** 特設サイトのお題。特設サイト無効のイベントでは null（何も出さない） */
@@ -146,10 +147,6 @@ interface EventNotice {
 
 const ACCENT = '#B3352B';
 const ACCENT_BRIGHT = '#C84A38';
-// アプリのアイコンの色（public/icon-192x192.png / icon-512x512.png の
-// 主色で、アプリ全体のマニフェスト theme_color と同じ #ff6b6b）。
-// イベント名タブの地の色はこの色に合わせる（2026-12-08 E2E追加指摘）。
-const ICON_COLOR = '#ff6b6b';
 const CLAIM_BLUE = '#2563eb';
 const INK = '#2A1E17';
 const HERO_GRADIENT = 'linear-gradient(135deg, #F7E8CF, #F0D9AE)';
@@ -201,52 +198,6 @@ const sectionTileMetaStyle: React.CSSProperties = {
   fontWeight: 700,
   color: '#7c4a42',
   whiteSpace: 'nowrap',
-};
-
-// 上部タイル列の立体感（2026-12-08 E2E追加指摘）: 入口タイルの共用
-// スタイルに、上側のハイライト（白の差し込み）と下側の縁の影を
-// 重ねて「押せるボタン」に見える質感を付ける。参拝者トップの
-// タイル列全体（入口タイル・セクションタイルとも）に統一して適用
-// する（消込画面側の共用スタイル自体は変えない）。
-const topTileStyle: React.CSSProperties = {
-  ...redeemEntryTileStyle,
-  background:
-    'linear-gradient(180deg, #fdf3f1 0%, #fbeae8 55%, #f5d9d4 100%)',
-  boxShadow:
-    '0 4px 10px rgba(15, 23, 42, 0.18), 0 1px 2px rgba(15, 23, 42, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.8), inset 0 -3px 0 rgba(179, 53, 43, 0.16)',
-};
-
-// 開いているセクションタイル: ブランド色まで濃くし、影を内側に
-// 寄せて少し沈ませ、「押し込まれた」状態に見せる。押したことが色と
-// 立体感の両方で分かるようにする。濃い地なので文字は白にそろえる
-// （閉じているタイルは薄い地＋ブランド色の文字で読める組み合わせ）。
-const topTileOpenStyle: React.CSSProperties = {
-  ...topTileStyle,
-  background: 'linear-gradient(180deg, #c04537 0%, #B3352B 100%)',
-  border: '1px solid #922a20',
-  color: '#ffffff',
-  boxShadow:
-    'inset 0 3px 8px rgba(90, 20, 14, 0.45), inset 0 -1px 0 rgba(255, 255, 255, 0.25), 0 1px 2px rgba(15, 23, 42, 0.10)',
-  transform: 'translateY(1px)',
-};
-
-// 開いているタイルの補助行も白文字にそろえる。
-const sectionTileOpenMetaStyle: React.CSSProperties = {
-  ...sectionTileMetaStyle,
-  color: '#ffffff',
-};
-
-// 開いた中身の頭に置く「閉じる」ボタン（登録情報の開閉ボタンと
-// 同じ作法の白地ピル）。
-const sectionCloseButtonStyle: React.CSSProperties = {
-  padding: '7px 14px',
-  fontSize: 13,
-  fontWeight: 700,
-  color: ACCENT,
-  backgroundColor: '#ffffff',
-  border: `1px solid ${ACCENT}`,
-  borderRadius: 999,
-  cursor: 'pointer',
 };
 
 const inputStyle: React.CSSProperties = {
@@ -355,21 +306,8 @@ export default function EventVisitorPage() {
   // カタログで展開中の出店者グループ（検索中は全グループ展開扱い）
   const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(new Set());
   // タイルで開閉するセクション（取得済みクーポン／クーポンカタログ／
-  // お知らせ／行事予定／おみくじ／言語）。アコーディオン式で、同時に
-  // 開けるのは1つだけ（別のタイルを押すと今開いているものが閉じる）。
-  // 既定はすべて閉じた状態。
-  const [openSection, setOpenSection] = useState<string | null>(null);
-  // 開いた中身の先頭（閉じるボタンの位置）へのスクロール先。
-  const openContentRef = useRef<HTMLDivElement | null>(null);
-  // セクションを開いたら、開いた中身の頭が見える位置までスクロール
-  // する（タイル列の下に展開しても、押した人は中身の頭から見られる）。
-  useEffect(() => {
-    if (!openSection) return;
-    const el = openContentRef.current;
-    if (el && typeof el.scrollIntoView === 'function') {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-  }, [openSection]);
+  // お知らせ／行事予定／言語）。既定はすべて閉じた状態。
+  const [openSections, setOpenSections] = useState<ReadonlySet<string>>(new Set());
   // 登録完了後の「登録情報の扱い」説明は、ボタンで開くまで出さない
   const [doneInfoOpen, setDoneInfoOpen] = useState(false);
 
@@ -377,15 +315,13 @@ export default function EventVisitorPage() {
   // このイベント専用の manifest（start_url = このページ）を差し込む。
   // manifest が無いと新しい iOS では Safari のブックマーク扱いになり、
   // スタンドアローン判定が false のまま通知登録が止まってしまう。
-  useEffect(() => {
-    const link = document.createElement('link');
-    link.rel = 'manifest';
-    link.href = `/api/manifest/event/${eventId}`;
-    document.head.appendChild(link);
-    return () => {
-      link.remove();
-    };
-  }, [eventId]);
+  // 主催者がホーム画面アイコンを設定したイベントでは、apple-touch-icon
+  // もその画像に差し替わる（共通処理: components/EventHomeIcon.tsx。
+  // 出店者・主催者の入り口も同じアイコンで揃う）。
+  useEventHomeIcon(eventId, {
+    appIconUrl: event?.appIconUrl ?? null,
+    manifestHref: `/api/manifest/event/${eventId}`,
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -896,26 +832,17 @@ export default function EventVisitorPage() {
     });
   };
 
-  // アコーディオン式の開閉: 開いているタイルをもう一度押すと閉じ、
-  // 別のタイルを押すと今のものが閉じて新しいものが開く。
   const toggleSection = (key: string) => {
-    setOpenSection((prev) => (prev === key ? null : key));
+    setOpenSections((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) {
+        next.delete(key);
+      } else {
+        next.add(key);
+      }
+      return next;
+    });
   };
-
-  const closeSection = () => setOpenSection(null);
-
-  // 開いた中身の頭に置く閉じる行（タイルをもう一度押しても閉じられる）。
-  const sectionCloseRow = (
-    <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-      <button
-        type="button"
-        onClick={closeSection}
-        style={sectionCloseButtonStyle}
-      >
-        ✕ {uiText(locale, 'sectionCloseButton')}
-      </button>
-    </div>
-  );
 
   if (phase === 'loading') return <main style={containerStyle}>{uiText(locale, 'loading')}</main>;
   if (phase === 'not-found') {
@@ -1055,23 +982,17 @@ export default function EventVisitorPage() {
         </button>
       </div>
 
-      {/* イベント名タブ: 地の色はアプリのアイコンの色（ICON_COLOR）に
-          合わせ、文字は白にする（2026-12-08 E2E追加指摘: 黄色い地だと
-          締まらない）。タイル列と同じく、影とハイライトで浮かせて
-          立体感を出す。 */}
       <header
         style={{
-          background: `linear-gradient(180deg, #ff7d7d 0%, ${ICON_COLOR} 55%, #f95f5f 100%)`,
-          border: '1px solid rgba(190, 40, 40, 0.45)',
+          background: HERO_GRADIENT,
           borderRadius: 20,
           padding: '18px 16px',
           marginTop: 14,
-          boxShadow:
-            '0 8px 20px rgba(255, 107, 107, 0.38), 0 2px 4px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.45), inset 0 -3px 0 rgba(160, 30, 30, 0.25)',
+          boxShadow: '0 6px 18px rgba(179, 53, 43, 0.20)',
         }}
       >
-        <h1 style={{ fontSize: 23, fontWeight: 800, margin: 0, color: '#ffffff' }}>{event.name}</h1>
-        <p style={{ fontSize: 13, color: 'rgba(255, 255, 255, 0.88)', margin: '6px 0 0' }}>
+        <h1 style={{ fontSize: 23, fontWeight: 800, margin: 0, color: INK }}>{event.name}</h1>
+        <p style={{ fontSize: 13, color: '#5c4a3a', margin: '6px 0 0' }}>
           {uiText(locale, 'period', { start: event.startDate, end: event.endDate })}
         </p>
         {/* 言語の切り替えは上部タイル列の「言語」タイルに移した
@@ -1158,12 +1079,7 @@ export default function EventVisitorPage() {
           4セクション・おみくじ・言語切り替えも同じタイルに統一
           した（合計8タイル）。セクションタイルを押すと中身がタイル列の下に
           展開する（既定は閉じた状態）。タイルが1つだけのときは
-          1列にしてタイルが幅いっぱいになるようにする。
-          同日の追加E2E: タイル列全体に立体感（topTileStyle）を付け、
-          セクションタイルはアコーディオン式（同時に開けるのは1つ）に
-          した。開いたタイルは濃く＋押し込まれた見た目（topTileOpenStyle）
-          になる。入口タイル（特設サイト・チャット）は遷移用なので
-          開閉の対象外だが、立体感は同じものを適用する。 */}
+          1列にしてタイルが幅いっぱいになるようにする。 */}
       {topTileCount > 0 && (
         <section
           style={{
@@ -1176,7 +1092,7 @@ export default function EventVisitorPage() {
             (embedded ? (
               <a
                 href={withEmbedMarker(specialSiteUrl(eventId))}
-                style={topTileStyle}
+                style={redeemEntryTileStyle}
               >
                 <span style={redeemEntryTileIconStyle}>🌐</span>
                 <span>{uiText(locale, 'siteViewButton')}</span>
@@ -1185,7 +1101,7 @@ export default function EventVisitorPage() {
               <button
                 type="button"
                 onClick={() => setSiteOpen(true)}
-                style={topTileStyle}
+                style={redeemEntryTileStyle}
               >
                 <span style={redeemEntryTileIconStyle}>🌐</span>
                 <span>{uiText(locale, 'siteViewButton')}</span>
@@ -1195,7 +1111,7 @@ export default function EventVisitorPage() {
           {showChatTile && (
             <a
               href={`/e/${eventId}/chat`}
-              style={{ ...topTileStyle, color: '#0f766e' }}
+              style={{ ...redeemEntryTileStyle, color: '#0f766e' }}
             >
               <span style={redeemEntryTileIconStyle}>💬</span>
               <span>{uiText(locale, 'chatButtonLabel')}</span>
@@ -1230,20 +1146,14 @@ export default function EventVisitorPage() {
             <button
               type="button"
               onClick={() => toggleSection('my-coupons')}
-              aria-expanded={openSection === 'my-coupons'}
-              style={openSection === 'my-coupons' ? topTileOpenStyle : topTileStyle}
+              aria-expanded={openSections.has('my-coupons')}
+              style={redeemEntryTileStyle}
             >
               <span style={redeemEntryTileIconStyle}>🎫</span>
               <span>{uiText(locale, 'myCouponsTitle')}</span>
-              <span
-                style={
-                  openSection === 'my-coupons'
-                    ? sectionTileOpenMetaStyle
-                    : sectionTileMetaStyle
-                }
-              >
+              <span style={sectionTileMetaStyle}>
                 {uiText(locale, 'itemsCount', { count: String(myClaims.length) })}{' '}
-                {openSection === 'my-coupons' ? '▾' : '▸'}
+                {openSections.has('my-coupons') ? '▾' : '▸'}
               </span>
             </button>
           )}
@@ -1252,20 +1162,14 @@ export default function EventVisitorPage() {
             <button
               type="button"
               onClick={() => toggleSection('catalog')}
-              aria-expanded={openSection === 'catalog'}
-              style={openSection === 'catalog' ? topTileOpenStyle : topTileStyle}
+              aria-expanded={openSections.has('catalog')}
+              style={redeemEntryTileStyle}
             >
               <span style={redeemEntryTileIconStyle}>🏷️</span>
               <span>{uiText(locale, 'catalogTitle')}</span>
-              <span
-                style={
-                  openSection === 'catalog'
-                    ? sectionTileOpenMetaStyle
-                    : sectionTileMetaStyle
-                }
-              >
+              <span style={sectionTileMetaStyle}>
                 {uiText(locale, 'itemsCount', { count: String(coupons.length) })}{' '}
-                {openSection === 'catalog' ? '▾' : '▸'}
+                {openSections.has('catalog') ? '▾' : '▸'}
               </span>
             </button>
           )}
@@ -1274,20 +1178,14 @@ export default function EventVisitorPage() {
             <button
               type="button"
               onClick={() => toggleSection('notices')}
-              aria-expanded={openSection === 'notices'}
-              style={openSection === 'notices' ? topTileOpenStyle : topTileStyle}
+              aria-expanded={openSections.has('notices')}
+              style={redeemEntryTileStyle}
             >
               <span style={redeemEntryTileIconStyle}>🔔</span>
               <span>{uiText(locale, 'noticesTitle')}</span>
-              <span
-                style={
-                  openSection === 'notices'
-                    ? sectionTileOpenMetaStyle
-                    : sectionTileMetaStyle
-                }
-              >
+              <span style={sectionTileMetaStyle}>
                 {uiText(locale, 'itemsCount', { count: String(notices.length) })}{' '}
-                {openSection === 'notices' ? '▾' : '▸'}
+                {openSections.has('notices') ? '▾' : '▸'}
               </span>
             </button>
           )}
@@ -1296,20 +1194,14 @@ export default function EventVisitorPage() {
             <button
               type="button"
               onClick={() => toggleSection('schedule')}
-              aria-expanded={openSection === 'schedule'}
-              style={openSection === 'schedule' ? topTileOpenStyle : topTileStyle}
+              aria-expanded={openSections.has('schedule')}
+              style={redeemEntryTileStyle}
             >
               <span style={redeemEntryTileIconStyle}>🗓️</span>
               <span>{uiText(locale, 'scheduleTitle')}</span>
-              <span
-                style={
-                  openSection === 'schedule'
-                    ? sectionTileOpenMetaStyle
-                    : sectionTileMetaStyle
-                }
-              >
+              <span style={sectionTileMetaStyle}>
                 {uiText(locale, 'itemsCount', { count: String(scheduleEntries.length) })}{' '}
-                {openSection === 'schedule' ? '▾' : '▸'}
+                {openSections.has('schedule') ? '▾' : '▸'}
               </span>
             </button>
           )}
@@ -1318,19 +1210,13 @@ export default function EventVisitorPage() {
             <button
               type="button"
               onClick={() => toggleSection('omikuji')}
-              aria-expanded={openSection === 'omikuji'}
-              style={openSection === 'omikuji' ? topTileOpenStyle : topTileStyle}
+              aria-expanded={openSections.has('omikuji')}
+              style={redeemEntryTileStyle}
             >
               <span style={redeemEntryTileIconStyle}>📜</span>
               <span>{uiText(locale, 'omikujiTitle')}</span>
-              <span
-                style={
-                  openSection === 'omikuji'
-                    ? sectionTileOpenMetaStyle
-                    : sectionTileMetaStyle
-                }
-              >
-                {openSection === 'omikuji' ? '▾' : '▸'}
+              <span style={sectionTileMetaStyle}>
+                {openSections.has('omikuji') ? '▾' : '▸'}
               </span>
             </button>
           )}
@@ -1338,30 +1224,21 @@ export default function EventVisitorPage() {
           <button
             type="button"
             onClick={() => toggleSection('language')}
-            aria-expanded={openSection === 'language'}
-            style={openSection === 'language' ? topTileOpenStyle : topTileStyle}
+            aria-expanded={openSections.has('language')}
+            style={redeemEntryTileStyle}
           >
             <span style={redeemEntryTileIconStyle}>🗣️</span>
             <span>{uiText(locale, 'language')}</span>
-            <span
-              style={
-                openSection === 'language'
-                  ? sectionTileOpenMetaStyle
-                  : sectionTileMetaStyle
-              }
-            >
-              {PILL_LABELS[locale]} {openSection === 'language' ? '▾' : '▸'}
+            <span style={sectionTileMetaStyle}>
+              {PILL_LABELS[locale]} {openSections.has('language') ? '▾' : '▸'}
             </span>
           </button>
         </section>
       )}
 
       {/* 言語タイルの展開先: 切り替えの仕組み（ピル選択＋
-          handleLocaleChange）は今までどおり。頭に閉じるボタンを置き、
-          開いたときはここがスクロール先になる。 */}
-      {openSection === 'language' && (
-        <div ref={openContentRef} style={{ scrollMarginTop: 12, marginTop: 12 }}>
-          {sectionCloseRow}
+          handleLocaleChange）は今までどおり。 */}
+      {openSections.has('language') && (
         <div
           role="group"
           aria-label={uiText(locale, 'language')}
@@ -1370,7 +1247,7 @@ export default function EventVisitorPage() {
             gap: 8,
             flexWrap: 'wrap',
             justifyContent: 'center',
-            marginTop: 10,
+            marginTop: 12,
           }}
         >
           {SUPPORTED_LOCALES.map((l) => {
@@ -1398,7 +1275,6 @@ export default function EventVisitorPage() {
               </button>
             );
           })}
-        </div>
         </div>
       )}
 
@@ -1764,26 +1640,16 @@ export default function EventVisitorPage() {
             </div>
           )}
 
-          {openSection === 'omikuji' && event.omikujiEnabled !== false && (
-            <div
-              ref={openContentRef}
-              style={{ scrollMarginTop: 12, marginTop: 16 }}
-            >
-              {sectionCloseRow}
-              <OmikujiSection eventId={eventId} locale={locale} user={user} />
-            </div>
+          {openSections.has('omikuji') && event.omikujiEnabled !== false && (
+            <OmikujiSection eventId={eventId} locale={locale} user={user} />
           )}
 
           {event.gachaEnabled && (
             <GachaSection eventId={eventId} locale={locale} user={user} />
           )}
 
-          {openSection === 'my-coupons' && myClaims.length > 0 && (
-            <div
-              ref={openContentRef}
-              style={{ scrollMarginTop: 12, marginTop: 12 }}
-            >
-              {sectionCloseRow}
+          {openSections.has('my-coupons') && myClaims.length > 0 && (
+            <>
               {myClaims.map((claim) => {
                 const catalogCoupon = couponById.get(claim.couponId);
                 const detailParts = [
@@ -1939,16 +1805,12 @@ export default function EventVisitorPage() {
                   </article>
                 );
               })}
-            </div>
+            </>
           )}
 
-          {openSection === 'catalog' && (
-            <div
-              ref={openContentRef}
-              style={{ scrollMarginTop: 12, marginTop: 16 }}
-            >
-              {sectionCloseRow}
-            <div style={{ position: 'relative', marginTop: 10 }}>
+          {openSections.has('catalog') && (
+            <>
+            <div style={{ position: 'relative', marginTop: 16 }}>
               <span
                 aria-hidden="true"
                 style={{
@@ -2164,16 +2026,11 @@ export default function EventVisitorPage() {
                 </div>
               );
             })}
-            </div>
+            </>
           )}
 
-          {openSection === 'notices' && notices.length > 0 && (
-            <div
-              ref={openContentRef}
-              style={{ scrollMarginTop: 12, marginTop: 16 }}
-            >
-              {sectionCloseRow}
-            <section style={{ marginTop: 10 }}>
+          {openSections.has('notices') && notices.length > 0 && (
+            <section style={{ marginTop: 16 }}>
               {notices.map((notice) => {
                 const sentDate = notice.sentAt ? new Date(notice.sentAt) : null;
                 const sentLabel =
@@ -2244,17 +2101,10 @@ export default function EventVisitorPage() {
                 );
               })}
             </section>
-            </div>
           )}
 
-          {openSection === 'schedule' && (
-            <div
-              ref={openContentRef}
-              style={{ scrollMarginTop: 12, marginTop: 16 }}
-            >
-              {sectionCloseRow}
-              <VisitorSchedule entries={scheduleEntries} locale={locale} hideHeading />
-            </div>
+          {openSections.has('schedule') && (
+            <VisitorSchedule entries={scheduleEntries} locale={locale} hideHeading />
           )}
         </section>
       )}

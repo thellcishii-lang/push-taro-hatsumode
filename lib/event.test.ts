@@ -11,6 +11,8 @@ import {
   isResetDue,
   isValidResetTime,
   normalizeGachaPrizes,
+  normalizeAppIconUrl,
+  parseAppIconUrl,
   parseGachaPrizes,
   receivesCapsPropagation,
   resetDateKeyFor,
@@ -497,5 +499,47 @@ describe('parseGachaPrizes（保存値の防御読み）', () => {
       { rank: 1, name: 'A', probability: 10, stock: 3 },
       { rank: 2, name: 'B', probability: 20, stock: null },
     ]);
+  });
+});
+
+describe('ホーム画面アイコン URL（parseAppIconUrl / normalizeAppIconUrl）', () => {
+  const url = 'https://storage.googleapis.com/bucket/events/e1/app-icons/a.png';
+
+  it('parse: https の URL はそのまま返し、前後の空白は取り除く', () => {
+    expect(parseAppIconUrl(url)).toBe(url);
+    expect(parseAppIconUrl(`  ${url}  `)).toBe(url);
+  });
+
+  it('parse: 未設定・項目なし・不正な値は null（未設定）に倒す', () => {
+    expect(parseAppIconUrl(undefined)).toBeNull();
+    expect(parseAppIconUrl(null)).toBeNull();
+    expect(parseAppIconUrl('')).toBeNull();
+    expect(parseAppIconUrl(123)).toBeNull();
+    expect(parseAppIconUrl('http://example.com/icon.png')).toBeNull();
+    expect(parseAppIconUrl('not-a-url')).toBeNull();
+  });
+
+  it('parse: 長さ上限を超える URL は null に倒す', () => {
+    const tooLong = `https://example.com/${'a'.repeat(2048)}`;
+    expect(parseAppIconUrl(tooLong)).toBeNull();
+  });
+
+  it('normalize: 未指定・null・空文字は null（既定アイコンに戻す）', () => {
+    expect(normalizeAppIconUrl(undefined)).toBeNull();
+    expect(normalizeAppIconUrl(null)).toBeNull();
+    expect(normalizeAppIconUrl('')).toBeNull();
+    expect(normalizeAppIconUrl('   ')).toBeNull();
+  });
+
+  it('normalize: https の URL は整形して返す', () => {
+    expect(normalizeAppIconUrl(` ${url} `)).toBe(url);
+  });
+
+  it('normalize: https 以外・長すぎる URL・文字列以外は throw', () => {
+    expect(() => normalizeAppIconUrl('http://example.com/icon.png')).toThrow();
+    expect(() =>
+      normalizeAppIconUrl(`https://example.com/${'a'.repeat(2048)}`),
+    ).toThrow();
+    expect(() => normalizeAppIconUrl(123)).toThrow();
   });
 });

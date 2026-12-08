@@ -193,12 +193,6 @@ export const UI_TEXT = {
     zh: '已领取的优惠券',
     ko: '취득한 쿠폰',
   },
-  sectionCloseButton: {
-    ja: '閉じる',
-    en: 'Close',
-    zh: '关闭',
-    ko: '닫기',
-  },
   noticesTitle: {
     ja: 'お知らせ',
     en: 'Notices',
@@ -4280,6 +4274,42 @@ export const ADMIN_TEXT = {
     en: 'Download QR code (PNG)',
     zh: '下载二维码（PNG）',
     ko: 'QR 코드 다운로드(PNG)',
+  },
+  appIconTitle: {
+    ja: 'ホーム画面アイコン',
+    en: 'Home screen icon',
+    zh: '主屏幕图标',
+    ko: '홈 화면 아이콘',
+  },
+  appIconNote: {
+    ja: '参拝者がこのイベントのページをスマホのホーム画面に追加したときに表示されるアイコンです。設定しない場合は共通のアイコンになります。正方形の画像がおすすめです（選んだ画像は自動で正方形に切り抜かれます）。',
+    en: 'This icon appears when a visitor adds this event’s page to their phone’s home screen. If unset, the shared default icon is used. A square image is recommended (the selected image is cropped to a square automatically).',
+    zh: '访客将本活动页面添加到手机主屏幕时显示的图标。未设置时使用通用图标。建议使用正方形图片（所选图片会自动裁剪为正方形）。',
+    ko: '방문객이 이 이벤트 페이지를 스마트폰 홈 화면에 추가했을 때 표시되는 아이콘입니다. 설정하지 않으면 공통 아이콘이 사용됩니다. 정사각형 이미지를 권장합니다(선택한 이미지는 자동으로 정사각형으로 잘립니다).',
+  },
+  appIconSelectButton: {
+    ja: '画像を選ぶ',
+    en: 'Choose image',
+    zh: '选择图片',
+    ko: '이미지 선택',
+  },
+  appIconRemoveButton: {
+    ja: '既定に戻す',
+    en: 'Reset to default',
+    zh: '恢复默认',
+    ko: '기본으로 되돌리기',
+  },
+  appIconSaved: {
+    ja: 'ホーム画面アイコンを保存しました',
+    en: 'Home screen icon saved',
+    zh: '主屏幕图标已保存',
+    ko: '홈 화면 아이콘을 저장했습니다',
+  },
+  appIconSaveFailed: {
+    ja: 'ホーム画面アイコンの保存に失敗しました',
+    en: 'Failed to save the home screen icon',
+    zh: '主屏幕图标保存失败',
+    ko: '홈 화면 아이콘 저장에 실패했습니다',
   },
   passwordChangeTitle: {
     ja: 'パスワードの変更が必要です',

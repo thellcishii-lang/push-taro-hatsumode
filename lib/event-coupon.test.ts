@@ -5,6 +5,7 @@ import {
   EventCoupon,
   EventExhibitor,
   MAX_EXHIBITOR_CHAT_COMMENT_LENGTH,
+  appIconPhotoStoragePath,
   claimIdFor,
   couponPhotoStoragePath,
   evaluateRedemption,
@@ -24,6 +25,7 @@ import {
   parseExhibitorCompany,
   parseIntroSections,
   tallyClaimsByCoupon,
+  validateAppIconPhoto,
   validateCouponPhoto,
   validateExhibitorPhoto,
   visibleCatalogCoupons,
@@ -538,6 +540,33 @@ describe('お店の写真（URL検証・アップロード検証・保存先）'
   it('保存先パスは events/{eventId}/exhibitor-photos/ 配下', () => {
     expect(exhibitorPhotoStoragePath('event-1', 'a.jpg')).toBe(
       'events/event-1/exhibitor-photos/a.jpg',
+    );
+  });
+
+  it('validateAppIconPhoto はクーポン画像と同じ規則（jpg/png/webp・5MB）', () => {
+    expect(validateAppIconPhoto({ contentType: 'image/png', size: 100 })).toEqual({
+      ok: true,
+      extension: 'png',
+    });
+    expect(validateAppIconPhoto({ contentType: 'image/jpeg', size: 100 })).toEqual({
+      ok: true,
+      extension: 'jpg',
+    });
+    expect(validateAppIconPhoto({ contentType: 'image/gif', size: 100 }).ok).toBe(
+      false,
+    );
+    expect(
+      validateAppIconPhoto({ contentType: 'image/png', size: 5 * 1024 * 1024 + 1 })
+        .ok,
+    ).toBe(false);
+    expect(
+      validateAppIconPhoto({ contentType: 'image/png', size: 5 * 1024 * 1024 }).ok,
+    ).toBe(true);
+  });
+
+  it('アイコン画像の保存先パスは events/{eventId}/app-icons/ 配下', () => {
+    expect(appIconPhotoStoragePath('event-1', 'a.png')).toBe(
+      'events/event-1/app-icons/a.png',
     );
   });
 });

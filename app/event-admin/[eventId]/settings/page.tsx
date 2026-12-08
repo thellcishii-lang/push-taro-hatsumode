@@ -2,16 +2,16 @@
 
 // app/event-admin/[eventId]/settings/page.tsx
 // Push-taro 初詣 主催者向けの設定画面。
-// 参拝者登録用QRコードの表示・ダウンロード、案内PDFの管理
-// （アップロード／一覧／削除、最大5件）と、主催者リンクの管理
-// （タイトル＋URL、最大3件）を行う。
+// 参拝者登録用QRコードの表示・ダウンロード、ホーム画面アイコンの
+// 設定、案内PDFの管理（アップロード／一覧／削除、最大5件）と、
+// 主催者リンクの管理（タイトル＋URL、最大3件）を行う。
 // 以前はクーポン管理画面の中にあったが、設定系の項目の受け皿として
 // 独立した画面に移した（2026-11-11）。今後設定項目が増えたらここに置く。
 // 画面の固定文は4言語辞書（lib/ui-text.ts の ADMIN_TEXT）。
 // 見た目は承認済みモック準拠。ログイン後は共通シェル（components/AdminShell）
 // を使い、PC は左サイドバー固定の2カラム、スマホはアコーディオンになる。
 // フィードバック文はフォームの直下に出す。
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import {
   User,
@@ -41,6 +41,7 @@ import { AdminNav } from '../AdminNav';
 import { getDownloadURL, ref as storageRef, uploadBytes } from 'firebase/storage';
 import { useDropzone } from 'react-dropzone';
 import { VisitorQr } from '@/components/VisitorQr';
+import { optimizeAppIconImage } from '@/lib/image-optimize';
 
 interface InfoPdf {
   id: string;
@@ -160,6 +161,10 @@ export default function EventSettingsAdminPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [eventName, setEventName] = useState('');
+  const [appIconUrl, setAppIconUrl] = useState<string | null>(null);
+  const [appIconMessage, setAppIconMessage] = useState('');
+  const [appIconBusy, setAppIconBusy] = useState(false);
+  const appIconFileRef = useRef<HTMLInputElement>(null);
   const [pdfs, setPdfs] = useState<InfoPdf[]>([]);
   const [linkSlots, setLinkSlots] = useState<Array<{ title: string; url: string }>>([
     { title: '', url: '' },
@@ -240,6 +245,9 @@ export default function EventSettingsAdminPage() {
     try {
       const data = await callApi(`/api/events/${eventId}`);
       if (typeof data.event?.name === 'string') setEventName(data.event.name);
+      setAppIconUrl(
+        typeof data.event?.appIconUrl === 'string' ? data.event.appIconUrl : null,
+      );
       const links: Array<{ title: string; url: string }> = data.event?.links ?? [];
       setLinkSlots(
         [0, 1, 2].map((i) => ({
@@ -296,6 +304,76 @@ export default function EventSettingsAdminPage() {
       setLinksMessage(e instanceof Error ? e.message : adminText(locale, 'linksSaveFailed'));
     } finally {
       setLinksSaving(false);
+    }
+  };
+
+  // ホーム画面アイコン画像のアップロード（主催者向け API）。FormData で
+  // 送るため callApi（JSON 固定）ではなく、クーポン画像と同じ生 fetch。
+  const uploadAppIconPhoto = useCallback(
+    async (file: File): Promise<string> => {
+      if (!user) throw new Error(adminText(locale, 'loginRequired'));
+      const idToken = await user.getIdToken();
+      const form = new FormData();
+      form.append('file', file);
+      const res = await fetch(`/api/events/${eventId}/app-icon`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${idToken}` },
+        body: form,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || typeof data.url !== 'string') {
+        throw new Error(
+          data.error ?? adminText(locale, 'couponImageUploadFailed'),
+        );
+      }
+      return data.url as string;
+    },
+    [user, eventId, locale],
+  );
+
+  const saveAppIconUrl = useCallback(
+    async (next: string | null) => {
+      await callApi(`/api/events/${eventId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ appIconUrl: next }),
+      });
+      setAppIconUrl(next);
+    },
+    [callApi, eventId],
+  );
+
+  const handleAppIconFile = async (file: File | null | undefined) => {
+    if (!file || appIconBusy) return;
+    setAppIconBusy(true);
+    setAppIconMessage('');
+    try {
+      // 大きな画像は端末の中でアイコン用に小さくしてから送る
+      const optimized = await optimizeAppIconImage(file);
+      const url = await uploadAppIconPhoto(optimized);
+      await saveAppIconUrl(url);
+      setAppIconMessage(adminText(locale, 'appIconSaved'));
+    } catch (e) {
+      setAppIconMessage(
+        e instanceof Error ? e.message : adminText(locale, 'appIconSaveFailed'),
+      );
+    } finally {
+      setAppIconBusy(false);
+    }
+  };
+
+  const handleAppIconRemove = async () => {
+    if (appIconBusy) return;
+    setAppIconBusy(true);
+    setAppIconMessage('');
+    try {
+      await saveAppIconUrl(null);
+      setAppIconMessage(adminText(locale, 'appIconSaved'));
+    } catch (e) {
+      setAppIconMessage(
+        e instanceof Error ? e.message : adminText(locale, 'appIconSaveFailed'),
+      );
+    } finally {
+      setAppIconBusy(false);
     }
   };
 
@@ -584,6 +662,62 @@ export default function EventSettingsAdminPage() {
             showUrl
             buttonStyle={primaryButtonStyle}
           />
+        </div>
+      </section>
+
+      <section style={{ marginTop: 32 }}>
+        <h2 style={sectionTitleStyle}>{adminText(locale, 'appIconTitle')}</h2>
+        <p style={{ fontSize: 12.5, color: '#64748b', marginTop: 5 }}>
+          {adminText(locale, 'appIconNote')}
+        </p>
+        <div style={{ ...cardStyle, marginTop: 12, padding: 24 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={appIconUrl ?? '/icon-512x512.png'}
+              alt=""
+              style={{
+                width: 72,
+                height: 72,
+                borderRadius: 16,
+                objectFit: 'cover',
+                border: '1px solid #e2e8f0',
+                backgroundColor: '#f8fafc',
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => appIconFileRef.current?.click()}
+              disabled={appIconBusy}
+              style={primaryButtonStyle}
+            >
+              <span style={adminButtonContentStyle}>
+                {appIconBusy && <ButtonSpinner />}
+                {adminText(locale, 'appIconSelectButton')}
+              </span>
+            </button>
+            {appIconUrl && (
+              <button
+                type="button"
+                onClick={() => void handleAppIconRemove()}
+                disabled={appIconBusy}
+                style={dangerButtonStyle}
+              >
+                {adminText(locale, 'appIconRemoveButton')}
+              </button>
+            )}
+          </div>
+          <input
+            ref={appIconFileRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            style={{ display: 'none' }}
+            onChange={(e) => {
+              void handleAppIconFile(e.target.files?.[0]);
+              e.target.value = '';
+            }}
+          />
+          {appIconMessage && <p style={adminFeedbackStyle}>{appIconMessage}</p>}
         </div>
       </section>
 

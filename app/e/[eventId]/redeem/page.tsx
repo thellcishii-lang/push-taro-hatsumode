@@ -48,6 +48,7 @@ import PasswordInput from '@/components/PasswordInput';
 import CouponImagePicker from '@/components/CouponImagePicker';
 import ExhibitorProfileSection from '@/components/ExhibitorProfileSection';
 import { SiteViewer } from '@/components/SiteViewer';
+import { useEventHomeIcon } from '@/components/EventHomeIcon';
 import {
   specialSiteUrl,
   useEmbeddedView,
@@ -223,6 +224,14 @@ export default function ExhibitorRedeemPage() {
   // （iframe の入れ子禁止。lib/site-viewer.ts 参照）
   const embedded = useEmbeddedView();
   const scannerRef = useRef<Html5Qrcode | null>(null);
+
+  // お店がこの画面をホーム画面に追加したときも、そのイベントの
+  // アイコン（主催者設定）になるようにする。manifest は出店者画面
+  // 専用（start_url = この画面）、アイコンは公開 API から取る
+  // （共通処理: components/EventHomeIcon.tsx）。
+  useEventHomeIcon(eventId, {
+    manifestHref: `/api/manifest/event/${eventId}/exhibitor`,
+  });
 
   useEffect(() => {
     try {
