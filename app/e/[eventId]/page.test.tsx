@@ -34,6 +34,11 @@ const fixture = vi.hoisted(() => ({
   themeEnabled: true,
   snsEnabled: true,
   totalUnread: 0,
+  omikujiEnabled: false,
+  notices: [] as unknown[],
+  claims: [] as unknown[],
+  coupons: [] as unknown[],
+  scheduleEntries: [] as unknown[],
 }));
 
 const fakeUser = {
@@ -97,12 +102,19 @@ function jsonResponse(body: unknown) {
 }
 
 beforeEach(() => {
+  // 言語切り替えテストが localStorage に残した選択を引き継がない
+  window.localStorage.clear();
   eventState.resetMode = 'full-daily';
   fixture.siteEnabled = true;
   fixture.chatVisible = true;
   fixture.themeEnabled = true;
   fixture.snsEnabled = true;
   fixture.totalUnread = 0;
+  fixture.omikujiEnabled = false;
+  fixture.notices = [];
+  fixture.claims = [];
+  fixture.coupons = [];
+  fixture.scheduleEntries = [];
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: unknown) => {
@@ -111,8 +123,18 @@ beforeEach(() => {
         return jsonResponse({ registered: true, memberId: 'member-1' });
       }
       if (url.includes('info-pdfs')) return jsonResponse({ pdfs: [] });
-      if (url.includes('schedule/public')) return jsonResponse({ entries: [] });
-      if (url.includes('coupons/public')) return jsonResponse({ coupons: [] });
+      if (url.includes('schedule/public')) {
+        return jsonResponse({ entries: fixture.scheduleEntries });
+      }
+      if (url.includes('coupons/public')) {
+        return jsonResponse({ coupons: fixture.coupons });
+      }
+      if (url.includes('/my-claims')) {
+        return jsonResponse({ claims: fixture.claims });
+      }
+      if (url.includes('/notices')) {
+        return jsonResponse({ notices: fixture.notices });
+      }
       if (url.includes('/public')) {
         return jsonResponse({
           event: {
@@ -123,7 +145,7 @@ beforeEach(() => {
             resetMode: eventState.resetMode,
             defaultLocale: 'ja',
             admissionQrEnabled: false,
-            omikujiEnabled: false,
+            omikujiEnabled: fixture.omikujiEnabled,
             gachaEnabled: false,
             siteEnabled: fixture.siteEnabled,
             siteTheme: { enabled: fixture.themeEnabled, title: '今年の抱負' },
@@ -288,7 +310,7 @@ describe('参拝者トップの入口タイル', () => {
     await act(async () => root.unmount());
   });
 
-  it('特設サイトが無効ならチャットタイルだけが幅いっぱいになる', async () => {
+  it('特設サイトが無効なら、チャットと言語の2タイルが2列で並ぶ', async () => {
     fixture.siteEnabled = false;
     const { container, root } = await renderPage();
 
@@ -299,7 +321,13 @@ describe('参拝者トップの入口タイル', () => {
     expect(chatTile).not.toBeNull();
     const row = chatTile.parentElement as HTMLElement;
     expect(row.style.display).toBe('grid');
-    expect(row.style.gridTemplateColumns).toBe('1fr');
+    expect(row.style.gridTemplateColumns).toBe('1fr 1fr');
+    // 言語タイルも同じ列に並ぶ（既定は閉じた状態で、言語ピルは出ない）
+    const languageTile = Array.from(row.children).find((el) =>
+      el.textContent?.includes('言語'),
+    );
+    expect(languageTile).toBeTruthy();
+    expect(container.textContent).not.toContain('中文');
 
     await act(async () => root.unmount());
   });
@@ -317,6 +345,157 @@ describe('参拝者トップの入口タイル', () => {
     expect(chatTile.textContent).toContain('チャット');
     expect(chatTile.textContent).not.toContain('SNS投稿');
     expect(chatTile.textContent).not.toContain('お題');
+
+    await act(async () => root.unmount());
+  });
+});
+
+describe('参拝者トップのセクションタイル', () => {
+  function seedSections() {
+    fixture.claims = [1, 2].map((n) => ({
+      claimId: `claim-${n}`,
+      couponId: `coupon-${n}`,
+      title: `取得クーポン${n}`,
+      exhibitorName: `出店者${n}`,
+      status: 'claimed',
+    }));
+    fixture.coupons = [1, 2].map((n) => ({
+      id: `coupon-${n}`,
+      title: `カタログクーポン${n}`,
+      description: '説明',
+      exhibitorName: `出店者${n}`,
+      exhibitorId: `exhibitor-${n}`,
+      keywords: [],
+      imageUrl: null,
+    }));
+    fixture.notices = [1, 2, 3, 4, 5].map((n) => ({
+      id: `notice-${n}`,
+      title: `告知文${n}`,
+      body: `本文${n}`,
+      sentAt: '2026-12-08T10:00:00+09:00',
+      attachment: null,
+    }));
+    fixture.scheduleEntries = [
+      {
+        id: 'schedule-1',
+        title: '歳旦祭',
+        date: '2027-01-01',
+        startTime: '00:00',
+        endTime: '',
+        place: '',
+        note: '',
+      },
+    ];
+  }
+
+  function findTile(container: HTMLElement, label: string) {
+    const row = tileRow(container);
+    expect(row).not.toBeNull();
+    const tile = Array.from(row!.children).find((el) =>
+      el.textContent?.includes(label),
+    ) as HTMLElement | undefined;
+    expect(tile, `タイル「${label}」がある`).toBeTruthy();
+    return tile as HTMLElement;
+  }
+
+  async function click(el: HTMLElement) {
+    await act(async () => {
+      el.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+  }
+
+  it('タイルは 特設サイト→チャット→取得済みクーポン→クーポンカタログ→お知らせ→行事予定→言語 の順に並ぶ', async () => {
+    seedSections();
+    const { container, root } = await renderPage();
+
+    const row = tileRow(container);
+    expect(row).not.toBeNull();
+    const labels = Array.from(row!.children).map((el) => el.textContent ?? '');
+    const order = [
+      '特設サイトを見る',
+      'チャット',
+      '取得済みクーポン',
+      'クーポンカタログ',
+      'お知らせ',
+      '行事予定',
+      '言語',
+    ];
+    let lastIndex = -1;
+    for (const label of order) {
+      const idx = labels.findIndex((t) => t.includes(label));
+      expect(idx, `タイル「${label}」がある`).toBeGreaterThan(lastIndex);
+      lastIndex = idx;
+    }
+    // セクションタイルは入口タイルと同じ角丸16px
+    const noticesTile = findTile(container, 'お知らせ');
+    expect(noticesTile.style.borderRadius).toBe('16px');
+
+    await act(async () => root.unmount());
+  });
+
+  it('既定では中身が出ず、お知らせタイルを押すと全件出て、もう一度押すと閉じる', async () => {
+    seedSections();
+    const { container, root } = await renderPage();
+
+    expect(container.textContent).not.toContain('告知文5');
+    expect(container.textContent).not.toContain('取得クーポン1');
+    expect(container.textContent).not.toContain('出店者1');
+
+    await click(findTile(container, 'お知らせ'));
+    for (const n of [1, 2, 3, 4, 5]) {
+      expect(container.textContent).toContain(`告知文${n}`);
+    }
+    // 他のセクションは開かない
+    expect(container.textContent).not.toContain('取得クーポン1');
+
+    await click(findTile(container, 'お知らせ'));
+    expect(container.textContent).not.toContain('告知文5');
+
+    await act(async () => root.unmount());
+  });
+
+  it('取得済みクーポンとカタログのタイルも押すと中身が展開する', async () => {
+    seedSections();
+    const { container, root } = await renderPage();
+
+    await click(findTile(container, '取得済みクーポン'));
+    expect(container.textContent).toContain('取得クーポン1');
+    expect(container.textContent).toContain('取得クーポン2');
+
+    await click(findTile(container, 'クーポンカタログ'));
+    expect(container.textContent).toContain('出店者1');
+    expect(container.textContent).toContain('出店者2');
+
+    await act(async () => root.unmount());
+  });
+
+  it('言語タイルを押すと言語ピルが出て、選ぶと切り替わる', async () => {
+    const { container, root } = await renderPage();
+
+    expect(container.textContent).not.toContain('中文');
+    await click(findTile(container, '言語'));
+    const zhPill = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent === '中文',
+    );
+    expect(zhPill).toBeTruthy();
+    await click(zhPill as HTMLElement);
+    // 切り替え後は中文ピルが選択状態になる（今までの切り替えの仕組み）
+    const zhPillAfter = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent === '中文',
+    );
+    expect(zhPillAfter?.getAttribute('aria-pressed')).toBe('true');
+
+    await act(async () => root.unmount());
+  });
+
+  it('おみくじが有効ならタイルが出て、押すと開閉する', async () => {
+    fixture.omikujiEnabled = true;
+    const { container, root } = await renderPage();
+
+    const tile = findTile(container, 'おみくじ');
+    expect(tile.getAttribute('aria-expanded')).toBe('false');
+    await click(tile);
+    expect(tile.getAttribute('aria-expanded')).toBe('true');
 
     await act(async () => root.unmount());
   });

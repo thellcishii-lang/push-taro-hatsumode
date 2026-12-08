@@ -45,17 +45,22 @@ function formatDateHeading(date: string, locale: Locale): string {
 export function VisitorSchedule({
   entries,
   locale,
+  hideHeading = false,
 }: {
   entries: VisitorScheduleEntry[];
   locale: Locale;
+  /** 参拝者トップではタイルが見出しを兼ねるため、見出しを出さない。 */
+  hideHeading?: boolean;
 }) {
   if (entries.length === 0) return null;
   const groups = groupScheduleByDate(entries);
   return (
-    <section style={{ marginTop: 28 }}>
-      <h2 style={{ fontSize: 16, fontWeight: 800 }}>
-        🗓 {uiText(locale, 'scheduleTitle')}
-      </h2>
+    <section style={{ marginTop: hideHeading ? 16 : 28 }}>
+      {!hideHeading && (
+        <h2 style={{ fontSize: 16, fontWeight: 800 }}>
+          🗓 {uiText(locale, 'scheduleTitle')}
+        </h2>
+      )}
       <div style={{ ...cardStyle, marginTop: 8 }}>
         {groups.map((group, groupIndex) => (
           <div
