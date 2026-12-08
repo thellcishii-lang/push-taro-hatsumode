@@ -4,6 +4,7 @@
 import { FieldValue } from 'firebase-admin/firestore';
 import { db } from './firebase-admin';
 import type { Locale } from './i18n';
+import { translateText } from './translate';
 import { EVENT_EXHIBITORS_COLLECTION } from './event-coupon';
 import {
   CHAT_MESSAGES_SUBCOLLECTION,
@@ -273,12 +274,18 @@ export async function appendChatMessage(
   thread: ChatThread,
   input: { sender: ChatSender; text: string; imageUrl?: string | null },
 ): Promise<ChatMessage> {
+  // 投稿時に翻訳を揃える（プッシュ配信と同じ作法: lib/translate.ts の
+  // translateText）。閲覧者は自分の選択言語でそのまま読める。
+  // 翻訳の失敗で投稿自体は止めない（失敗時は空マップで保存し、
+  // 表示側は原文に倒れる）。画像だけの発言は訳す文が無いので翻訳しない。
+  const translations = input.text ? await translateText(input.text) : {};
   const ref = messagesRef(eventId, thread.id).doc();
   const batch = db.batch();
   batch.set(ref, {
     sender: input.sender,
     text: input.text,
     imageUrl: input.imageUrl ?? null,
+    translations,
     createdAt: FieldValue.serverTimestamp(),
   });
   const patch: Record<string, unknown> = {
@@ -365,7 +372,10 @@ export async function getOpenChatMessageById(
 
 /**
  * 翻訳結果を発言に言語別キャッシュとして保存する。
- * 次回からは再翻訳せずこの値を返す（「翻訳」タップのオンデマンド方式）。
+ * 通常の翻訳は投稿時に揃えて保存される（appendChatMessage /
+ * postOpenChatMessage）。これは投稿時にその言語が揃わなかった発言
+ * （旧発言・翻訳失敗時）を「翻訳」タップで補うための後付け保存で、
+ * 次回からは再翻訳せずこの値を返す。
  */
 export async function cacheMessageTranslation(
   eventId: string,
@@ -423,6 +433,8 @@ export async function postOpenChatMessage(
     posterIconUrl?: string | null;
   },
 ): Promise<OpenChatMessage> {
+  // スレッド発言と同じく、投稿時に翻訳を揃えて発言へ保存する。
+  const translations = input.text ? await translateText(input.text) : {};
   const ref = openMessagesRef(eventId).doc();
   await ref.set({
     roomId: input.roomId,
@@ -431,6 +443,7 @@ export async function postOpenChatMessage(
     posterIconUrl: input.posterIconUrl ?? null,
     text: input.text,
     imageUrl: input.imageUrl ?? null,
+    translations,
     hidden: false,
     createdAt: FieldValue.serverTimestamp(),
   });
