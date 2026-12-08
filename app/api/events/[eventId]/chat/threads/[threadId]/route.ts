@@ -47,8 +47,15 @@ export async function GET(
   const exhibitor = thread.exhibitorId
     ? await getExhibitor(eventId, thread.exhibitorId)
     : null;
+  // 相手のチャットアイコン（主催者はチャット設定、出店者は出店者情報）
+  const event = await getEvent(eventId);
   return NextResponse.json({
-    thread: { ...thread, exhibitorName: exhibitor?.name ?? null },
+    thread: {
+      ...thread,
+      exhibitorName: exhibitor?.name ?? null,
+      exhibitorIconUrl: exhibitor?.chatIconUrl ?? null,
+      organizerIconUrl: event?.siteSettings.chat.organizerIconUrl ?? null,
+    },
     messages,
   });
 }

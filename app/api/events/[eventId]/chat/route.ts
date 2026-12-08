@@ -19,6 +19,7 @@ import {
   shopOpenChatAvailable,
 } from '@/lib/event-chat';
 import {
+  getChatProfileIconUrl,
   getExhibitorChatActive,
   listOpenChatMessages,
   listThreadsForMember,
@@ -67,6 +68,7 @@ export async function GET(
           exhibitorId: exhibitor.id,
           name: exhibitor.name,
           comment: exhibitor.chatComment,
+          iconUrl: exhibitor.chatIconUrl,
           inquiryAvailable: shopChatAvailable(chat, active),
           openAvailable,
           openLastMessageText: latestOpen?.text ?? '',
@@ -114,6 +116,9 @@ export async function GET(
     .doc(auth.memberId)
     .get();
 
+  // 自分のチャットアイコン（アイコン変更欄の現在値表示用）
+  const myIconUrl = await getChatProfileIconUrl(eventId, auth.memberId);
+
   return NextResponse.json({
     chat: {
       enabled: chat.enabled,
@@ -136,6 +141,8 @@ export async function GET(
     // トーク一覧（ハブ）用: 主催者のひとこと、特設サイトの有無、
     // お題と SNS投稿の状態と最新活動
     organizerComment: chat.organizerComment,
+    organizerIconUrl: chat.organizerIconUrl,
+    myIconUrl,
     siteEnabled: event.siteEnabled,
     theme: {
       enabled: theme.enabled,

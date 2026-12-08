@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   getExhibitor: vi.fn(),
   getEvent: vi.fn(),
   updateExhibitorIntroSections: vi.fn(),
+  updateExhibitorChatIconUrl: vi.fn(),
 }));
 
 vi.mock('@/lib/event-auth', () => ({
@@ -24,6 +25,16 @@ vi.mock('@/lib/event-coupon', () => ({
     return input;
   },
   updateExhibitorIntroSections: mocks.updateExhibitorIntroSections,
+  normalizeExhibitorChatComment: (input: unknown) => String(input ?? ''),
+  updateExhibitorChatComment: vi.fn(),
+  normalizeExhibitorChatIconUrl: (input: unknown) => {
+    if (input === undefined || input === null || input === '') return null;
+    if (typeof input !== 'string' || !input.startsWith('https://')) {
+      throw new Error('アイコン画像の形式が不正です');
+    }
+    return input;
+  },
+  updateExhibitorChatIconUrl: mocks.updateExhibitorChatIconUrl,
   updateExhibitorLanguage: vi.fn(),
   updateExhibitorProfile: vi.fn(),
 }));
@@ -122,5 +133,55 @@ describe('PATCH /api/events/[eventId]/exhibitor-me（紹介セクション）', 
     });
     expect(response.status).toBe(400);
     expect(mocks.updateExhibitorIntroSections).not.toHaveBeenCalled();
+  });
+});
+
+describe('PATCH /api/events/[eventId]/exhibitor-me（チャットアイコン）', () => {
+  function patchRequest(body: unknown) {
+    return new Request(`http://localhost/api/events/${EVENT_ID}/exhibitor-me`, {
+      method: 'PATCH',
+      headers: {
+        Authorization: 'Bearer <redacted>',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    });
+  }
+
+  it('chatIconUrl を保存し、応答の exhibitor に含める', async () => {
+    const response = await PATCH(
+      patchRequest({ chatIconUrl: 'https://example.com/shop-icon.jpg' }),
+      { params: Promise.resolve({ eventId: EVENT_ID }) },
+    );
+    expect(response.status).toBe(200);
+    expect(mocks.updateExhibitorChatIconUrl).toHaveBeenCalledWith(
+      EVENT_ID,
+      'ex-1',
+      'https://example.com/shop-icon.jpg',
+    );
+    expect((await response.json()).exhibitor.chatIconUrl).toBe(
+      'https://example.com/shop-icon.jpg',
+    );
+  });
+
+  it('chatIconUrl: null でアイコンを解除できる', async () => {
+    const response = await PATCH(patchRequest({ chatIconUrl: null }), {
+      params: Promise.resolve({ eventId: EVENT_ID }),
+    });
+    expect(response.status).toBe(200);
+    expect(mocks.updateExhibitorChatIconUrl).toHaveBeenCalledWith(
+      EVENT_ID,
+      'ex-1',
+      null,
+    );
+  });
+
+  it('https でない URL は 400 で保存しない', async () => {
+    const response = await PATCH(
+      patchRequest({ chatIconUrl: 'http://example.com/shop-icon.jpg' }),
+      { params: Promise.resolve({ eventId: EVENT_ID }) },
+    );
+    expect(response.status).toBe(400);
+    expect(mocks.updateExhibitorChatIconUrl).not.toHaveBeenCalled();
   });
 });

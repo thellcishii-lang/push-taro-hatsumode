@@ -35,6 +35,8 @@ export const CHAT_THREADS_COLLECTION = 'chatThreads';
 export const CHAT_MESSAGES_SUBCOLLECTION = 'messages';
 export const OPEN_CHAT_MESSAGES_COLLECTION = 'openChatMessages';
 export const CHAT_RATE_LIMITS_COLLECTION = 'chatRateLimits';
+/** 参拝者のチャット用プロフィール（アイコン画像）の置き場所（memberId がドキュメント ID）。 */
+export const CHAT_PROFILES_COLLECTION = 'chatProfiles';
 
 /** 本文の文字数上限（問い合わせ・オープン共通）。 */
 export const MAX_CHAT_MESSAGE_LENGTH = 1000;
@@ -103,6 +105,11 @@ export interface OpenChatMessage {
   roomId: string;
   memberId: string;
   name: string;
+  /**
+   * 投稿者のチャットアイコン画像 URL（投稿時点の控え）。
+   * 未設定（旧ドキュメント含む）は null で、表示側は既定の絵文字に倒す。
+   */
+  posterIconUrl: string | null;
   text: string;
   /** 画像メッセージの画像 URL。テキストだけの発言は null。 */
   imageUrl: string | null;
@@ -248,6 +255,29 @@ export function chatImageStoragePath(eventId: string, fileName: string): string 
   return `events/${eventId}/chat-images/${fileName}`;
 }
 
+/**
+ * 保存時検証: チャットアイコン画像の URL（任意）。
+ * 未指定・空は「アイコンなし」（null）。値がある場合は画像 URL と
+ * 同じ規則（https の文字列・長さ上限）で検証する。
+ * 参拝者・主催者・出店者の3ロールで同じ規則を使う。
+ */
+export function normalizeChatIconUrl(input: unknown): string | null {
+  if (input === undefined || input === null) return null;
+  if (typeof input !== 'string') {
+    throw new Error('アイコン画像の形式が不正です');
+  }
+  const url = input.trim();
+  if (!url) return null;
+  const parsed = parseChatImageUrl(url);
+  if (!parsed) throw new Error('アイコン画像の形式が不正です');
+  return parsed;
+}
+
+/** 読み取り用: チャットアイコン画像の URL。壊れた値は null に倒す。 */
+export function parseChatIconUrl(value: unknown): string | null {
+  return parseChatImageUrl(value);
+}
+
 /** 保存時検証: 表示名（任意）。空は空文字のまま（表示側が「参拝者さん」に倒す）。 */
 export function normalizeChatName(input: unknown): string {
   if (input === undefined || input === null) return '';
@@ -357,6 +387,7 @@ export function parseOpenChatMessage(
       typeof record.name === 'string'
         ? record.name.slice(0, MAX_CHAT_NAME_LENGTH)
         : '',
+    posterIconUrl: parseChatIconUrl(record.posterIconUrl),
     text,
     imageUrl,
     translations: parseChatTranslations(record.translations),

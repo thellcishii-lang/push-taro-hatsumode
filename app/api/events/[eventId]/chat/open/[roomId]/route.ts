@@ -17,6 +17,7 @@ import {
 } from '@/lib/event-chat';
 import {
   consumeChatPostQuota,
+  getChatProfileIconUrl,
   getExhibitorChatActive,
   listOpenChatMessages,
   postOpenChatMessage,
@@ -71,6 +72,7 @@ export async function GET(
       id: message.id,
       name: message.name,
       senderName: message.name,
+      posterIconUrl: message.posterIconUrl,
       text: message.text,
       imageUrl: message.imageUrl,
       translations: message.translations,
@@ -153,18 +155,22 @@ export async function POST(
     );
   }
 
+  // 投稿者のチャットアイコンはプロフィールから引き、発言に控える
+  const posterIconUrl = await getChatProfileIconUrl(eventId, auth.memberId);
   const message = await postOpenChatMessage(eventId, {
     roomId,
     memberId: auth.memberId,
     name,
     text: input.text,
     imageUrl: input.imageUrl,
+    posterIconUrl,
   });
   return NextResponse.json({
     message: {
       id: message.id,
       name: message.name,
       senderName: message.name,
+      posterIconUrl: message.posterIconUrl,
       text: message.text,
       imageUrl: message.imageUrl,
       translations: message.translations,

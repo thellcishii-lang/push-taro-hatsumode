@@ -1717,6 +1717,13 @@ export interface SiteChatSettings {
    * チャット設定で書く。未設定（旧ドキュメント）は空文字。
    */
   organizerComment: string;
+  /**
+   * 主催者のチャットアイコン画像 URL。チャットで主催者の発言や
+   * トーク一覧の主催者の行に相手へ出す。主催者がチャット画面で
+   * 設定する。未設定（旧ドキュメント）は null で、表示側は
+   * 既定の絵文字（⛩️）に倒す。
+   */
+  organizerIconUrl: string | null;
 }
 
 /** 主催者のひとことの最大文字数（トーク一覧の1行に収まる長さ）。 */
@@ -1749,6 +1756,31 @@ export function parseOrganizerComment(value: unknown): string {
     .slice(0, MAX_ORGANIZER_COMMENT_LENGTH);
 }
 
+/**
+ * 保存時検証: 主催者のチャットアイコン画像 URL（任意）。
+ * 未指定・空は「アイコンなし」（null）。値がある場合はチャット画像と
+ * 同じ規則（https の文字列・長さ上限）で検証する。
+ */
+export function normalizeOrganizerIconUrl(input: unknown): string | null {
+  if (input === undefined || input === null) return null;
+  if (typeof input !== 'string') {
+    throw new Error('アイコン画像の形式が不正です');
+  }
+  const url = input.trim();
+  if (!url) return null;
+  if (!url.startsWith('https://') || url.length > 2048) {
+    throw new Error('アイコン画像の形式が不正です');
+  }
+  return url;
+}
+
+/** 読み取り用: 主催者のチャットアイコン画像 URL。壊れた値は null に倒す。 */
+export function parseOrganizerIconUrl(value: unknown): string | null {
+  if (typeof value !== 'string' || !value) return null;
+  if (!value.startsWith('https://') || value.length > 2048) return null;
+  return value;
+}
+
 /** 有料チャットの金額の下限・上限（円）。店舗課金の金額範囲に合わせる。 */
 export const MIN_SHOP_CHAT_PRICE = 50;
 export const MAX_SHOP_CHAT_PRICE = 1_000_000;
@@ -1767,6 +1799,7 @@ export function emptySiteChatSettings(): SiteChatSettings {
     organizerShopEnabled: false,
     aiAutoReply: false,
     organizerComment: '',
+    organizerIconUrl: null,
   };
 }
 
@@ -1831,6 +1864,7 @@ export function normalizeSiteChatSettings(input: unknown): SiteChatSettings {
     ),
     aiAutoReply: bool(record.aiAutoReply, 'AI自動返信'),
     organizerComment: normalizeOrganizerComment(record.organizerComment),
+    organizerIconUrl: normalizeOrganizerIconUrl(record.organizerIconUrl),
   };
 }
 
@@ -1853,6 +1887,7 @@ export function parseSiteChatSettings(value: unknown): SiteChatSettings {
     organizerShopEnabled: record.organizerShopEnabled === true,
     aiAutoReply: record.aiAutoReply === true,
     organizerComment: parseOrganizerComment(record.organizerComment),
+    organizerIconUrl: parseOrganizerIconUrl(record.organizerIconUrl),
   };
 }
 

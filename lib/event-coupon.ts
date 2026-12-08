@@ -209,6 +209,12 @@ export interface EventExhibitor {
    * プロフィールで書く。未設定（旧ドキュメント）は空文字。
    */
   chatComment: string;
+  /**
+   * チャットで自店の発言やトーク一覧の自店の行に相手へ出す
+   * アイコン画像 URL。出店者本人がチャット画面で設定する。
+   * 未設定（旧ドキュメント）は null で、表示側は既定の絵文字（🏮）に倒す。
+   */
+  chatIconUrl: string | null;
   /** 出店者ページの写真（URL 貼り付け／アップロード）。未設定は null。 */
   imageUrl: string | null;
   /**
@@ -335,6 +341,11 @@ function mapExhibitor(
             .replace(/\s*\n\s*/g, ' ')
             .slice(0, MAX_EXHIBITOR_CHAT_COMMENT_LENGTH)
         : '',
+    chatIconUrl:
+      typeof data.chatIconUrl === 'string' &&
+      data.chatIconUrl.startsWith('https://')
+        ? data.chatIconUrl
+        : null,
     imageUrl:
       typeof data.imageUrl === 'string' && data.imageUrl
         ? data.imageUrl
@@ -626,6 +637,36 @@ export async function updateExhibitorChatComment(
     .update({ chatComment });
 }
 
+/**
+ * 出店者のチャットアイコン画像 URL の入力を検証する（純粋関数）。
+ * 写真 URL と同じ規則（空は「アイコンなし」= null、値がある場合は
+ * https 必須）。長さ上限も画像 URL の作法に合わせる。
+ */
+export function normalizeExhibitorChatIconUrl(input: unknown): string | null {
+  if (input === undefined || input === null) return null;
+  if (typeof input !== 'string') {
+    throw new Error('アイコン画像の形式が不正です');
+  }
+  const url = input.trim();
+  if (!url) return null;
+  if (!url.startsWith('https://') || url.length > 2048) {
+    throw new Error('アイコン画像の形式が不正です');
+  }
+  return url;
+}
+
+/** 出店者のチャットアイコン画像 URL を保存する（null で解除）。 */
+export async function updateExhibitorChatIconUrl(
+  eventId: string,
+  exhibitorId: string,
+  chatIconUrl: string | null,
+): Promise<void> {
+  await eventRef(eventId)
+    .collection(EVENT_EXHIBITORS_COLLECTION)
+    .doc(exhibitorId)
+    .update({ chatIconUrl });
+}
+
 /** お店ページの紹介セクション（画像＋文章）を保存する。 */
 export async function updateExhibitorIntroSections(
   eventId: string,
@@ -747,6 +788,7 @@ export async function createExhibitor(
     name,
     description: '',
     chatComment: '',
+    chatIconUrl: null,
     imageUrl: normalizeExhibitorImageUrl(input.imageUrl),
     introSections: [],
     company: emptyExhibitorCompany(),

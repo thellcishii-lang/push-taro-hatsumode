@@ -38,6 +38,8 @@ interface ChatThread {
   pairType: string;
   exhibitorId: string | null;
   exhibitorName: string | null;
+  exhibitorIconUrl: string | null;
+  organizerIconUrl: string | null;
   memberName: string;
   status: string;
 }
@@ -205,7 +207,10 @@ export default function ChatThreadPage() {
     thread?.pairType === 'member-organizer'
       ? uiText(locale, 'chatSenderOrganizer')
       : (thread?.exhibitorName ?? uiText(locale, 'chatTitle'));
-  const counterpartIcon = thread?.pairType === 'member-organizer' ? '⛩️' : '🏮';
+  const counterpartIcon =
+    thread?.pairType === 'member-organizer'
+      ? (thread?.organizerIconUrl ?? '⛩️')
+      : (thread?.exhibitorIconUrl ?? '🏮');
 
   const items: ChatMessageItem[] = messages.map((m) => ({
     id: m.id,

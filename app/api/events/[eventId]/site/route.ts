@@ -168,6 +168,8 @@ export async function GET(
       messages: openChatMessages.map((message) => ({
         id: message.id,
         name: message.name,
+        // 投稿者のチャットアイコン（公開表示用に本人が設定した画像）
+        posterIconUrl: message.posterIconUrl,
         text: message.text,
         photoUrls: message.imageUrl ? [message.imageUrl] : [],
         createdAt: message.createdAt,

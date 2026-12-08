@@ -28,11 +28,14 @@ import { redeemText } from '@/lib/ui-text';
 import { syncAppBadge } from '@/lib/app-badge';
 import { parseExhibitorSessionUid } from '@/lib/exhibitor-session-uid';
 import {
+  chatIconOrDefault,
   formatHubTime,
+  isChatIconImageUrl,
   postingScreenHref,
   sortHubRows,
   type HubRow,
 } from '@/lib/chat-hub';
+import { ChatIconPicker } from '@/components/ChatIconPicker';
 import {
   ChatMessages,
   type ChatMessageItem,
@@ -50,6 +53,7 @@ interface ThreadItem {
   id: string;
   pairType: string;
   memberName: string;
+  memberIconUrl: string | null;
   status: string;
   lastMessageText: string;
   lastSender: string;
@@ -69,6 +73,7 @@ interface MessageItem {
 interface OpenMessageItem {
   id: string;
   senderName: string;
+  posterIconUrl: string | null;
   text: string;
   hidden: boolean;
   createdAt: string;
@@ -80,7 +85,8 @@ interface Summary {
     shopChatPrice: number | null;
     organizerShopEnabled: boolean;
   };
-  exhibitor: { id: string; name: string; chatComment: string; chatActive: boolean };
+  exhibitor: { id: string; name: string; chatComment: string; chatIconUrl: string | null; chatActive: boolean };
+  organizerIconUrl: string | null;
   inquiryAvailable: boolean;
   threads: ThreadItem[];
   totalUnread: number;
@@ -382,6 +388,14 @@ export default function ExhibitorChatPage() {
     }
   };
 
+  const saveIcon = async (iconUrl: string | null): Promise<void> => {
+    await callApi(`/api/events/${eventId}/exhibitor-me`, {
+      method: 'PATCH',
+      body: JSON.stringify({ chatIconUrl: iconUrl }),
+    });
+    await loadSummary();
+  };
+
   const toggleActive = async (next: boolean) => {
     if (busy) return;
     setBusy(true);
@@ -433,7 +447,7 @@ export default function ExhibitorChatPage() {
         kind: 'organizer',
         name: redeemText(locale, 'chatFromOrganizer'),
         comment: data.organizerComment,
-        icon: '⛩️',
+        icon: chatIconOrDefault(data.organizerIconUrl, '⛩️'),
         preview: organizerThread?.lastMessageText ?? '',
         lastActivityAt: organizerThread?.lastMessageAt || null,
         unread: organizerThread?.unread ?? 0,
@@ -448,7 +462,7 @@ export default function ExhibitorChatPage() {
           kind: 'customer',
           name: threadTitle(thread),
           comment: '',
-          icon: '👤',
+          icon: chatIconOrDefault(thread.memberIconUrl, '👤'),
           preview: thread.lastMessageText,
           lastActivityAt: thread.lastMessageAt || null,
           unread: thread.unread,
@@ -536,8 +550,8 @@ export default function ExhibitorChatPage() {
       m.sender === 'ai'
         ? '🤖'
         : selectedThread?.pairType === 'exhibitor-organizer'
-          ? '⛩️'
-          : '👤',
+          ? (summary?.organizerIconUrl ?? '⛩️')
+          : (selectedThread?.memberIconUrl ?? '👤'),
     senderName:
       m.sender === 'organizer'
         ? redeemText(locale, 'chatFromOrganizer')
@@ -746,6 +760,20 @@ export default function ExhibitorChatPage() {
             </section>
           )}
 
+          {summary && (
+            <section style={darkCardStyle}>
+              <ChatIconPicker
+                locale={locale}
+                dict="redeem"
+                tone="dark"
+                iconUrl={summary.exhibitor.chatIconUrl ?? null}
+                fallbackEmoji="🏮"
+                uploadImage={uploadImage}
+                onSaveIcon={saveIcon}
+              />
+            </section>
+          )}
+
           {summary && rows.length === 0 && (
             <p style={{ fontSize: 14, color: '#a3a3a3', marginTop: 14 }}>
               {redeemText(locale, 'chatInboxEmpty')}
@@ -794,9 +822,24 @@ export default function ExhibitorChatPage() {
                         alignItems: 'center',
                         justifyContent: 'center',
                         fontSize: 23,
+                        overflow: 'hidden',
                       }}
                     >
-                      {row.icon}
+                      {isChatIconImageUrl(row.icon) ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={row.icon}
+                          alt=""
+                          style={{
+                            width: '100%',
+                            height: '100%',
+                            objectFit: 'cover',
+                            display: 'block',
+                          }}
+                        />
+                      ) : (
+                        row.icon
+                      )}
                     </span>
                     <span style={{ flex: 1, minWidth: 0 }}>
                       <span
@@ -914,10 +957,43 @@ export default function ExhibitorChatPage() {
             >
               ←
             </button>
-            <span aria-hidden style={{ marginRight: 6 }}>
-              {selectedThread.pairType === 'exhibitor-organizer'
-                ? '⛩️'
-                : '👤'}
+            <span
+              aria-hidden
+              style={{
+                marginRight: 6,
+                width: 26,
+                height: 26,
+                borderRadius: '50%',
+                backgroundColor: '#262626',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: 14,
+                overflow: 'hidden',
+                flexShrink: 0,
+              }}
+            >
+              {(() => {
+                const headerIcon =
+                  selectedThread.pairType === 'exhibitor-organizer'
+                    ? (summary?.organizerIconUrl ?? '⛩️')
+                    : (selectedThread.memberIconUrl ?? '👤');
+                return isChatIconImageUrl(headerIcon) ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={headerIcon}
+                    alt=""
+                    style={{
+                      width: '100%',
+                      height: '100%',
+                      objectFit: 'cover',
+                      display: 'block',
+                    }}
+                  />
+                ) : (
+                  headerIcon
+                );
+              })()}
             </span>
             {threadTitle(selectedThread)}
           </h2>
@@ -1006,6 +1082,37 @@ export default function ExhibitorChatPage() {
                   backgroundColor: message.hidden ? '#111111' : '#1f1f1f',
                 }}
               >
+                <span
+                  aria-hidden
+                  style={{
+                    flexShrink: 0,
+                    width: 30,
+                    height: 30,
+                    borderRadius: '50%',
+                    backgroundColor: '#262626',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontSize: 15,
+                    overflow: 'hidden',
+                  }}
+                >
+                  {message.posterIconUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={message.posterIconUrl}
+                      alt=""
+                      style={{
+                        width: '100%',
+                        height: '100%',
+                        objectFit: 'cover',
+                        display: 'block',
+                      }}
+                    />
+                  ) : (
+                    '💬'
+                  )}
+                </span>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <span
                     style={{

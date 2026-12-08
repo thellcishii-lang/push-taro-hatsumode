@@ -10,6 +10,7 @@
 // 参拝者・出店者・主催者の各会話画面がこの部品に揃える。
 import { useState } from 'react';
 import type { Locale } from '@/lib/i18n';
+import { isChatIconImageUrl } from '@/lib/chat-hub';
 import {
   adminText,
   redeemText,
@@ -24,7 +25,10 @@ export type ChatTextDict = 'ui' | 'redeem' | 'admin';
 export interface ChatMessageItem {
   id: string;
   mine: boolean;
-  /** 相手のアイコン（絵文字）。自分の発言では使わない。 */
+  /**
+   * 相手のアイコン（絵文字1つ、または相手が設定したアイコン画像の
+   * URL）。画像 URL のときは丸い画像で描く。自分の発言では使わない。
+   */
   icon: string;
   /** 相手の名前。自分の発言では使わない。 */
   senderName: string;
@@ -153,12 +157,27 @@ export function ChatMessages({
                 alignItems: 'center',
                 justifyContent: 'center',
                 fontSize: 17,
+                overflow: 'hidden',
                 boxShadow: dark
                   ? '0 2px 6px rgba(0, 0, 0, 0.40)'
                   : '0 2px 6px rgba(15, 23, 42, 0.10)',
               }}
             >
-              {message.icon}
+              {isChatIconImageUrl(message.icon) ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={message.icon}
+                  alt=""
+                  style={{
+                    width: '100%',
+                    height: '100%',
+                    objectFit: 'cover',
+                    display: 'block',
+                  }}
+                />
+              ) : (
+                message.icon
+              )}
             </span>
             <div style={{ minWidth: 0 }}>
               {message.senderName && (

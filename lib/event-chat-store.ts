@@ -8,12 +8,14 @@ import { EVENT_EXHIBITORS_COLLECTION } from './event-coupon';
 import {
   CHAT_MESSAGES_SUBCOLLECTION,
   CHAT_POST_RATE_LIMIT_PER_MINUTE,
+  CHAT_PROFILES_COLLECTION,
   CHAT_RATE_LIMITS_COLLECTION,
   CHAT_THREAD_LIST_LIMIT,
   CHAT_THREADS_COLLECTION,
   OPEN_CHAT_LIST_LIMIT,
   OPEN_CHAT_MESSAGES_COLLECTION,
   evaluateChatPostQuota,
+  parseChatIconUrl,
   parseChatMessage,
   parseChatThread,
   parseOpenChatMessage,
@@ -47,6 +49,56 @@ function openMessagesRef(eventId: string) {
     .collection('events')
     .doc(eventId)
     .collection(OPEN_CHAT_MESSAGES_COLLECTION);
+}
+
+function chatProfileRef(eventId: string, memberId: string) {
+  return db
+    .collection('events')
+    .doc(eventId)
+    .collection(CHAT_PROFILES_COLLECTION)
+    .doc(memberId);
+}
+
+// ─── 参拝者のチャット用プロフィール（アイコン画像） ───
+
+/** 参拝者本人のチャットアイコン画像 URL。未設定は null。 */
+export async function getChatProfileIconUrl(
+  eventId: string,
+  memberId: string,
+): Promise<string | null> {
+  const snap = await chatProfileRef(eventId, memberId).get();
+  if (!snap.exists) return null;
+  return parseChatIconUrl(snap.data()?.iconUrl);
+}
+
+/**
+ * 複数の参拝者のチャットアイコンをまとめて引く（一覧の表示用）。
+ * 戻り値は memberId → アイコン URL（未設定は null）の Map。
+ */
+export async function getChatProfileIconUrls(
+  eventId: string,
+  memberIds: string[],
+): Promise<Map<string, string | null>> {
+  const unique = [...new Set(memberIds.filter((id) => id))];
+  const result = new Map<string, string | null>();
+  await Promise.all(
+    unique.map(async (memberId) => {
+      result.set(memberId, await getChatProfileIconUrl(eventId, memberId));
+    }),
+  );
+  return result;
+}
+
+/** 参拝者本人のチャットアイコンを保存する（null で解除）。 */
+export async function setChatProfileIconUrl(
+  eventId: string,
+  memberId: string,
+  iconUrl: string | null,
+): Promise<void> {
+  await chatProfileRef(eventId, memberId).set(
+    { iconUrl, updatedAt: FieldValue.serverTimestamp() },
+    { merge: true },
+  );
 }
 
 function byRecency(a: ChatThread, b: ChatThread): number {
@@ -367,6 +419,8 @@ export async function postOpenChatMessage(
     name: string;
     text: string;
     imageUrl?: string | null;
+    /** 投稿者のチャットアイコン（投稿時点の控え）。未設定は null。 */
+    posterIconUrl?: string | null;
   },
 ): Promise<OpenChatMessage> {
   const ref = openMessagesRef(eventId).doc();
@@ -374,6 +428,7 @@ export async function postOpenChatMessage(
     roomId: input.roomId,
     memberId: input.memberId,
     name: input.name,
+    posterIconUrl: input.posterIconUrl ?? null,
     text: input.text,
     imageUrl: input.imageUrl ?? null,
     hidden: false,
