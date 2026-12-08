@@ -9,11 +9,15 @@
 // 描画は components/ShopPageView.tsx に共用化してある（出店者側の
 // お店プレビューと見た目がずれないようにするため）。このページは
 // データ取得だけを行う。
+// 出店者本人が自店ページを見たときの「出店者画面に戻る」ボタンは、
+// ページ描画そのものには含めず、このページ側で描画の外（上）に
+// 置く（プレビューに出てしまう・参拝者の画面に混ざるのを防ぐ）。
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth } from '@/lib/firebase-client';
 import { normalizeLocale, type Locale } from '@/lib/i18n';
+import { uiText } from '@/lib/ui-text';
 import ShopPageView, {
   type ShopPageChatInfo,
   type ShopPageCoupon,
@@ -103,15 +107,46 @@ export default function ExhibitorPage() {
   }, [eventId, exhibitorId]);
 
   return (
-    <ShopPageView
-      eventId={eventId}
-      locale={locale}
-      eventName={eventName}
-      exhibitor={exhibitor}
-      coupons={coupons}
-      chatInfo={chatInfo}
-      ownShop={ownShop}
-      loaded={loaded}
-    />
+    <>
+      {ownShop && (
+        <div
+          style={{
+            padding: '16px 16px 0',
+            maxWidth: 480,
+            margin: '0 auto',
+            boxSizing: 'border-box',
+            fontFamily: 'sans-serif',
+            backgroundColor: '#f8fafc',
+          }}
+        >
+          <a
+            href={`/e/${eventId}/redeem`}
+            style={{
+              display: 'block',
+              textAlign: 'center',
+              backgroundColor: '#B3352B',
+              color: '#ffffff',
+              fontSize: 15,
+              fontWeight: 800,
+              borderRadius: 14,
+              padding: '12px 16px',
+              textDecoration: 'none',
+              boxShadow: '0 4px 14px rgba(179, 53, 43, 0.35)',
+            }}
+          >
+            {uiText(locale, 'backToExhibitor')}
+          </a>
+        </div>
+      )}
+      <ShopPageView
+        eventId={eventId}
+        locale={locale}
+        eventName={eventName}
+        exhibitor={exhibitor}
+        coupons={coupons}
+        chatInfo={chatInfo}
+        loaded={loaded}
+      />
+    </>
   );
 }

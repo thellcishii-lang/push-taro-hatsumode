@@ -7,8 +7,14 @@
 // 以前はプレビュー側に手書きの近似コピーがあって、実ページと
 // 見た目がずれていた（見出しが無い・リンクの影が無い・取得ボタンが
 // 無い等）ため、描画はここ1か所に統一した。
+// 形は特設サイト（本家の広告主ページ）と同じにする: 広告の画像を
+// 全幅で敷いたヒーロー（イベント名・広告タイトル・本文を重ねる）→
+// 赤帯（広告主名＋イベント名）→ 広告一覧へ戻る → ご案内（本文・
+// 公式リンク・付属クーポン）。お店ページ（ShopPageView）と同じく、
+// 素朴なカードだけの形への統一は向きが逆だったため、2026-12-08 の
+// E2E 指摘でヒーローの形に合わせ直した。
 // preview=true のときはプレビュー用: リンクとクーポン取得ボタンは
-// たどれない・押せない見た目だけの要素にし、戻るリンクは出さない。
+// たどれない・押せない見た目だけの要素にする。
 import type { Locale } from '@/lib/i18n';
 import { uiText } from '@/lib/ui-text';
 import {
@@ -18,6 +24,7 @@ import {
   adContainerStyle,
   type PublicAd,
 } from '@/components/AdsPublic';
+import { PageBackLink, PageBar, PageHero } from '@/components/PageHero';
 
 const OFFICIAL_LINK_STYLE: React.CSSProperties = {
   display: 'block',
@@ -55,13 +62,6 @@ export default function AdPageView({
         preview ? { ...adContainerStyle, minHeight: 'auto' } : adContainerStyle
       }
     >
-      <p style={{ fontSize: 13, fontWeight: 700, color: '#64748b', margin: 0 }}>
-        {eventName}
-      </p>
-      <h1 style={{ fontSize: 22, fontWeight: 800, margin: '6px 0 0' }}>
-        {uiText(locale, 'adsTitle')}
-      </h1>
-
       {loading && (
         <p style={{ fontSize: 14, color: '#64748b', marginTop: 16 }}>
           {uiText(locale, 'loading')}
@@ -78,37 +78,39 @@ export default function AdPageView({
         </section>
       )}
       {ad && (
-        <article style={{ ...adCardStyle, overflow: 'hidden', marginTop: 16 }}>
-          {ad.imageUrl && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={ad.imageUrl}
-              alt={ad.title}
-              style={{ width: '100%', maxHeight: 260, objectFit: 'cover', display: 'block' }}
-            />
-          )}
-          <div style={{ padding: '16px 18px' }}>
-            <p style={{ fontSize: 12.5, fontWeight: 700, color: '#64748b', margin: 0 }}>
-              {uiText(locale, 'adsAdvertiser')}:{' '}
-              {preview ? (
-                <span style={{ color: AD_ACCENT }}>{ad.advertiserName}</span>
-              ) : (
-                <a
-                  href={`/e/${eventId}/advertisers/${ad.exhibitorId}`}
-                  style={{ color: AD_ACCENT }}
-                >
-                  {ad.advertiserName}
-                </a>
-              )}
-            </p>
-            <h2 style={{ fontSize: 20, fontWeight: 800, margin: '8px 0 0' }}>
-              {ad.title}
-            </h2>
-            {ad.text && (
-              <p style={{ fontSize: 15, margin: '10px 0 0', whiteSpace: 'pre-wrap' }}>
-                {ad.text}
+        <>
+          <PageHero
+            imageUrl={ad.imageUrl}
+            sub={eventName}
+            title={ad.title || ad.advertiserName}
+            description={ad.text}
+          />
+          <PageBar name={ad.advertiserName} sub={eventName} />
+          <PageBackLink
+            href={`/e/${eventId}/ads`}
+            label={uiText(locale, 'backToAdsList')}
+            preview={preview}
+          />
+          <article style={{ ...adCardStyle, overflow: 'hidden', marginTop: 16 }}>
+            <div style={{ padding: '16px 18px' }}>
+              <p style={{ fontSize: 12.5, fontWeight: 700, color: '#64748b', margin: 0 }}>
+                {uiText(locale, 'adsAdvertiser')}:{' '}
+                {preview ? (
+                  <span style={{ color: AD_ACCENT }}>{ad.advertiserName}</span>
+                ) : (
+                  <a
+                    href={`/e/${eventId}/advertisers/${ad.exhibitorId}`}
+                    style={{ color: AD_ACCENT }}
+                  >
+                    {ad.advertiserName}
+                  </a>
+                )}
               </p>
-            )}
+              {ad.text && (
+                <p style={{ fontSize: 15, margin: '10px 0 0', whiteSpace: 'pre-wrap' }}>
+                  {ad.text}
+                </p>
+              )}
             {ad.linkUrl &&
               (preview ? (
                 <span style={OFFICIAL_LINK_STYLE}>
@@ -187,20 +189,10 @@ export default function AdPageView({
                   </>
                 )}
               </div>
-            )}
-          </div>
-        </article>
-      )}
-
-      {!preview && (
-        <p style={{ marginTop: 24 }}>
-          <a
-            href={`/e/${eventId}/ads`}
-            style={{ fontSize: 14, fontWeight: 700, color: '#475569' }}
-          >
-            ← {uiText(locale, 'adsTitle')}
-          </a>
-        </p>
+              )}
+            </div>
+          </article>
+        </>
       )}
     </main>
   );

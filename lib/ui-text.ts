@@ -949,6 +949,18 @@ export const UI_TEXT = {
     zh: '找不到这家店',
     ko: '가게를 찾을 수 없습니다',
   },
+  backToShopList: {
+    ja: 'お店一覧へ戻る',
+    en: 'Back to the shop list',
+    zh: '返回店铺列表',
+    ko: '가게 목록으로 돌아가기',
+  },
+  backToAdsList: {
+    ja: '広告一覧へ戻る',
+    en: 'Back to the ads list',
+    zh: '返回广告列表',
+    ko: '광고 목록으로 돌아가기',
+  },
   chatButtonLabel: {
     ja: 'チャット',
     en: 'Chat',
