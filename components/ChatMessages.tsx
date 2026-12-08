@@ -4,8 +4,10 @@
 // チャットの会話（トーク）表示の共通部品。LINE と同じ並び:
 // - 自分の発言は右、相手の発言は左
 // - アイコン＋名前は相手の発言にだけ付ける（自分は吹き出しのみ）
-// - 相手の文には「翻訳」タップがあり、押すと閲覧者の言語への
-//   翻訳が原文の下に出る（自動表示はしない）。翻訳結果は発言に
+// - 発言は投稿時に全言語へ翻訳済みで、吹き出しには閲覧者の言語の
+//   文をそのまま出す（その言語の翻訳が無い発言は原文を出す）。
+// - 閲覧者の言語の翻訳が無い発言にだけ「翻訳」タップがあり、
+//   押すとオンデマンド翻訳が原文の下に出る。翻訳結果は発言に
 //   キャッシュされるため、2回目以降は通信しない。
 // 参拝者・出店者・主催者の各会話画面がこの部品に揃える。
 import { useState } from 'react';
@@ -96,6 +98,9 @@ export function ChatMessages({
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       {messages.map((message) => {
         const state = states[message.id] ?? { status: 'idle' as const };
+        // 投稿時に保存された閲覧者言語の翻訳があればそれを本文にする
+        const stored = message.translations[locale];
+        const bodyText = stored ?? message.text;
         if (message.mine) {
           return (
             <div
@@ -112,11 +117,11 @@ export function ChatMessages({
                     maxWidth: 220,
                     width: '100%',
                     borderRadius: 16,
-                    marginBottom: message.text ? 6 : 0,
+                    marginBottom: bodyText ? 6 : 0,
                   }}
                 />
               )}
-              {message.text && (
+              {bodyText && (
                 <div
                   style={{
                     backgroundColor: '#19b8a6',
@@ -129,7 +134,7 @@ export function ChatMessages({
                     boxShadow: '0 2px 8px rgba(25, 184, 166, 0.30)',
                   }}
                 >
-                  {message.text}
+                  {bodyText}
                 </div>
               )}
             </div>
@@ -201,11 +206,11 @@ export function ChatMessages({
                     maxWidth: 220,
                     width: '100%',
                     borderRadius: 16,
-                    marginBottom: message.text ? 6 : 0,
+                    marginBottom: bodyText ? 6 : 0,
                   }}
                 />
               )}
-              {message.text && (
+              {bodyText && (
                 <div
                   style={{
                     backgroundColor: dark ? '#262626' : '#ffffff',
@@ -220,10 +225,10 @@ export function ChatMessages({
                       : '0 2px 8px rgba(15, 23, 42, 0.10)',
                   }}
                 >
-                  {message.text}
+                  {bodyText}
                 </div>
               )}
-              {message.text && state.status !== 'shown' && (
+              {message.text && !stored && state.status !== 'shown' && (
                 <button
                   type="button"
                   disabled={state.status === 'busy'}

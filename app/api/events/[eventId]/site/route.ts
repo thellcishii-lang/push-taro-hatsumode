@@ -171,6 +171,8 @@ export async function GET(
         // 投稿者のチャットアイコン（公開表示用に本人が設定した画像）
         posterIconUrl: message.posterIconUrl,
         text: message.text,
+        // 投稿時に保存された言語別翻訳（本家側が閲覧者の言語で出すため）
+        translations: message.translations,
         photoUrls: message.imageUrl ? [message.imageUrl] : [],
         createdAt: message.createdAt,
       })),
