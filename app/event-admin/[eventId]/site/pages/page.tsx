@@ -400,7 +400,7 @@ export default function EventSitePagesAdminPage() {
         <AdminNav
           eventId={eventId}
           eventName={eventName}
-          current="⑧"
+          current="⑦"
           locale={locale}
         />
       }
