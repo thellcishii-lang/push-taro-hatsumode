@@ -18,10 +18,18 @@
 // 見る」の見出し・閉じる・出店者画面に戻る）はこの描画には
 // 含めない（出店者画面に戻るボタンは、実ページの呼び出し元が
 // 描画の外に置く）。
+// クーポンは 2026-12-08 の E2E で参拝者トップと同じタイル式に
+// 統一した: 既定は閉じた状態で、タイルを押すと下に展開する
+// （件数が増えてもページが縦に伸び放題にならない）。
+import { useState } from 'react';
 import type { Locale } from '@/lib/i18n';
 import { uiText } from '@/lib/ui-text';
 import { adCardStyle, adContainerStyle } from '@/components/AdsPublic';
 import { PageBackLink, PageBar, PageHero } from '@/components/PageHero';
+import {
+  redeemEntryTileIconStyle,
+  redeemEntryTileStyle,
+} from '@/components/redeem-button-styles';
 
 export interface ShopPageExhibitor {
   id: string;
@@ -93,6 +101,9 @@ export default function ShopPageView({
   const chatVisible = Boolean(
     chatInfo?.visible && (chatInfo.inquiryAvailable || chatInfo.openAvailable),
   );
+  // クーポンは参拝者トップのセクションタイルと同じ作法で畳む
+  // （既定は閉じた状態、タイルを押すと下に展開する）。
+  const [couponsOpen, setCouponsOpen] = useState(false);
   return (
     <main
       style={
@@ -157,16 +168,38 @@ export default function ShopPageView({
               </section>
             ))}
 
-          <h2 style={{ fontSize: 16, fontWeight: 800, marginTop: 24 }}>
-            {uiText(locale, 'exhibitorPageCoupons')}
-          </h2>
           {coupons.length === 0 ? (
-            <p style={{ fontSize: 14, color: '#64748b', marginTop: 10 }}>
-              {uiText(locale, 'exhibitorPageNoCoupons')}
-            </p>
+            <>
+              <h2 style={{ fontSize: 16, fontWeight: 800, marginTop: 24 }}>
+                {uiText(locale, 'exhibitorPageCoupons')}
+              </h2>
+              <p style={{ fontSize: 14, color: '#64748b', marginTop: 10 }}>
+                {uiText(locale, 'exhibitorPageNoCoupons')}
+              </p>
+            </>
           ) : (
             <>
-              {coupons.map((coupon) => (
+              <button
+                type="button"
+                onClick={() => setCouponsOpen((v) => !v)}
+                aria-expanded={couponsOpen}
+                style={{ ...redeemEntryTileStyle, marginTop: 24 }}
+              >
+                <span style={redeemEntryTileIconStyle}>🎫</span>
+                <span>{uiText(locale, 'exhibitorPageCoupons')}</span>
+                <span
+                  style={{
+                    fontSize: 12,
+                    fontWeight: 700,
+                    color: '#7c4a42',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {uiText(locale, 'itemsCount', { count: String(coupons.length) })}{' '}
+                  {couponsOpen ? '▾' : '▸'}
+                </span>
+              </button>
+              {couponsOpen && coupons.map((coupon) => (
                 <section
                   key={coupon.id}
                   style={{ ...adCardStyle, padding: '14px 16px', marginTop: 10 }}
@@ -202,9 +235,11 @@ export default function ShopPageView({
                   )}
                 </section>
               ))}
-              <p style={{ fontSize: 13, color: '#64748b', marginTop: 12 }}>
-                {uiText(locale, 'exhibitorPageClaimNote')}
-              </p>
+              {couponsOpen && (
+                <p style={{ fontSize: 13, color: '#64748b', marginTop: 12 }}>
+                  {uiText(locale, 'exhibitorPageClaimNote')}
+                </p>
+              )}
             </>
           )}
 

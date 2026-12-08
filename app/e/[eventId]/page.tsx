@@ -9,6 +9,13 @@
 // イベントのデフォルト言語、本人が切り替えたらその選択が優先される。
 // クーポン表示: 取得済みを上部に固定し、全カタログは出店者ごとの
 // アコーディオンにする（100件あっても縦に伸びないように）。
+// セクション表示（2026-12-08 E2E）: 取得済みクーポン／クーポン
+// カタログ／お知らせ／行事予定は、特設サイト・チャット・おみくじ・
+// 言語と合わせて全部で8つのタイルに統一する（大きさ・並べ方は
+// 入口タイルと同じ）。タイルを押すと中身がタイル列の下に展開する
+// （既定は閉じた状態）。4セクションの並びは 取得済みクーポン →
+// クーポンカタログ → お知らせ → 行事予定。件数が増えても縦に
+// 伸び放題にならない。
 // 取得状態は画面を開いている間15秒ごと＋タブ復帰時に再取得し、
 // 消込が手動リロードなしで「使用済み」に切り替わるようにしている。
 // 見た目は承認済みモック（参拝者 v2）準拠: ブランド行＋薄紫のイベント
@@ -177,6 +184,15 @@ const topTileChipStyle: React.CSSProperties = {
   whiteSpace: 'nowrap',
 };
 
+// セクションタイルの補助行（件数と開閉の向き）。タイルの色地の上でも
+// 読めるよう、少し濃いめのグレーにする。
+const sectionTileMetaStyle: React.CSSProperties = {
+  fontSize: 12,
+  fontWeight: 700,
+  color: '#7c4a42',
+  whiteSpace: 'nowrap',
+};
+
 const inputStyle: React.CSSProperties = {
   display: 'block',
   width: '100%',
@@ -282,6 +298,9 @@ export default function EventVisitorPage() {
   const statusCheckedRef = useRef(false);
   // カタログで展開中の出店者グループ（検索中は全グループ展開扱い）
   const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(new Set());
+  // タイルで開閉するセクション（取得済みクーポン／クーポンカタログ／
+  // お知らせ／行事予定／言語）。既定はすべて閉じた状態。
+  const [openSections, setOpenSections] = useState<ReadonlySet<string>>(new Set());
   // 登録完了後の「登録情報の扱い」説明は、ボタンで開くまで出さない
   const [doneInfoOpen, setDoneInfoOpen] = useState(false);
 
@@ -808,6 +827,18 @@ export default function EventVisitorPage() {
     });
   };
 
+  const toggleSection = (key: string) => {
+    setOpenSections((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) {
+        next.delete(key);
+      } else {
+        next.add(key);
+      }
+      return next;
+    });
+  };
+
   if (phase === 'loading') return <main style={containerStyle}>{uiText(locale, 'loading')}</main>;
   if (phase === 'not-found') {
     return (
@@ -825,6 +856,25 @@ export default function EventVisitorPage() {
 
   const searching = couponQuery.trim().length > 0;
   const couponGroups = buildCouponGroups(coupons, couponQuery);
+  // 上部タイル列に出すタイルの有無。特設サイト・チャットに、登録完了後
+  // は4セクション（取得済みクーポン／クーポンカタログ／お知らせ／
+  // 行事予定）とおみくじのタイルが加わり、言語タイルは常時出す
+  // （合計8タイル）。
+  const showChatTile = phase === 'done' && Boolean(event.siteChat?.visible);
+  const showMyCouponsTile = phase === 'done' && myClaims.length > 0;
+  const showCatalogTile = phase === 'done' && coupons.length > 0;
+  const showNoticesTile = phase === 'done' && notices.length > 0;
+  const showScheduleTile = phase === 'done' && scheduleEntries.length > 0;
+  const showOmikujiTile = phase === 'done' && event.omikujiEnabled !== false;
+  const topTileCount =
+    (event.siteEnabled ? 1 : 0) +
+    (showChatTile ? 1 : 0) +
+    (showMyCouponsTile ? 1 : 0) +
+    (showCatalogTile ? 1 : 0) +
+    (showNoticesTile ? 1 : 0) +
+    (showScheduleTile ? 1 : 0) +
+    (showOmikujiTile ? 1 : 0) +
+    1; // 言語タイル
   const firstUnusedClaim = myClaims.find((c) => c.status === 'claimed');
   const effectiveOpenClaimId =
     openClaimId === undefined ? (firstUnusedClaim?.claimId ?? null) : openClaimId;
@@ -940,37 +990,8 @@ export default function EventVisitorPage() {
         <p style={{ fontSize: 13, color: '#5c4a3a', margin: '6px 0 0' }}>
           {uiText(locale, 'period', { start: event.startDate, end: event.endDate })}
         </p>
-        <div
-          role="group"
-          aria-label={uiText(locale, 'language')}
-          style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}
-        >
-          {SUPPORTED_LOCALES.map((l) => {
-            const selected = l === locale;
-            return (
-              <button
-                key={l}
-                onClick={() => void handleLocaleChange(l)}
-                aria-pressed={selected}
-                style={{
-                  padding: '7px 16px',
-                  fontSize: 14,
-                  borderRadius: 999,
-                  border: selected ? 'none' : '1px solid rgba(146, 42, 32, 0.28)',
-                  backgroundColor: selected ? ACCENT : '#ffffff',
-                  color: selected ? '#ffffff' : '#2e2a3f',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  boxShadow: selected
-                    ? '0 4px 12px rgba(179, 53, 43, 0.35)'
-                    : '0 2px 6px rgba(23, 18, 43, 0.10)',
-                }}
-              >
-                {PILL_LABELS[l]}
-              </button>
-            );
-          })}
-        </div>
+        {/* 言語の切り替えは上部タイル列の「言語」タイルに移した
+            （2026-12-08 E2E: 他のタイルと見た目・置き方をそろえる）。 */}
       </header>
 
       {infoPdfs.length > 0 && (
@@ -1046,21 +1067,20 @@ export default function EventVisitorPage() {
         </section>
       )}
 
-      {/* 特設サイトとチャットの入口は2列タイルで並べる（2026-12-07 の
+      {/* 上部の入口・セクションはすべて2列タイルで並べる（2026-12-07 の
           E2E 指摘: 縦積みの大きなボタンは古く見える。消込画面の入口
-          タイルと同じ見た目に統一する）。どちらか片方だけのときは
+          タイルと同じ見た目に統一する）。2026-12-08 の E2E で、
+          取得済みクーポン／クーポンカタログ／お知らせ／行事予定の
+          4セクション・おみくじ・言語切り替えも同じタイルに統一
+          した（合計8タイル）。セクションタイルを押すと中身がタイル列の下に
+          展開する（既定は閉じた状態）。タイルが1つだけのときは
           1列にしてタイルが幅いっぱいになるようにする。 */}
-      {(event.siteEnabled ||
-        (phase === 'done' && event.siteChat?.visible)) && (
+      {topTileCount > 0 && (
         <section
           style={{
             ...redeemEntryGridStyle,
             marginTop: 20,
-            ...(event.siteEnabled &&
-            phase === 'done' &&
-            event.siteChat?.visible
-              ? {}
-              : { gridTemplateColumns: '1fr' }),
+            ...(topTileCount === 1 ? { gridTemplateColumns: '1fr' } : {}),
           }}
         >
           {event.siteEnabled &&
@@ -1083,7 +1103,7 @@ export default function EventVisitorPage() {
               </button>
             ))}
 
-          {phase === 'done' && event.siteChat?.visible && (
+          {showChatTile && (
             <a
               href={`/e/${eventId}/chat`}
               style={{ ...redeemEntryTileStyle, color: '#0f766e' }}
@@ -1116,7 +1136,141 @@ export default function EventVisitorPage() {
               )}
             </a>
           )}
+
+          {showMyCouponsTile && (
+            <button
+              type="button"
+              onClick={() => toggleSection('my-coupons')}
+              aria-expanded={openSections.has('my-coupons')}
+              style={redeemEntryTileStyle}
+            >
+              <span style={redeemEntryTileIconStyle}>🎫</span>
+              <span>{uiText(locale, 'myCouponsTitle')}</span>
+              <span style={sectionTileMetaStyle}>
+                {uiText(locale, 'itemsCount', { count: String(myClaims.length) })}{' '}
+                {openSections.has('my-coupons') ? '▾' : '▸'}
+              </span>
+            </button>
+          )}
+
+          {showCatalogTile && (
+            <button
+              type="button"
+              onClick={() => toggleSection('catalog')}
+              aria-expanded={openSections.has('catalog')}
+              style={redeemEntryTileStyle}
+            >
+              <span style={redeemEntryTileIconStyle}>🏷️</span>
+              <span>{uiText(locale, 'catalogTitle')}</span>
+              <span style={sectionTileMetaStyle}>
+                {uiText(locale, 'itemsCount', { count: String(coupons.length) })}{' '}
+                {openSections.has('catalog') ? '▾' : '▸'}
+              </span>
+            </button>
+          )}
+
+          {showNoticesTile && (
+            <button
+              type="button"
+              onClick={() => toggleSection('notices')}
+              aria-expanded={openSections.has('notices')}
+              style={redeemEntryTileStyle}
+            >
+              <span style={redeemEntryTileIconStyle}>🔔</span>
+              <span>{uiText(locale, 'noticesTitle')}</span>
+              <span style={sectionTileMetaStyle}>
+                {uiText(locale, 'itemsCount', { count: String(notices.length) })}{' '}
+                {openSections.has('notices') ? '▾' : '▸'}
+              </span>
+            </button>
+          )}
+
+          {showScheduleTile && (
+            <button
+              type="button"
+              onClick={() => toggleSection('schedule')}
+              aria-expanded={openSections.has('schedule')}
+              style={redeemEntryTileStyle}
+            >
+              <span style={redeemEntryTileIconStyle}>🗓️</span>
+              <span>{uiText(locale, 'scheduleTitle')}</span>
+              <span style={sectionTileMetaStyle}>
+                {uiText(locale, 'itemsCount', { count: String(scheduleEntries.length) })}{' '}
+                {openSections.has('schedule') ? '▾' : '▸'}
+              </span>
+            </button>
+          )}
+
+          {showOmikujiTile && (
+            <button
+              type="button"
+              onClick={() => toggleSection('omikuji')}
+              aria-expanded={openSections.has('omikuji')}
+              style={redeemEntryTileStyle}
+            >
+              <span style={redeemEntryTileIconStyle}>📜</span>
+              <span>{uiText(locale, 'omikujiTitle')}</span>
+              <span style={sectionTileMetaStyle}>
+                {openSections.has('omikuji') ? '▾' : '▸'}
+              </span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => toggleSection('language')}
+            aria-expanded={openSections.has('language')}
+            style={redeemEntryTileStyle}
+          >
+            <span style={redeemEntryTileIconStyle}>🗣️</span>
+            <span>{uiText(locale, 'language')}</span>
+            <span style={sectionTileMetaStyle}>
+              {PILL_LABELS[locale]} {openSections.has('language') ? '▾' : '▸'}
+            </span>
+          </button>
         </section>
+      )}
+
+      {/* 言語タイルの展開先: 切り替えの仕組み（ピル選択＋
+          handleLocaleChange）は今までどおり。 */}
+      {openSections.has('language') && (
+        <div
+          role="group"
+          aria-label={uiText(locale, 'language')}
+          style={{
+            display: 'flex',
+            gap: 8,
+            flexWrap: 'wrap',
+            justifyContent: 'center',
+            marginTop: 12,
+          }}
+        >
+          {SUPPORTED_LOCALES.map((l) => {
+            const selected = l === locale;
+            return (
+              <button
+                key={l}
+                onClick={() => void handleLocaleChange(l)}
+                aria-pressed={selected}
+                style={{
+                  padding: '7px 16px',
+                  fontSize: 14,
+                  borderRadius: 999,
+                  border: selected ? 'none' : '1px solid rgba(146, 42, 32, 0.28)',
+                  backgroundColor: selected ? ACCENT : '#ffffff',
+                  color: selected ? '#ffffff' : '#2e2a3f',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  boxShadow: selected
+                    ? '0 4px 12px rgba(179, 53, 43, 0.35)'
+                    : '0 2px 6px rgba(23, 18, 43, 0.10)',
+                }}
+              >
+                {PILL_LABELS[l]}
+              </button>
+            );
+          })}
+        </div>
       )}
 
       {phase === 'unavailable' && (
@@ -1481,7 +1635,7 @@ export default function EventVisitorPage() {
             </div>
           )}
 
-          {event.omikujiEnabled !== false && (
+          {openSections.has('omikuji') && event.omikujiEnabled !== false && (
             <OmikujiSection eventId={eventId} locale={locale} user={user} />
           )}
 
@@ -1489,27 +1643,8 @@ export default function EventVisitorPage() {
             <GachaSection eventId={eventId} locale={locale} user={user} />
           )}
 
-          {myClaims.length > 0 && (
+          {openSections.has('my-coupons') && myClaims.length > 0 && (
             <>
-              <h2
-                style={{
-                  fontSize: 17,
-                  fontWeight: 800,
-                  margin: 0,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 8,
-                }}
-              >
-                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24">
-                  <rect x="4" y="3" width="16" height="18" rx="2.5" fill="none" stroke={ACCENT} strokeWidth="2" />
-                  <path d="M8 8.5h8M8 12.5h8M8 16.5h5" stroke={ACCENT} strokeWidth="2" strokeLinecap="round" />
-                </svg>
-                <span style={{ flex: 1 }}>{uiText(locale, 'myCouponsTitle')}</span>
-                <span style={{ fontSize: 13, color: '#64748b', fontWeight: 600 }}>
-                  {uiText(locale, 'itemsCount', { count: String(myClaims.length) })}
-                </span>
-              </h2>
               {myClaims.map((claim) => {
                 const catalogCoupon = couponById.get(claim.couponId);
                 const detailParts = [
@@ -1668,24 +1803,229 @@ export default function EventVisitorPage() {
             </>
           )}
 
-          {notices.length > 0 && (
-            <section style={{ marginTop: 24 }}>
-              <h2
+          {openSections.has('catalog') && (
+            <>
+            <div style={{ position: 'relative', marginTop: 16 }}>
+              <span
+                aria-hidden="true"
                 style={{
-                  fontSize: 17,
-                  fontWeight: 800,
-                  margin: 0,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 8,
+                  position: 'absolute',
+                  left: 14,
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                  fontSize: 15,
+                  color: '#64748b',
+                  pointerEvents: 'none',
                 }}
               >
-                <span aria-hidden="true">🔔</span>
-                <span style={{ flex: 1 }}>{uiText(locale, 'noticesTitle')}</span>
-                <span style={{ fontSize: 13, color: '#64748b', fontWeight: 600 }}>
-                  {uiText(locale, 'itemsCount', { count: String(notices.length) })}
-                </span>
-              </h2>
+                🔍
+              </span>
+              <input
+                style={{
+                  display: 'block',
+                  width: '100%',
+                  padding: '12px 14px 12px 40px',
+                  border: 'none',
+                  borderRadius: 999,
+                  fontSize: 15,
+                  backgroundColor: '#edf0f4',
+                  boxSizing: 'border-box',
+                  color: '#0f172a',
+                }}
+                type="search"
+                value={couponQuery}
+                onChange={(e) => setCouponQuery(e.target.value)}
+                placeholder={uiText(locale, 'searchPlaceholder')}
+                aria-label={uiText(locale, 'searchPlaceholder')}
+              />
+            </div>
+
+            {coupons.length > 0 && (
+              <p
+                style={{
+                  fontSize: 12,
+                  color: '#64748b',
+                  fontWeight: 600,
+                  marginTop: 12,
+                  textAlign: 'right',
+                }}
+              >
+                {uiText(locale, 'catalogSummary', {
+                  companies: String(totalCompanies),
+                  count: String(coupons.length),
+                })}
+              </p>
+            )}
+            {couponMessage && (
+              <p
+                role="status"
+                style={{
+                  marginTop: 10,
+                  fontSize: 14,
+                  backgroundColor: '#f5f3ff',
+                  border: '1px solid #ddd6fe',
+                  borderRadius: 10,
+                  padding: '9px 12px',
+                }}
+              >
+                {couponMessage}
+              </p>
+            )}
+            {couponGroups.length === 0 && (
+              <p style={{ fontSize: 13, color: '#64748b', marginTop: 12 }}>
+                {uiText(locale, 'noCoupons')}
+              </p>
+            )}
+            {couponGroups.map((group) => {
+              const open = searching || openGroups.has(group.exhibitorName);
+              return (
+                <div key={group.exhibitorName} style={{ ...cardStyle, marginTop: 12, overflow: 'hidden' }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      padding: '15px 14px',
+                      boxSizing: 'border-box',
+                    }}
+                  >
+                    {group.exhibitorId ? (
+                      <a
+                        href={`/e/${eventId}/exhibitors/${group.exhibitorId}`}
+                        style={{
+                          fontWeight: 800,
+                          fontSize: 16,
+                          flex: 1,
+                          color: ACCENT,
+                          textDecoration: 'none',
+                        }}
+                      >
+                        {group.exhibitorName}
+                      </a>
+                    ) : (
+                      <span style={{ fontWeight: 800, fontSize: 16, flex: 1 }}>
+                        {group.exhibitorName}
+                      </span>
+                    )}
+                    <button
+                      onClick={() => toggleGroup(group.exhibitorName)}
+                      aria-expanded={open}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 8,
+                        background: 'none',
+                        border: 'none',
+                        cursor: 'pointer',
+                        padding: 0,
+                      }}
+                    >
+                      <span
+                        style={{
+                          backgroundColor: open ? ACCENT : '#e5e7eb',
+                          color: open ? '#ffffff' : '#4b5563',
+                          borderRadius: 999,
+                          padding: '3px 11px',
+                          fontSize: 12,
+                          fontWeight: 700,
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {uiText(locale, 'couponCount', { count: String(group.coupons.length) })}
+                      </span>
+                      <span
+                        aria-hidden="true"
+                        style={{
+                          color: open ? ACCENT : '#9ca3af',
+                          fontWeight: 800,
+                          fontSize: open ? 15 : 20,
+                          lineHeight: 1,
+                        }}
+                      >
+                        {open ? '▾' : '›'}
+                      </span>
+                    </button>
+                  </div>
+                  {open &&
+                    group.coupons.map((coupon) => {
+                      const claim = myClaims.find((c) => c.couponId === coupon.id);
+                      return (
+                        <div
+                          key={coupon.id}
+                          style={{ padding: '13px 14px 15px', borderTop: '1px solid #f1f5f9' }}
+                        >
+                          {coupon.imageUrl && (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={coupon.imageUrl}
+                              alt=""
+                              style={{
+                                width: '100%',
+                                borderRadius: 10,
+                                display: 'block',
+                                marginBottom: 10,
+                              }}
+                            />
+                          )}
+                          {coupon.keywords[0] && (
+                            <span
+                              style={{
+                                display: 'inline-block',
+                                backgroundColor: ACCENT_BRIGHT,
+                                color: '#ffffff',
+                                borderRadius: 6,
+                                padding: '3px 10px',
+                                fontWeight: 700,
+                                fontSize: 12,
+                              }}
+                            >
+                              {coupon.keywords[0]}
+                            </span>
+                          )}
+                          <div style={{ fontWeight: 800, fontSize: 16, marginTop: coupon.keywords[0] ? 7 : 0 }}>
+                            {coupon.title}
+                          </div>
+                          {coupon.description && (
+                            <p style={{ fontSize: 13, color: '#475569', marginTop: 4 }}>
+                              {coupon.description}
+                            </p>
+                          )}
+                          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 10 }}>
+                            <button
+                              onClick={() => void handleClaim(coupon.id)}
+                              disabled={busy || claim !== undefined}
+                              style={{
+                                padding: '10px 22px',
+                                fontWeight: 700,
+                                fontSize: 15,
+                                borderRadius: 12,
+                                border: 'none',
+                                backgroundColor: claim ? '#e2e8f0' : CLAIM_BLUE,
+                                color: claim ? '#64748b' : '#ffffff',
+                                cursor: claim ? 'default' : 'pointer',
+                                boxShadow: claim
+                                  ? 'none'
+                                  : '0 4px 12px rgba(37, 99, 235, 0.35)',
+                              }}
+                            >
+                              {claim
+                                ? claim.status === 'redeemed'
+                                  ? uiText(locale, 'redeemedButton')
+                                  : uiText(locale, 'claimedButton')
+                                : uiText(locale, 'claimButton')}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                </div>
+              );
+            })}
+            </>
+          )}
+
+          {openSections.has('notices') && notices.length > 0 && (
+            <section style={{ marginTop: 16 }}>
               {notices.map((notice) => {
                 const sentDate = notice.sentAt ? new Date(notice.sentAt) : null;
                 const sentLabel =
@@ -1758,231 +2098,9 @@ export default function EventVisitorPage() {
             </section>
           )}
 
-          <VisitorSchedule entries={scheduleEntries} locale={locale} />
-
-          <div style={{ position: 'relative', marginTop: 22 }}>
-            <span
-              aria-hidden="true"
-              style={{
-                position: 'absolute',
-                left: 14,
-                top: '50%',
-                transform: 'translateY(-50%)',
-                fontSize: 15,
-                color: '#64748b',
-                pointerEvents: 'none',
-              }}
-            >
-              🔍
-            </span>
-            <input
-              style={{
-                display: 'block',
-                width: '100%',
-                padding: '12px 14px 12px 40px',
-                border: 'none',
-                borderRadius: 999,
-                fontSize: 15,
-                backgroundColor: '#edf0f4',
-                boxSizing: 'border-box',
-                color: '#0f172a',
-              }}
-              type="search"
-              value={couponQuery}
-              onChange={(e) => setCouponQuery(e.target.value)}
-              placeholder={uiText(locale, 'searchPlaceholder')}
-              aria-label={uiText(locale, 'searchPlaceholder')}
-            />
-          </div>
-
-          <h3
-            style={{
-              fontSize: 17,
-              fontWeight: 800,
-              marginTop: 22,
-              display: 'flex',
-              alignItems: 'baseline',
-              gap: 8,
-            }}
-          >
-            <span aria-hidden="true" style={{ color: ACCENT, fontSize: 15 }}>
-              ▾
-            </span>
-            <span style={{ flex: 1 }}>{uiText(locale, 'catalogTitle')}</span>
-            {coupons.length > 0 && (
-              <span style={{ fontSize: 12, color: '#64748b', fontWeight: 600 }}>
-                {uiText(locale, 'catalogSummary', {
-                  companies: String(totalCompanies),
-                  count: String(coupons.length),
-                })}
-              </span>
-            )}
-          </h3>
-          {couponMessage && (
-            <p
-              role="status"
-              style={{
-                marginTop: 10,
-                fontSize: 14,
-                backgroundColor: '#f5f3ff',
-                border: '1px solid #ddd6fe',
-                borderRadius: 10,
-                padding: '9px 12px',
-              }}
-            >
-              {couponMessage}
-            </p>
+          {openSections.has('schedule') && (
+            <VisitorSchedule entries={scheduleEntries} locale={locale} hideHeading />
           )}
-          {couponGroups.length === 0 && (
-            <p style={{ fontSize: 13, color: '#64748b', marginTop: 12 }}>
-              {uiText(locale, 'noCoupons')}
-            </p>
-          )}
-          {couponGroups.map((group) => {
-            const open = searching || openGroups.has(group.exhibitorName);
-            return (
-              <div key={group.exhibitorName} style={{ ...cardStyle, marginTop: 12, overflow: 'hidden' }}>
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 8,
-                    padding: '15px 14px',
-                    boxSizing: 'border-box',
-                  }}
-                >
-                  {group.exhibitorId ? (
-                    <a
-                      href={`/e/${eventId}/exhibitors/${group.exhibitorId}`}
-                      style={{
-                        fontWeight: 800,
-                        fontSize: 16,
-                        flex: 1,
-                        color: ACCENT,
-                        textDecoration: 'none',
-                      }}
-                    >
-                      {group.exhibitorName}
-                    </a>
-                  ) : (
-                    <span style={{ fontWeight: 800, fontSize: 16, flex: 1 }}>
-                      {group.exhibitorName}
-                    </span>
-                  )}
-                  <button
-                    onClick={() => toggleGroup(group.exhibitorName)}
-                    aria-expanded={open}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 8,
-                      background: 'none',
-                      border: 'none',
-                      cursor: 'pointer',
-                      padding: 0,
-                    }}
-                  >
-                    <span
-                      style={{
-                        backgroundColor: open ? ACCENT : '#e5e7eb',
-                        color: open ? '#ffffff' : '#4b5563',
-                        borderRadius: 999,
-                        padding: '3px 11px',
-                        fontSize: 12,
-                        fontWeight: 700,
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      {uiText(locale, 'couponCount', { count: String(group.coupons.length) })}
-                    </span>
-                    <span
-                      aria-hidden="true"
-                      style={{
-                        color: open ? ACCENT : '#9ca3af',
-                        fontWeight: 800,
-                        fontSize: open ? 15 : 20,
-                        lineHeight: 1,
-                      }}
-                    >
-                      {open ? '▾' : '›'}
-                    </span>
-                  </button>
-                </div>
-                {open &&
-                  group.coupons.map((coupon) => {
-                    const claim = myClaims.find((c) => c.couponId === coupon.id);
-                    return (
-                      <div
-                        key={coupon.id}
-                        style={{ padding: '13px 14px 15px', borderTop: '1px solid #f1f5f9' }}
-                      >
-                        {coupon.imageUrl && (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={coupon.imageUrl}
-                            alt=""
-                            style={{
-                              width: '100%',
-                              borderRadius: 10,
-                              display: 'block',
-                              marginBottom: 10,
-                            }}
-                          />
-                        )}
-                        {coupon.keywords[0] && (
-                          <span
-                            style={{
-                              display: 'inline-block',
-                              backgroundColor: ACCENT_BRIGHT,
-                              color: '#ffffff',
-                              borderRadius: 6,
-                              padding: '3px 10px',
-                              fontWeight: 700,
-                              fontSize: 12,
-                            }}
-                          >
-                            {coupon.keywords[0]}
-                          </span>
-                        )}
-                        <div style={{ fontWeight: 800, fontSize: 16, marginTop: coupon.keywords[0] ? 7 : 0 }}>
-                          {coupon.title}
-                        </div>
-                        {coupon.description && (
-                          <p style={{ fontSize: 13, color: '#475569', marginTop: 4 }}>
-                            {coupon.description}
-                          </p>
-                        )}
-                        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 10 }}>
-                          <button
-                            onClick={() => void handleClaim(coupon.id)}
-                            disabled={busy || claim !== undefined}
-                            style={{
-                              padding: '10px 22px',
-                              fontWeight: 700,
-                              fontSize: 15,
-                              borderRadius: 12,
-                              border: 'none',
-                              backgroundColor: claim ? '#e2e8f0' : CLAIM_BLUE,
-                              color: claim ? '#64748b' : '#ffffff',
-                              cursor: claim ? 'default' : 'pointer',
-                              boxShadow: claim
-                                ? 'none'
-                                : '0 4px 12px rgba(37, 99, 235, 0.35)',
-                            }}
-                          >
-                            {claim
-                              ? claim.status === 'redeemed'
-                                ? uiText(locale, 'redeemedButton')
-                                : uiText(locale, 'claimedButton')
-                              : uiText(locale, 'claimButton')}
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-              </div>
-            );
-          })}
         </section>
       )}
 

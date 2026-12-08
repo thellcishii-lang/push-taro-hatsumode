@@ -149,9 +149,21 @@ describe('ExhibitorProfileSection のお店プレビュー', () => {
 
     // iframe は使わない
     expect(previewDialog.querySelector('iframe')).toBeNull();
-    // 公開APIの内容が出る（イベント名・紹介セクション・クーポン）
+    // 公開APIの内容が出る（イベント名・紹介セクション）
     expect(previewDialog.textContent).toContain('テスト神社 初詣');
     expect(previewDialog.textContent).toContain('紹介セクション本文');
+    // クーポンはタイル式で既定は閉じた状態（参拝者トップと同じ作法）。
+    // タイルを押すとクーポンが出る
+    expect(previewDialog.textContent).not.toContain('公開クーポン');
+    const couponTile = findButton(
+      previewDialog as HTMLElement,
+      'このお店のクーポン',
+    );
+    expect(couponTile).toBeDefined();
+    await act(async () => {
+      couponTile?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    await flush();
     expect(previewDialog.textContent).toContain('公開クーポン');
     // メイン写真はヒーローとして全幅に敷かれている（特設サイトと
     // 同じく objectFit: cover で全面表示し、店名が重なる）
