@@ -75,15 +75,16 @@ describe('一時的テスト表示（2026-12-09 15:30 以降）', () => {
     expect(shouldShowNewYearGreeting(new Date(2026, 11, 9, 0, 0), storageWith({}))).toBe(false);
   });
 
-  it('15:30 以降はテストフラグ未表示なら出す', () => {
+  it('15:30 以降は出す', () => {
     expect(isSheepGreetingTestTime(start)).toBe(true);
     expect(shouldShowNewYearGreeting(start, storageWith({}))).toBe(true);
     expect(shouldShowNewYearGreeting(evening, storageWith({}))).toBe(true);
   });
 
-  it('テストフラグが立っていれば出さない', () => {
+  it('テストフラグが立っていても出す（フラグを消費・参照しない＝開くたびに再表示）', () => {
     const storage = storageWith({ [sheepGreetingTestStorageKey()]: 'shown' });
-    expect(shouldShowNewYearGreeting(evening, storage)).toBe(false);
+    expect(shouldShowNewYearGreeting(evening, storage)).toBe(true);
+    expect(shouldShowNewYearGreeting(evening, null)).toBe(true);
   });
 
   it('本番の年フラグが立っていてもテスト表示は出す（キーが別）', () => {
