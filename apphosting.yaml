@@ -82,3 +82,13 @@ env:
       - RUNTIME
   - variable: PORTAL_LINK_SECRET
     secret: PORTAL_LINK_SECRET
+  - variable: HATSUMODE_BILLING_OPTION_PAYMENT_LINK
+    value: https://square.link/u/HSlAKGJT
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: HATSUMODE_ADS_OPTION_PAYMENT_LINK
+    value: https://square.link/u/HSlAKGJT
+    availability:
+      - BUILD
+      - RUNTIME
