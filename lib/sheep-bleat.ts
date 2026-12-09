@@ -1,11 +1,13 @@
 // lib/sheep-bleat.ts
 // 羊の鳴き声（WebAudio で合成する「メェー」）。外部アセット・新規依存なし。
 //
-// 元日の羊の挨拶（components/NewYearSheepGreeting.tsx）が表示された
-// 瞬間に鳴らすための音。タップ時に鳴る実録音源（lib/sheep-baa.ts）と
-// は別で、こちらはユーザー操作なしでも鳴らせるよう合成で作る。
-// ブラウザの自動再生ポリシーでブロックされた場合は 'blocked' を返し、
-// 呼び出し側が最初のタップで鳴らし直す。
+// 元日の羊の挨拶（components/NewYearSheepGreeting.tsx）で鳴らす音。
+// 表示された瞬間にも、タップされたときにも、この合成の鳴き声を
+// 鳴らす（実録音源 lib/sheep-baa.ts はおみくじ側だけが使う）。
+// AudioContext はモジュール内で1つだけ共有し、表示時の試行で
+// 作ったものをタップ時にも使い回す。ブラウザの自動再生ポリシーで
+// ブロックされた場合は 'blocked' を返し、呼び出し側がタップ
+// （ユーザー操作）の中で呼び直して鳴らす。
 //
 // パラメータとスケジューリング（純粋関数）と再生処理を分けてあり、
 // 純粋部分は単体テストで検証する。
@@ -110,66 +112,108 @@ function getAudioContextCtor(): typeof AudioContext | null {
 }
 
 /**
+ * resume() を待つ上限（ミリ秒）。iOS ではユーザー操作の外で呼んだ
+ * resume() の Promise が解決も拒否もされないことがある。無制限に
+ * 待つと 'blocked' が永遠に届かず、呼び出し側がタップで鳴らし直す
+ * ための印（pending）も立たないので、この上限で見切る。
+ */
+export const BLEAT_RESUME_TIMEOUT_MS = 250;
+
+// 共有 AudioContext（モジュール内で1つだけ）。表示時の試行で作った
+// ものをタップ時にも使い回す。タップ（ユーザー操作）の中で
+// resume() を呼んで running にしてから鳴らすのが、iOS で確実に
+// 効く形。
+let sharedAudioContext: AudioContext | null = null;
+
+function getSharedAudioContext(): AudioContext | null {
+  const Ctor = getAudioContextCtor();
+  if (!Ctor) return null;
+  try {
+    if (!sharedAudioContext || sharedAudioContext.state === 'closed') {
+      sharedAudioContext = new Ctor();
+    }
+    return sharedAudioContext;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * ctx を running にする。resume() の呼び出し自体はこの関数が
+ * 呼ばれた同期処理の中で行われる（ユーザー操作の中で呼ぶこと）。
+ * resume() がハングした場合は上限で見切って false を返す。
+ */
+async function resumeAudioContext(ctx: AudioContext): Promise<boolean> {
+  if (ctx.state === 'running') return true;
+  try {
+    await Promise.race([
+      ctx.resume(),
+      new Promise<void>((resolve) => {
+        setTimeout(resolve, BLEAT_RESUME_TIMEOUT_MS);
+      }),
+    ]);
+  } catch {
+    return false;
+  }
+  // resume() で状態が変わるため、型を広げて取り直す
+  return (ctx.state as AudioContextState) === 'running';
+}
+
+/** 鳴き声を ctx 上にスケジュールする（ctx は running 前提）。 */
+function scheduleBleat(ctx: AudioContext): void {
+  const spec = SHEEP_BLEAT_SPEC;
+  const schedule = buildBleatSchedule(spec);
+  const osc = ctx.createOscillator();
+  osc.type = 'sawtooth';
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.value = 1100;
+  filter.Q.value = 0.7;
+  const gainNode = ctx.createGain();
+  const startAt = ctx.currentTime + 0.02;
+  osc.frequency.setValueCurveAtTime(
+    new Float32Array(schedule.freqPoints.map((p) => p.freqHz)),
+    startAt,
+    spec.durationSec,
+  );
+  gainNode.gain.setValueCurveAtTime(
+    new Float32Array(schedule.gainPoints.map((p) => p.gain)),
+    startAt,
+    spec.durationSec,
+  );
+  osc.connect(filter);
+  filter.connect(gainNode);
+  gainNode.connect(ctx.destination);
+  osc.start(startAt);
+  osc.stop(startAt + spec.durationSec + 0.05);
+  // 鳴り終わったら共有コンテキストを閉じて手放す
+  setTimeout(() => {
+    if (sharedAudioContext === ctx) sharedAudioContext = null;
+    void ctx.close().catch(() => {});
+  }, (spec.durationSec + 0.4) * 1000);
+}
+
+/**
  * 羊の鳴き声を鳴らす。
  * - 'played': 再生を開始した
  * - 'blocked': 自動再生ポリシーで止められた（ユーザー操作の中で呼び直す）
  * - 'unavailable': WebAudio が使えない・失敗した（呼び出し側は無視してよい）
+ *
+ * 共有 AudioContext を使い回す。タップなどのユーザー操作の中で
+ * 呼ぶと、コンテキストの生成と resume() の呼び出しが操作の
+ * 同期処理の中で行われ、iOS でも running にして鳴らせる。
+ * 'blocked' のときはコンテキストを閉じずに残し、次のタップで
+ * 同じものを resume し直す。
  */
 export async function playSheepBleat(): Promise<BleatPlayResult> {
-  const Ctor = getAudioContextCtor();
-  if (!Ctor) return 'unavailable';
-  let ctx: AudioContext | null = null;
+  const ctx = getSharedAudioContext();
+  if (!ctx) return 'unavailable';
   try {
-    ctx = new Ctor();
-    if (ctx.state === 'suspended') {
-      await ctx.resume();
-    }
-    if (ctx.state !== 'running') {
-      try {
-        await ctx.close();
-      } catch {
-        // 閉じられなくても結果には影響しない
-      }
-      return 'blocked';
-    }
-    const spec = SHEEP_BLEAT_SPEC;
-    const schedule = buildBleatSchedule(spec);
-    const osc = ctx.createOscillator();
-    osc.type = 'sawtooth';
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.value = 1100;
-    filter.Q.value = 0.7;
-    const gainNode = ctx.createGain();
-    const startAt = ctx.currentTime + 0.02;
-    osc.frequency.setValueCurveAtTime(
-      new Float32Array(schedule.freqPoints.map((p) => p.freqHz)),
-      startAt,
-      spec.durationSec,
-    );
-    gainNode.gain.setValueCurveAtTime(
-      new Float32Array(schedule.gainPoints.map((p) => p.gain)),
-      startAt,
-      spec.durationSec,
-    );
-    osc.connect(filter);
-    filter.connect(gainNode);
-    gainNode.connect(ctx.destination);
-    osc.start(startAt);
-    osc.stop(startAt + spec.durationSec + 0.05);
-    const contextToClose = ctx;
-    window.setTimeout(() => {
-      void contextToClose.close().catch(() => {});
-    }, (spec.durationSec + 0.4) * 1000);
+    const running = await resumeAudioContext(ctx);
+    if (!running) return 'blocked';
+    scheduleBleat(ctx);
     return 'played';
   } catch {
-    if (ctx) {
-      try {
-        await ctx.close();
-      } catch {
-        // 閉じられなくても結果には影響しない
-      }
-    }
     return 'unavailable';
   }
 }
