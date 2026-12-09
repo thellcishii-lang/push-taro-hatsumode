@@ -1,11 +1,14 @@
 'use client';
 
 // components/NewYearSheepGreeting.tsx
-// 元日の羊の挨拶オーバーレイ（1月1日の初回起動時のみ・表示判定は
-// lib/new-year-greeting.ts）。開くと羊が画面にいて、タップすると
+// 元日の羊の挨拶（1月1日の初回起動時のみ・表示判定は
+// lib/new-year-greeting.ts）。羊がいて、タップすると
 // 「メェー」と鳴いて（実録音源。lib/sheep-baa.ts）
 // 「あけましておめでとうございます」を出してから通常画面に戻る。
 // タップの瞬間に表示済みフラグを端末へ保存する（サーバーには持たない）。
+// 置き方は2形: 既定は全画面オーバーレイ、inline は参拝者トップの
+// 流れの中（イベント名タブとタイル列の間）に差し込むカード形
+// （2026-12-09 タイル完成形で追加）。
 import { useEffect, useRef, useState } from 'react';
 import { uiText } from '@/lib/ui-text';
 import type { Locale } from '@/lib/i18n';
@@ -24,9 +27,12 @@ function playBaa() {
 export function NewYearSheepGreeting({
   locale,
   onClose,
+  inline = false,
 }: {
   locale: Locale;
   onClose: () => void;
+  /** true なら全画面にせず、流れの中のカード形で出す */
+  inline?: boolean;
 }) {
   const [greeted, setGreeted] = useState(false);
   const timerRef = useRef<number | null>(null);
@@ -64,9 +70,14 @@ export function NewYearSheepGreeting({
       aria-label={uiText(locale, 'newYearGreeting')}
       onClick={handleTap}
       style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 60,
+        ...(inline
+          ? {
+              marginTop: 14,
+              borderRadius: 20,
+              border: '1px solid rgba(190, 120, 40, 0.35)',
+              boxShadow: '0 6px 18px rgba(179, 53, 43, 0.18)',
+            }
+          : { position: 'fixed', inset: 0, zIndex: 60 }),
         background: 'linear-gradient(160deg, #F7E8CF, #F3D9A4 55%, #EDBE78)',
         display: 'flex',
         flexDirection: 'column',
@@ -78,7 +89,7 @@ export function NewYearSheepGreeting({
       }}
     >
       <div style={{ animation: 'sheep-pop 0.5s ease-out' }}>
-        <SheepCharacter mood={greeted ? 'rejoice' : 'greeting'} size={230} />
+        <SheepCharacter mood={greeted ? 'rejoice' : 'greeting'} size={inline ? 150 : 230} />
       </div>
       {greeted ? (
         <>

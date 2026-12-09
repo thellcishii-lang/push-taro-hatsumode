@@ -13,6 +13,14 @@
 //    ではなく、消込画面の入口と同じ2列タイルで並べる。チャットタイル
 //    には未読バッジ（右上角）と SNS投稿・お題のチップを引き続き出す。
 //    片方だけのときはタイルが幅いっぱいになる。
+// C. タイル完成形（2026-12-09）:
+//    条件で出るもの（案内PDF・主催者リンク・広告・ガチャ・入場用QR）も
+//    同じタイル列に入れ、全タイルの高さを 112px に固定する。ガチャと
+//    入場用QRは常時表示をやめてタイルの展開先に移す。元日の羊の挨拶は
+//    イベント名タブとタイル列の間に inline で出す。
+//    あわせて、PR #100 のマージで巻き戻っていた PR #99 のアコーディオン
+//    式タイル（同時に開けるのは1つ・開いたタイルの濃色化・中身への
+//    スクロール・頭の閉じるボタン）を復元した状態で確認する。
 import { describe, it, vi, beforeEach, afterEach, expect } from 'vitest';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -35,12 +43,20 @@ const fixture = vi.hoisted(() => ({
   snsEnabled: true,
   totalUnread: 0,
   omikujiEnabled: false,
+  gachaEnabled: false,
+  admissionQrEnabled: false,
   appIconUrl: null as string | null,
   notices: [] as unknown[],
   claims: [] as unknown[],
   coupons: [] as unknown[],
   scheduleEntries: [] as unknown[],
+  pdfs: [] as unknown[],
+  links: [] as unknown[],
+  ads: [] as unknown[],
 }));
+
+// 元日の羊の挨拶を出すかどうか（テストごとに差し替える）
+const sheepState = vi.hoisted(() => ({ show: false }));
 
 const fakeUser = {
   uid: 'visitor-uid-1',
@@ -71,11 +87,26 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/components/OmikujiSection', () => ({
   OmikujiSection: () => null,
 }));
-vi.mock('@/components/GachaSection', () => ({
-  GachaSection: () => null,
-}));
-vi.mock('@/components/NewYearSheepGreeting', () => ({
-  NewYearSheepGreeting: () => null,
+vi.mock('@/components/GachaSection', async () => {
+  const React = await import('react');
+  return {
+    GachaSection: () => React.createElement('div', null, 'ガチャの中身'),
+  };
+});
+vi.mock('@/components/NewYearSheepGreeting', async () => {
+  const React = await import('react');
+  return {
+    NewYearSheepGreeting: (props: { inline?: boolean }) =>
+      React.createElement(
+        'div',
+        { 'data-inline': String(Boolean(props.inline)) },
+        '羊の挨拶',
+      ),
+  };
+});
+vi.mock('@/lib/new-year-greeting', () => ({
+  shouldShowNewYearGreeting: () => sheepState.show,
+  newYearGreetingStorageKey: (year: number) => `sheep-${year}`,
 }));
 vi.mock('@/components/VisitorSchedule', () => ({
   VisitorSchedule: () => null,
@@ -112,11 +143,17 @@ beforeEach(() => {
   fixture.snsEnabled = true;
   fixture.totalUnread = 0;
   fixture.omikujiEnabled = false;
+  fixture.gachaEnabled = false;
+  fixture.admissionQrEnabled = false;
   fixture.appIconUrl = null;
   fixture.notices = [];
   fixture.claims = [];
   fixture.coupons = [];
   fixture.scheduleEntries = [];
+  fixture.pdfs = [];
+  fixture.links = [];
+  fixture.ads = [];
+  sheepState.show = false;
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: unknown) => {
@@ -124,7 +161,15 @@ beforeEach(() => {
       if (url.includes('/registration-status')) {
         return jsonResponse({ registered: true, memberId: 'member-1' });
       }
-      if (url.includes('info-pdfs')) return jsonResponse({ pdfs: [] });
+      if (url.includes('info-pdfs')) {
+        return jsonResponse({ pdfs: fixture.pdfs });
+      }
+      if (url.includes('/ads/public')) {
+        return jsonResponse({ ads: fixture.ads });
+      }
+      if (url.includes('/admission-qr')) {
+        return jsonResponse({ stored: false, content: null });
+      }
       if (url.includes('schedule/public')) {
         return jsonResponse({ entries: fixture.scheduleEntries });
       }
@@ -146,10 +191,11 @@ beforeEach(() => {
             status: 'live',
             resetMode: eventState.resetMode,
             defaultLocale: 'ja',
-            admissionQrEnabled: false,
+            admissionQrEnabled: fixture.admissionQrEnabled,
             appIconUrl: fixture.appIconUrl,
             omikujiEnabled: fixture.omikujiEnabled,
-            gachaEnabled: false,
+            gachaEnabled: fixture.gachaEnabled,
+            links: fixture.links,
             siteEnabled: fixture.siteEnabled,
             siteTheme: { enabled: fixture.themeEnabled, title: '今年の抱負' },
             siteChat: { visible: fixture.chatVisible },
@@ -468,6 +514,85 @@ describe('参拝者トップのセクションタイル', () => {
     await click(findTile(container, 'クーポンカタログ'));
     expect(container.textContent).toContain('出店者1');
     expect(container.textContent).toContain('出店者2');
+    // アコーディオン式: 別のタイルを開くと、先に開いていた方は閉じる
+    expect(container.textContent).not.toContain('取得クーポン1');
+    expect(
+      findTile(container, '取得済みクーポン').getAttribute('aria-expanded'),
+    ).toBe('false');
+
+    await act(async () => root.unmount());
+  });
+
+  it('開いたタイルは濃く沈んで白文字になり、開くと中身へスクロールする', async () => {
+    seedSections();
+    const scrollSpy = vi.fn();
+    const proto = window.HTMLElement.prototype as unknown as {
+      scrollIntoView?: unknown;
+    };
+    const originalScroll = proto.scrollIntoView;
+    proto.scrollIntoView = scrollSpy;
+    try {
+      const { container, root } = await renderPage();
+
+      const tile = findTile(container, 'お知らせ');
+      const closedBackground = tile.style.background;
+      // 閉じているタイルは薄い地＋ブランド色の文字（読める組み合わせ）
+      expect(tile.style.color).toBe('rgb(179, 53, 43)');
+      expect(tile.style.boxShadow).toContain('inset');
+
+      await click(tile);
+      // 開いた中身の頭へスクロールする
+      expect(scrollSpy).toHaveBeenCalled();
+
+      const opened = findTile(container, 'お知らせ');
+      // 開いたタイルは濃くなり、白文字で、少し沈む（押し込み表現）
+      expect(opened.style.background).not.toBe(closedBackground);
+      expect(opened.style.background).toContain('#B3352B');
+      expect(opened.style.color).toBe('rgb(255, 255, 255)');
+      expect(opened.style.transform).toBe('translateY(1px)');
+      expect(opened.style.boxShadow).toContain('inset');
+
+      await act(async () => root.unmount());
+    } finally {
+      proto.scrollIntoView = originalScroll;
+    }
+  });
+
+  it('中身の頭にある閉じるボタンでも閉じられる', async () => {
+    seedSections();
+    const { container, root } = await renderPage();
+
+    await click(findTile(container, 'お知らせ'));
+    expect(container.textContent).toContain('告知文5');
+
+    const closeButton = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent?.includes('✕'),
+    );
+    expect(closeButton, '中身の頭に閉じるボタンがある').toBeTruthy();
+    await click(closeButton as HTMLElement);
+
+    expect(container.textContent).not.toContain('告知文5');
+    expect(findTile(container, 'お知らせ').getAttribute('aria-expanded')).toBe(
+      'false',
+    );
+
+    await act(async () => root.unmount());
+  });
+
+  it('イベント名タブはアイコンの色（#ff6b6b）の地に白文字で、浮いている', async () => {
+    const { container, root } = await renderPage();
+
+    const h1 = Array.from(container.querySelectorAll('h1')).find(
+      (h) => h.textContent === 'テスト神社',
+    );
+    expect(h1, 'イベント名の見出しがある').toBeTruthy();
+    expect(h1!.style.color).toBe('rgb(255, 255, 255)');
+    const header = h1!.closest('header') as HTMLElement;
+    expect(header).toBeTruthy();
+    expect(header.style.background).toContain('#ff6b6b');
+    // タイルと同じく浮かせる（外側の影＋内側のハイライト）
+    expect(header.style.boxShadow).toContain('inset');
+    expect(header.style.boxShadow).toContain('0 8px 20px');
 
     await act(async () => root.unmount());
   });
@@ -499,6 +624,227 @@ describe('参拝者トップのセクションタイル', () => {
     expect(tile.getAttribute('aria-expanded')).toBe('false');
     await click(tile);
     expect(tile.getAttribute('aria-expanded')).toBe('true');
+
+    await act(async () => root.unmount());
+  });
+});
+
+describe('参拝者トップの条件タイル（タイル完成形）', () => {
+  function seedAll() {
+    fixture.claims = [
+      {
+        claimId: 'claim-1',
+        couponId: 'coupon-1',
+        title: '取得クーポン1',
+        exhibitorName: '出店者1',
+        status: 'claimed',
+      },
+    ];
+    fixture.coupons = [
+      {
+        id: 'coupon-1',
+        title: 'カタログクーポン1',
+        description: '説明',
+        exhibitorName: '出店者1',
+        exhibitorId: 'exhibitor-1',
+        keywords: [],
+        imageUrl: null,
+      },
+    ];
+    fixture.notices = [
+      {
+        id: 'notice-1',
+        title: '告知文1',
+        body: '本文1',
+        sentAt: '2026-12-08T10:00:00+09:00',
+        attachment: null,
+      },
+    ];
+    fixture.scheduleEntries = [
+      {
+        id: 'schedule-1',
+        title: '歳旦祭',
+        date: '2027-01-01',
+        startTime: '00:00',
+        endTime: '',
+        place: '',
+        note: '',
+      },
+    ];
+    fixture.omikujiEnabled = true;
+    fixture.pdfs = [
+      { id: 'pdf-1', title: '境内マップ', url: 'https://example.com/map.pdf' },
+    ];
+    fixture.links = [
+      { title: '神社公式サイト', url: 'https://example.com/official' },
+    ];
+    fixture.ads = [{ id: 'ad-1' }];
+    fixture.gachaEnabled = true;
+    fixture.admissionQrEnabled = true;
+  }
+
+  function findTile(container: HTMLElement, label: string) {
+    const row = tileRow(container);
+    expect(row).not.toBeNull();
+    const tile = Array.from(row!.children).find((el) =>
+      el.textContent?.includes(label),
+    ) as HTMLElement | undefined;
+    expect(tile, `タイル「${label}」がある`).toBeTruthy();
+    return tile as HTMLElement;
+  }
+
+  async function click(el: HTMLElement) {
+    await act(async () => {
+      el.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+  }
+
+  it('条件が無ければ、案内PDF・関連リンク・広告・ガチャ・入場用QRのタイルは出ない', async () => {
+    const { container, root } = await renderPage();
+    const row = tileRow(container);
+    expect(row).not.toBeNull();
+    const labels = Array.from(row!.children).map((el) => el.textContent ?? '');
+    for (const label of ['ご案内', '関連リンク', '広告', 'ガチャ', '入場用QR']) {
+      expect(
+        labels.some((t) => t.includes(label)),
+        `タイル「${label}」は出ない`,
+      ).toBe(false);
+    }
+    await act(async () => root.unmount());
+  });
+
+  it('条件が揃うと13タイルが決まった順序で並び、全タイルの高さが112pxでそろう', async () => {
+    seedAll();
+    const { container, root } = await renderPage();
+
+    const row = tileRow(container);
+    expect(row).not.toBeNull();
+    const tiles = Array.from(row!.children) as HTMLElement[];
+    expect(tiles.length).toBe(13);
+    const order = [
+      '特設サイトを見る',
+      'チャット',
+      'ご案内',
+      '関連リンク',
+      '広告',
+      '取得済みクーポン',
+      'クーポンカタログ',
+      'お知らせ',
+      '行事予定',
+      'おみくじ',
+      'ガチャ',
+      '入場用QR',
+      '言語',
+    ];
+    const labels = tiles.map((el) => el.textContent ?? '');
+    let lastIndex = -1;
+    for (const label of order) {
+      const idx = labels.findIndex((t) => t.includes(label));
+      expect(idx, `タイル「${label}」がある`).toBeGreaterThan(lastIndex);
+      lastIndex = idx;
+    }
+    // 大きさの統一: 全タイルの高さが 112px に固定されている
+    for (const tile of tiles) {
+      expect(tile.style.height).toBe('112px');
+    }
+
+    await act(async () => root.unmount());
+  });
+
+  it('案内PDFタイルを押すとPDFへのリンクが出て、もう一度押すと閉じる', async () => {
+    seedAll();
+    const { container, root } = await renderPage();
+
+    expect(container.textContent).not.toContain('境内マップ');
+    await click(findTile(container, 'ご案内'));
+    const pdfLink = container.querySelector(
+      'a[href="https://example.com/map.pdf"]',
+    );
+    expect(pdfLink).not.toBeNull();
+    expect(pdfLink!.textContent).toContain('境内マップ');
+
+    await click(findTile(container, 'ご案内'));
+    expect(container.textContent).not.toContain('境内マップ');
+
+    await act(async () => root.unmount());
+  });
+
+  it('関連リンクタイルを押すと主催者リンクが出る', async () => {
+    seedAll();
+    const { container, root } = await renderPage();
+
+    expect(container.textContent).not.toContain('神社公式サイト');
+    await click(findTile(container, '関連リンク'));
+    const link = container.querySelector(
+      'a[href="https://example.com/official"]',
+    );
+    expect(link).not.toBeNull();
+    expect(link!.textContent).toContain('神社公式サイト');
+
+    await act(async () => root.unmount());
+  });
+
+  it('広告タイルは広告一覧への遷移タイルになる', async () => {
+    seedAll();
+    const { container, root } = await renderPage();
+
+    const adsTile = findTile(container, '広告');
+    expect(adsTile.tagName).toBe('A');
+    expect(adsTile.getAttribute('href')).toBe(`/e/${EVENT_ID}/ads`);
+
+    await act(async () => root.unmount());
+  });
+
+  it('ガチャは常時展開せず、タイルを押したときだけ中身が出る', async () => {
+    seedAll();
+    const { container, root } = await renderPage();
+
+    expect(container.textContent).not.toContain('ガチャの中身');
+    await click(findTile(container, 'ガチャ'));
+    expect(container.textContent).toContain('ガチャの中身');
+    await click(findTile(container, 'ガチャ'));
+    expect(container.textContent).not.toContain('ガチャの中身');
+
+    await act(async () => root.unmount());
+  });
+
+  it('入場用QRは既定では出ず、タイルを押すとカード（登録ボタン）が出る', async () => {
+    seedAll();
+    const { container, root } = await renderPage();
+
+    expect(container.textContent).not.toContain('入場用QRを登録');
+    const qrTile = findTile(container, '入場用QR');
+    // タイルの補助行に保存状態（未登録）が出る
+    expect(qrTile.textContent).toContain('未登録');
+    await click(qrTile);
+    expect(container.textContent).toContain('入場用QRを登録');
+
+    await act(async () => root.unmount());
+  });
+
+  it('羊の挨拶はイベント名タブとタイル列の間に、inline で出る', async () => {
+    sheepState.show = true;
+    const { container, root } = await renderPage();
+
+    const sheep = Array.from(container.querySelectorAll('div')).find(
+      (el) => el.textContent === '羊の挨拶',
+    );
+    expect(sheep, '羊の挨拶が出る').toBeTruthy();
+    expect(sheep!.getAttribute('data-inline')).toBe('true');
+
+    const header = container.querySelector('header');
+    const row = tileRow(container);
+    expect(header).not.toBeNull();
+    expect(row).not.toBeNull();
+    // 帯（header）の後、タイル列の前にある
+    expect(
+      header!.compareDocumentPosition(sheep!) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      sheep!.compareDocumentPosition(row!) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
 
     await act(async () => root.unmount());
   });
