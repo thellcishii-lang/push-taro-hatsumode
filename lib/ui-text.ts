@@ -1153,6 +1153,14 @@ export const UI_TEXT = {
     zh: 'SNS发布',
     ko: 'SNS 게시물',
   },
+  // 参拝者トップのチャットタイルに出す SNS チップ専用の短い表記
+  // （hubSnsRow の「SNS投稿」だとチップが長く、タイルからはみ出すため）
+  chatTileSnsChip: {
+    ja: 'SNS',
+    en: 'SNS',
+    zh: 'SNS',
+    ko: 'SNS',
+  },
   hubYesterday: {
     ja: '昨日',
     en: 'Yesterday',
