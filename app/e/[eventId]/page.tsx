@@ -1363,7 +1363,7 @@ export default function EventVisitorPage() {
               aria-expanded={openSection === 'gacha'}
               style={openSection === 'gacha' ? topTileOpenStyle : topTileStyle}
             >
-              <span style={redeemEntryTileIconStyle}>🎰</span>
+              <span style={redeemEntryTileIconStyle}>🎁</span>
               <span>{uiText(locale, 'gachaTitle')}</span>
               <span
                 style={
