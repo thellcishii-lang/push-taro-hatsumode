@@ -1,6 +1,8 @@
+// @vitest-environment jsdom
 // lib/sheep-bleat.test.ts
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  BLEAT_RESUME_TIMEOUT_MS,
   SHEEP_BLEAT_SPEC,
   bleatFreqAt,
   bleatGainAt,
@@ -97,5 +99,133 @@ describe('buildBleatSchedule', () => {
 describe('playSheepBleat', () => {
   it('WebAudio が無い環境では unavailable（例外を投げない）', async () => {
     await expect(playSheepBleat()).resolves.toBe('unavailable');
+  });
+});
+
+// ── AudioContext がある環境での再生まわり ────────────────────
+// iOS ではユーザー操作の外で呼んだ resume() の Promise が
+// 解決も拒否もされないことがある。その再現（hang）と、
+// 共有コンテキストの使い回しを検証する。
+
+class FakeAudioParam {
+  value = 0;
+  setValueCurveAtTime(): void {}
+}
+
+class FakeAudioNode {
+  type = '';
+  frequency = new FakeAudioParam();
+  Q = new FakeAudioParam();
+  gain = new FakeAudioParam();
+  started = false;
+  connect(): void {}
+  start(): void {
+    this.started = true;
+  }
+  stop(): void {}
+}
+
+type FakeResumeBehavior = 'run' | 'stay-suspended' | 'hang';
+
+class FakeAudioContext {
+  static instances: FakeAudioContext[] = [];
+  static resumeBehavior: FakeResumeBehavior = 'run';
+
+  state: AudioContextState = 'suspended';
+  currentTime = 0;
+  destination = {};
+  oscillators: FakeAudioNode[] = [];
+
+  constructor() {
+    FakeAudioContext.instances.push(this);
+  }
+
+  resume(): Promise<void> {
+    if (FakeAudioContext.resumeBehavior === 'hang') {
+      // iOS のハング再現: 解決も拒否もされない
+      return new Promise<void>(() => {});
+    }
+    if (FakeAudioContext.resumeBehavior === 'run') {
+      this.state = 'running';
+    }
+    return Promise.resolve();
+  }
+
+  close(): Promise<void> {
+    this.state = 'closed';
+    return Promise.resolve();
+  }
+
+  createOscillator(): FakeAudioNode {
+    const node = new FakeAudioNode();
+    this.oscillators.push(node);
+    return node;
+  }
+
+  createBiquadFilter(): FakeAudioNode {
+    return new FakeAudioNode();
+  }
+
+  createGain(): FakeAudioNode {
+    return new FakeAudioNode();
+  }
+}
+
+function stubAudioContext(behavior: FakeResumeBehavior) {
+  FakeAudioContext.instances = [];
+  FakeAudioContext.resumeBehavior = behavior;
+  (window as unknown as { AudioContext: unknown }).AudioContext =
+    FakeAudioContext;
+}
+
+/** 共有コンテキストの状態をリセットして読み直す。 */
+async function loadFreshBleat() {
+  vi.resetModules();
+  return import('./sheep-bleat');
+}
+
+describe('playSheepBleat（AudioContext がある環境）', () => {
+  afterEach(() => {
+    delete (window as unknown as { AudioContext?: unknown }).AudioContext;
+    vi.useRealTimers();
+  });
+
+  it('resume で running になれば played で発振器が開始される', async () => {
+    stubAudioContext('run');
+    const { playSheepBleat: play } = await loadFreshBleat();
+    await expect(play()).resolves.toBe('played');
+    expect(FakeAudioContext.instances).toHaveLength(1);
+    expect(FakeAudioContext.instances[0].oscillators).toHaveLength(1);
+    expect(FakeAudioContext.instances[0].oscillators[0].started).toBe(true);
+  });
+
+  it('resume しても suspended のままなら blocked で鳴らさない', async () => {
+    stubAudioContext('stay-suspended');
+    const { playSheepBleat: play } = await loadFreshBleat();
+    await expect(play()).resolves.toBe('blocked');
+    expect(FakeAudioContext.instances[0].oscillators).toHaveLength(0);
+  });
+
+  it('resume() がハングする環境では上限で見切って blocked を返す', async () => {
+    vi.useFakeTimers();
+    stubAudioContext('hang');
+    const { playSheepBleat: play } = await loadFreshBleat();
+    const promise = play();
+    await vi.advanceTimersByTimeAsync(BLEAT_RESUME_TIMEOUT_MS + 100);
+    await expect(promise).resolves.toBe('blocked');
+    expect(FakeAudioContext.instances[0].oscillators).toHaveLength(0);
+  });
+
+  it('blocked の後は同じコンテキストを使い回し、タップ相当の再呼び出しで鳴らせる', async () => {
+    stubAudioContext('stay-suspended');
+    const { playSheepBleat: play } = await loadFreshBleat();
+    // 表示時の試行: ブロックされて鳴らせない
+    await expect(play()).resolves.toBe('blocked');
+    // タップ（ユーザー操作）の中では resume が効くようになった状況
+    FakeAudioContext.resumeBehavior = 'run';
+    await expect(play()).resolves.toBe('played');
+    // コンテキストは作り直されず、同じものが使い回される
+    expect(FakeAudioContext.instances).toHaveLength(1);
+    expect(FakeAudioContext.instances[0].oscillators).toHaveLength(1);
   });
 });

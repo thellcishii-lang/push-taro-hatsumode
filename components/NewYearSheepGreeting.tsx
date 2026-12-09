@@ -4,9 +4,8 @@
 // 元日の羊の挨拶（1月1日の初回起動時のみ・表示判定は
 // lib/new-year-greeting.ts）。表示された瞬間に羊が鳴く（WebAudio
 // 合成の鳴き声。lib/sheep-bleat.ts）。自動再生がブロックされる
-// 環境では、最初のタップで鳴らす。タップすると
-// 「メェー」と鳴いて（実録音源。lib/sheep-baa.ts）
-// 「あけましておめでとうございます」を出してから通常画面に戻る。
+// 環境では、タップのときに同じ合成の鳴き声を鳴らす。タップすると
+// 鳴いて「あけましておめでとうございます」を出してから通常画面に戻る。
 // タップの瞬間に表示済みフラグを端末へ保存する（サーバーには持たない）。
 // 置き方は2形: 既定は全画面オーバーレイ、inline は参拝者トップの
 // 流れの中（イベント名タブとタイル列の間）に差し込むカード形
@@ -18,17 +17,11 @@ import { useEffect, useRef, useState } from 'react';
 import { uiText } from '@/lib/ui-text';
 import type { Locale } from '@/lib/i18n';
 import { greetingStorageKeyFor, isSheepGreetingTestTime } from '@/lib/new-year-greeting';
-import { playSheepBaa } from '@/lib/sheep-baa';
 import { playSheepBleat } from '@/lib/sheep-bleat';
 import { SheepCharacter } from './SheepCharacter';
 
 const ACCENT = '#B3352B';
 const INK = '#2A1E17';
-
-/** 羊の鳴き声を再生する（実録音源。lib/sheep-baa.ts）。 */
-function playBaa() {
-  playSheepBaa();
-}
 
 export function NewYearSheepGreeting({
   locale,
@@ -78,13 +71,12 @@ export function NewYearSheepGreeting({
         // 保存できなくても挨拶は進める（この起動内では二重に出ない）
       }
     }
-    if (bleatPendingRef.current) {
-      // 表示時に鳴らせなかった分を、ユーザー操作の中である今ここで鳴らす
-      bleatPendingRef.current = false;
-      void playSheepBleat();
-    } else {
-      playBaa();
-    }
+    // タップでは常に合成の鳴き声を鳴らす。ユーザー操作の中である
+    // 今ここで呼ぶことで、共有 AudioContext の生成と resume() が
+    // 操作の同期処理の中で行われ、iOS でも鳴らせる（表示時に
+    // ブロックされていたかどうかには依らない）。
+    bleatPendingRef.current = false;
+    void playSheepBleat();
     try {
       navigator.vibrate?.(120);
     } catch {
