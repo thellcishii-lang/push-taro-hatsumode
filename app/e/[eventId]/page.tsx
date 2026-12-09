@@ -62,6 +62,7 @@ import { shouldShowNewYearGreeting } from '@/lib/new-year-greeting';
 import { NewYearSheepGreeting } from '@/components/NewYearSheepGreeting';
 import { OmikujiSection } from '@/components/OmikujiSection';
 import { GachaSection } from '@/components/GachaSection';
+import { VisitorAuthenticatorLink } from '@/components/VisitorAuthenticatorLink';
 import {
   VisitorSchedule,
   type VisitorScheduleEntry,
@@ -1551,6 +1552,13 @@ export default function EventVisitorPage() {
             );
           })}
         </div>
+        {/* 機種変更にそなえる Authenticator 連携の入口。言語タイルは
+            登録前でも常時出るため、新しい端末（未登録）でも引き継ぎの
+            入口に届く。連携は任意で、登録フローには干渉しない。 */}
+        <VisitorAuthenticatorLink
+          locale={locale}
+          mode={phase === 'done' ? 'registered' : 'unregistered'}
+        />
         </div>
       )}
 
