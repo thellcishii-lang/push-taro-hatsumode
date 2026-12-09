@@ -9,10 +9,12 @@
 // 置き方は2形: 既定は全画面オーバーレイ、inline は参拝者トップの
 // 流れの中（イベント名タブとタイル列の間）に差し込むカード形
 // （2026-12-09 タイル完成形で追加）。
+// 一時的テスト表示: 2026-12-09 14:45 以降だけテスト専用フラグで
+// 出る（当日限り・要撤去。判定とキーの詳細は lib/new-year-greeting.ts）。
 import { useEffect, useRef, useState } from 'react';
 import { uiText } from '@/lib/ui-text';
 import type { Locale } from '@/lib/i18n';
-import { newYearGreetingStorageKey } from '@/lib/new-year-greeting';
+import { greetingStorageKeyFor } from '@/lib/new-year-greeting';
 import { playSheepBaa } from '@/lib/sheep-baa';
 import { SheepCharacter } from './SheepCharacter';
 
@@ -47,10 +49,7 @@ export function NewYearSheepGreeting({
   const handleTap = () => {
     if (greeted) return;
     try {
-      window.localStorage.setItem(
-        newYearGreetingStorageKey(new Date().getFullYear()),
-        'shown',
-      );
+      window.localStorage.setItem(greetingStorageKeyFor(new Date()), 'shown');
     } catch {
       // 保存できなくても挨拶は進める（この起動内では二重に出ない）
     }
