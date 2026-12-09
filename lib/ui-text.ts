@@ -4337,6 +4337,36 @@ export const ADMIN_TEXT = {
     zh: '主屏幕图标保存失败',
     ko: '홈 화면 아이콘 저장에 실패했습니다',
   },
+  bandDisplayNameTitle: {
+    ja: '参拝者トップの表示名',
+    en: 'Visitor top display name',
+    zh: '访客页顶部显示名称',
+    ko: '방문객 상단 표시 이름',
+  },
+  bandDisplayNameNote: {
+    ja: '参拝者画面の上部の帯に出る名前です。最初はイベント名が入っています。神社名など、参拝者に見せたい名前に変えられます（60文字まで）。空欄で変更するとイベント名に戻ります。',
+    en: 'The name shown in the band at the top of the visitor page. It starts as the event name; change it to the name you want visitors to see, such as your shrine name (up to 60 characters). Saving it empty restores the event name.',
+    zh: '显示在访客页面顶部横幅中的名称。初始为活动名称，可改为希望向访客展示的名称，例如神社名称（最多60个字符）。留空保存将恢复为活动名称。',
+    ko: '방문객 화면 상단 밴드에 표시되는 이름입니다. 처음에는 이벤트 이름이 들어 있습니다. 신사 이름 등 방문객에게 보여주고 싶은 이름으로 바꿀 수 있습니다(최대 60자). 비워서 변경하면 이벤트 이름으로 돌아갑니다.',
+  },
+  bandDisplayNameChangeButton: {
+    ja: '変更する',
+    en: 'Update',
+    zh: '更改',
+    ko: '변경',
+  },
+  bandDisplayNameSaved: {
+    ja: '表示名を変更しました',
+    en: 'Display name updated',
+    zh: '显示名称已更改',
+    ko: '표시 이름을 변경했습니다',
+  },
+  bandDisplayNameSaveFailed: {
+    ja: '表示名の変更に失敗しました',
+    en: 'Failed to update the display name',
+    zh: '显示名称更改失败',
+    ko: '표시 이름 변경에 실패했습니다',
+  },
   passwordChangeTitle: {
     ja: 'パスワードの変更が必要です',
     en: 'Password change required',

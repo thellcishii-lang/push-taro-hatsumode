@@ -38,6 +38,7 @@ function guardOk() {
       ownerUid: 'owner-1',
       siteEnabled: true,
       siteSettings: emptySiteSettings(),
+      bandDisplayName: null,
     },
   });
 }
@@ -261,6 +262,63 @@ describe('PUT /api/ai/v1/events/[eventId]/site-settings', () => {
     );
   });
 
+  it('表示名（bandDisplayName）を保存でき、要約にも入る', async () => {
+    const response = await PUT(
+      putRequest({
+        siteSettings: emptySiteSettings(),
+        bandDisplayName: '高麗神社',
+      }),
+      { params: Promise.resolve({ eventId: EVENT_ID }) },
+    );
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.bandDisplayName).toBe('高麗神社');
+    expect(body.summary).toContain(
+      '参拝者トップの表示名を「高麗神社」に変更しました',
+    );
+    expect(mocks.updateEvent).toHaveBeenCalledWith(
+      EVENT_ID,
+      expect.objectContaining({ bandDisplayName: '高麗神社' }),
+    );
+  });
+
+  it('表示名を省略したら現在値を維持し、null で未設定に戻せる', async () => {
+    const response = await PUT(
+      putRequest({ siteSettings: emptySiteSettings() }),
+      { params: Promise.resolve({ eventId: EVENT_ID }) },
+    );
+    expect(response.status).toBe(200);
+    expect(mocks.updateEvent).toHaveBeenCalledWith(
+      EVENT_ID,
+      expect.objectContaining({ bandDisplayName: null }),
+    );
+
+    const cleared = await PUT(
+      putRequest({
+        siteSettings: emptySiteSettings(),
+        bandDisplayName: null,
+      }),
+      { params: Promise.resolve({ eventId: EVENT_ID }) },
+    );
+    expect(cleared.status).toBe(200);
+    const clearedBody = await cleared.json();
+    expect(clearedBody.bandDisplayName).toBeNull();
+  });
+
+  it('60文字を超える表示名は 400 で保存しない', async () => {
+    const response = await PUT(
+      putRequest({
+        siteSettings: emptySiteSettings(),
+        bandDisplayName: 'あ'.repeat(61),
+      }),
+      { params: Promise.resolve({ eventId: EVENT_ID }) },
+    );
+    expect(response.status).toBe(400);
+    const body = await response.json();
+    expect(body.error).toContain('表示名は60文字以内');
+    expect(mocks.updateEvent).not.toHaveBeenCalled();
+  });
+
   it('不正な設定は 400 で理由を返し、保存しない', async () => {
     const response = await PUT(
       putRequest({ siteSettings: { themeColor: 'red' } }),
@@ -285,5 +343,6 @@ describe('GET /api/ai/v1/events/[eventId]/site-settings', () => {
     const body = await response.json();
     expect(body.siteEnabled).toBe(true);
     expect(body.siteSettings).toEqual(emptySiteSettings());
+    expect(body.bandDisplayName).toBeNull();
   });
 });

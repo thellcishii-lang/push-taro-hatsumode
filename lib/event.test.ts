@@ -12,7 +12,9 @@ import {
   isValidResetTime,
   normalizeGachaPrizes,
   normalizeAppIconUrl,
+  normalizeBandDisplayName,
   parseAppIconUrl,
+  parseBandDisplayName,
   parseGachaPrizes,
   receivesCapsPropagation,
   resetDateKeyFor,
@@ -541,5 +543,45 @@ describe('ホーム画面アイコン URL（parseAppIconUrl / normalizeAppIconUr
       normalizeAppIconUrl(`https://example.com/${'a'.repeat(2048)}`),
     ).toThrow();
     expect(() => normalizeAppIconUrl(123)).toThrow();
+  });
+});
+
+describe('参拝者トップの表示名（parseBandDisplayName / normalizeBandDisplayName）', () => {
+  it('parse: 名前はそのまま返し、前後の空白と改行は整える', () => {
+    expect(parseBandDisplayName('高麗神社')).toBe('高麗神社');
+    expect(parseBandDisplayName('  高麗神社  ')).toBe('高麗神社');
+    expect(parseBandDisplayName('高麗\n神社')).toBe('高麗 神社');
+  });
+
+  it('parse: 未設定・項目なし・空・不正な値は null（未設定）に倒す', () => {
+    expect(parseBandDisplayName(undefined)).toBeNull();
+    expect(parseBandDisplayName(null)).toBeNull();
+    expect(parseBandDisplayName('')).toBeNull();
+    expect(parseBandDisplayName('   ')).toBeNull();
+    expect(parseBandDisplayName(123)).toBeNull();
+  });
+
+  it('parse: 60文字を超える値は null に倒す', () => {
+    expect(parseBandDisplayName('あ'.repeat(60))).toBe('あ'.repeat(60));
+    expect(parseBandDisplayName('あ'.repeat(61))).toBeNull();
+  });
+
+  it('normalize: 未指定・null・空文字は null（イベント名表示に戻す）', () => {
+    expect(normalizeBandDisplayName(undefined)).toBeNull();
+    expect(normalizeBandDisplayName(null)).toBeNull();
+    expect(normalizeBandDisplayName('')).toBeNull();
+    expect(normalizeBandDisplayName('   ')).toBeNull();
+  });
+
+  it('normalize: 名前は整形して返す', () => {
+    expect(normalizeBandDisplayName(' 高麗神社 ')).toBe('高麗神社');
+    expect(normalizeBandDisplayName('あ'.repeat(60))).toBe('あ'.repeat(60));
+  });
+
+  it('normalize: 60文字を超える名前・文字列以外は throw', () => {
+    expect(() => normalizeBandDisplayName('あ'.repeat(61))).toThrow(
+      '表示名は60文字以内で入力してください',
+    );
+    expect(() => normalizeBandDisplayName(123)).toThrow();
   });
 });

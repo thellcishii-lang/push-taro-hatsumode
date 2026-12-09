@@ -36,6 +36,8 @@ export async function GET(
     event: {
       id: event.id,
       name: event.name,
+      // 参拝者トップの表示名（未設定は null。その場合は帯にイベント名が出る）
+      bandDisplayName: event.bandDisplayName,
       status: event.status,
       startDate: event.startDate,
       endDate: event.endDate,

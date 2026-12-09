@@ -54,6 +54,7 @@ const fixture = vi.hoisted(() => ({
   gachaEnabled: false,
   admissionQrEnabled: false,
   appIconUrl: null as string | null,
+  bandDisplayName: null as string | null,
   notices: [] as unknown[],
   claims: [] as unknown[],
   coupons: [] as unknown[],
@@ -157,6 +158,7 @@ beforeEach(() => {
   fixture.gachaEnabled = false;
   fixture.admissionQrEnabled = false;
   fixture.appIconUrl = null;
+  fixture.bandDisplayName = null;
   fixture.notices = [];
   fixture.claims = [];
   fixture.coupons = [];
@@ -204,6 +206,7 @@ beforeEach(() => {
             defaultLocale: 'ja',
             admissionQrEnabled: fixture.admissionQrEnabled,
             appIconUrl: fixture.appIconUrl,
+            bandDisplayName: fixture.bandDisplayName,
             omikujiEnabled: fixture.omikujiEnabled,
             gachaEnabled: fixture.gachaEnabled,
             links: fixture.links,
@@ -337,11 +340,12 @@ function tileRow(container: HTMLElement) {
 }
 
 function eventBand(container: HTMLElement) {
-  const h1 = Array.from(container.querySelectorAll('h1')).find(
-    (h) => h.textContent === 'テスト神社',
+  // 帯の中身は表示名（主見出し）＋開催期間（小さい行）。開催期間の行から辿る
+  const period = Array.from(container.querySelectorAll('p')).find(
+    (p) => p.textContent?.includes('開催期間'),
   );
-  expect(h1, 'イベント名の見出しがある').toBeTruthy();
-  return h1!.parentElement as HTMLElement;
+  expect(period, '開催期間の行がある').toBeTruthy();
+  return period!.parentElement as HTMLElement;
 }
 
 describe('参拝者トップの入口タイル', () => {
@@ -626,19 +630,40 @@ describe('参拝者トップのセクションタイル', () => {
     await act(async () => root.unmount());
   });
 
-  it('イベント名タブはアイコンの色（#ff6b6b）の地に白文字で、浮いている', async () => {
+  it('イベント名は最上部のブランド行に出て、帯は表示名（未設定ならイベント名）が主見出しで、アイコンの色（#ff6b6b）の地に浮いている', async () => {
     const { container, root } = await renderPage();
 
-    const h1 = Array.from(container.querySelectorAll('h1')).find(
-      (h) => h.textContent === 'テスト神社',
+    // イベント名は最上部のブランド行に出る
+    const nameEl = Array.from(container.querySelectorAll('p')).find(
+      (p) => p.textContent === 'テスト神社',
     );
-    expect(h1, 'イベント名の見出しがある').toBeTruthy();
-    expect(h1!.style.color).toBe('rgb(255, 255, 255)');
+    expect(nameEl, 'ブランド行にイベント名がある').toBeTruthy();
     const band = eventBand(container);
+    // 表示名が未設定なら、帯の主見出しはイベント名
+    const bandTitle = band.querySelector('h1');
+    expect(bandTitle?.textContent).toBe('テスト神社');
+    expect(band.textContent).toContain('開催期間');
     expect(band.style.background).toContain('#ff6b6b');
     // タイルと同じく浮かせる（外側の影＋内側のハイライト）
     expect(band.style.boxShadow).toContain('inset');
     expect(band.style.boxShadow).toContain('0 8px 20px');
+
+    await act(async () => root.unmount());
+  });
+
+  it('表示名が設定されていると、帯の主見出しはその表示名になり、ブランド行はイベント名のまま', async () => {
+    fixture.bandDisplayName = '今年もよろしくお願いします';
+    const { container, root } = await renderPage();
+
+    const band = eventBand(container);
+    const bandTitle = band.querySelector('h1');
+    expect(bandTitle?.textContent).toBe('今年もよろしくお願いします');
+    expect(band.textContent).toContain('開催期間');
+    // ブランド行は表示名ではなくイベント名のまま
+    const nameEl = Array.from(container.querySelectorAll('p')).find(
+      (p) => p.textContent === 'テスト神社',
+    );
+    expect(nameEl, 'ブランド行にイベント名がある').toBeTruthy();
 
     await act(async () => root.unmount());
   });

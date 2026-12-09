@@ -23,12 +23,14 @@ import {
   normalizeAdsPrice,
   normalizeAdsSlots,
   normalizeAppIconUrl,
+  normalizeBandDisplayName,
   normalizeEventLinks,
   normalizeGachaPrizes,
   parseAdsEnabled,
   parseAdsPrice,
   parseAdsSlots,
   parseAppIconUrl,
+  parseBandDisplayName,
   parseEventLinks,
   parseGachaPrizes,
   receivesCapsPropagation,
@@ -84,6 +86,8 @@ function toEventConfig(id: string, data: FirebaseFirestore.DocumentData): EventC
     adsPrice: parseAdsPrice(data.adsPrice),
     // ホーム画面アイコンは未設定が既定。導入前のイベントには項目自体が無い
     appIconUrl: parseAppIconUrl(data.appIconUrl),
+    // 表示名は未設定が既定。導入前のイベントには項目自体が無い
+    bandDisplayName: parseBandDisplayName(data.bandDisplayName),
     // 特設サイトは既定オフ。導入前に作られたイベントには項目自体が無い
     siteEnabled: parseSiteEnabled(data.siteEnabled),
     siteSettings: parseSiteSettings(data.siteSettings),
@@ -146,6 +150,8 @@ export async function createEvent(input: CreateEventInput): Promise<EventConfig>
   const adsPrice = normalizeAdsPrice(input.adsPrice);
   // ホーム画面アイコンは検証してから正規化した形で保存する
   const appIconUrl = normalizeAppIconUrl(input.appIconUrl);
+  // 表示名は検証してから正規化した形で保存する
+  const bandDisplayName = normalizeBandDisplayName(input.bandDisplayName);
   // 特設サイト設定は検証してから正規化した形で保存する
   const siteEnabled = normalizeSiteEnabled(input.siteEnabled);
   const siteSettings =
@@ -174,6 +180,7 @@ export async function createEvent(input: CreateEventInput): Promise<EventConfig>
     adsSlots,
     adsPrice,
     appIconUrl,
+    bandDisplayName,
     siteEnabled,
     siteSettings,
     couponCap: input.couponCap ?? MAX_COUPONS_PER_EVENT,
@@ -351,6 +358,7 @@ export type UpdateEventInput = Partial<
     | 'adsSlots'
     | 'adsPrice'
     | 'appIconUrl'
+    | 'bandDisplayName'
     | 'siteEnabled'
     | 'siteSettings'
     | 'couponCap'
@@ -436,6 +444,11 @@ export async function updateEvent(
     patch.appIconUrl !== undefined
       ? normalizeAppIconUrl(patch.appIconUrl)
       : undefined;
+  // 表示名は検証してから正規化した形で保存する
+  const bandDisplayName =
+    patch.bandDisplayName !== undefined
+      ? normalizeBandDisplayName(patch.bandDisplayName)
+      : undefined;
   // 特設サイト設定は検証してから正規化した形で保存する
   const siteEnabled =
     patch.siteEnabled !== undefined
@@ -475,6 +488,7 @@ export async function updateEvent(
       ...(adsSlots !== undefined ? { adsSlots } : {}),
       ...(adsPrice !== undefined ? { adsPrice } : {}),
       ...(appIconUrl !== undefined ? { appIconUrl } : {}),
+      ...(bandDisplayName !== undefined ? { bandDisplayName } : {}),
       ...(siteEnabled !== undefined ? { siteEnabled } : {}),
       ...(siteSettings !== undefined ? { siteSettings } : {}),
       updatedAt: FieldValue.serverTimestamp(),

@@ -152,6 +152,15 @@ export interface EventConfig {
    */
   appIconUrl: string | null;
   /**
+   * 参拝者トップの表示名（主催者が設定画面で設定する）。参拝者画面の
+   * 帯に出る名前で、未設定は null、その場合はイベント名が出る。
+   * 翻訳はせず、設定した文句をそのまま出す。長さ上限は
+   * MAX_BAND_DISPLAY_NAME_LENGTH。
+   * 導入前に作られたイベントには項目自体が無いため、読み取り時は
+   * null（未設定）に倒す。
+   */
+  bandDisplayName: string | null;
+  /**
    * 特設サイト（本家 push-taro.com 上の公開ページ）を有効にするか。
    * 契約・プロビジョニング側が立てるフラグで、既定オフ。オンの間だけ
    * 本家が公開 API 経由でサイトを描ける（実体は lib/event-site.ts）。
@@ -247,6 +256,7 @@ export interface CreateEventInput {
   adsSlots?: number;
   adsPrice?: number | null;
   appIconUrl?: string | null;
+  bandDisplayName?: string | null;
   siteEnabled?: boolean;
   siteSettings?: SiteSettings;
   couponCap?: number;
@@ -372,6 +382,46 @@ export function normalizeAppIconUrl(input: unknown): string | null {
     throw new Error('アイコン画像のURLが不正です');
   }
   return url;
+}
+
+/** 参拝者トップの表示名の長さ上限（文字数）。短い1行を想定する。 */
+export const MAX_BAND_DISPLAY_NAME_LENGTH = 60;
+
+/** 表示名を1行に整える（改行は空白に寄せる）。 */
+function toBandDisplayNameLine(value: string): string {
+  return value.replace(/\s*[\r\n]+\s*/g, ' ').trim();
+}
+
+/**
+ * 保存済みの表示名を防御的に読む（読み取り用。throw しない）。
+ * 未設定・項目が無い旧イベント・空・長さ上限を超える値は
+ * null（未設定＝帯にはイベント名が出る）に倒す。
+ */
+export function parseBandDisplayName(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const name = toBandDisplayNameLine(value);
+  if (!name || name.length > MAX_BAND_DISPLAY_NAME_LENGTH) return null;
+  return name;
+}
+
+/**
+ * 表示名の入力を検証して正規化する（書き込み用）。
+ * 未指定・null・空文字は null（未設定＝イベント名表示に戻す）。
+ * 文字列以外と長さ上限を超える名前は throw。
+ */
+export function normalizeBandDisplayName(input: unknown): string | null {
+  if (input === undefined || input === null) return null;
+  if (typeof input !== 'string') {
+    throw new Error('表示名の形式が不正です');
+  }
+  const name = toBandDisplayNameLine(input);
+  if (!name) return null;
+  if (name.length > MAX_BAND_DISPLAY_NAME_LENGTH) {
+    throw new Error(
+      `表示名は${MAX_BAND_DISPLAY_NAME_LENGTH}文字以内で入力してください`,
+    );
+  }
+  return name;
 }
 
 /** 広告の掲載枠数の上限。 */

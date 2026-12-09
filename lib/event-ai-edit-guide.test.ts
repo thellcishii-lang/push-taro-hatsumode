@@ -66,6 +66,15 @@ describe('buildAiEditGuide（接続ガイド本文）', () => {
     expect(guide).toContain('主催者から指示があったときだけ変更してください');
   });
 
+  it('参拝者トップの表示名（bandDisplayName）の案内が入っている', () => {
+    const guide = buildAiEditGuide('https://example.com');
+    expect(guide).toContain('bandDisplayName');
+    // 一番上はイベント名、帯は表示名（未設定ならイベント名）という見え方
+    expect(guide).toContain('一番上にはイベント名が出て、その下の帯には「表示名」が出ます');
+    // 主催者が同意したら変更してよい、という提案のしかた
+    expect(guide).toContain('表示名を変更しますか');
+  });
+
   it('色のリクエスト（colorRequest）の案内が入っている', () => {
     const guide = buildAiEditGuide('https://example.com');
     expect(guide).toContain('colorRequest');

@@ -73,12 +73,18 @@ let applyFailure: { status: number; error: string } | null = null;
 let applyCalls: Array<Record<string, unknown>> = [];
 /** イベントのホーム画面アイコン URL（未設定は null）。 */
 let eventAppIconUrl: string | null = null;
+/** イベントの参拝者トップ表示名（未設定は null）。 */
+let eventBandDisplayName: string | null = null;
+/** PATCH /api/events/{id} の送信内容の記録。 */
+let patchCalls: Array<Record<string, unknown>> = [];
 
 beforeEach(() => {
   optionsPayload = null;
   applyFailure = null;
   applyCalls = [];
   eventAppIconUrl = null;
+  eventBandDisplayName = null;
+  patchCalls = [];
   vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
     const p = String(path);
     if (p.endsWith('/info-pdfs')) return jsonResponse({ pdfs: [] });
@@ -94,11 +100,16 @@ beforeEach(() => {
       });
     }
     if (p.match(/\/api\/events\/[^/]+$/)) {
+      if (init?.method === 'PATCH') {
+        patchCalls.push(JSON.parse(String(init?.body ?? '{}')));
+        return jsonResponse({ success: true });
+      }
       return jsonResponse({
         event: {
           name: 'テスト神社',
           links: [],
           appIconUrl: eventAppIconUrl,
+          bandDisplayName: eventBandDisplayName,
           omikujiEnabled: true,
           newYearPushEnabled: true,
           gachaEnabled: false,
@@ -297,6 +308,59 @@ describe('イベント設定のホーム画面アイコンセクション', () =
       (b) => b.textContent === '既定に戻す',
     );
     expect(removeButtons.length).toBe(1);
+    act(() => root.unmount());
+  });
+});
+
+describe('参拝者トップの表示名', () => {
+  function displayNameInput(container: HTMLElement) {
+    const heading = [...container.querySelectorAll('h2')].find(
+      (h) => h.textContent === '参拝者トップの表示名',
+    );
+    expect(heading, '表示名の見出しがある').toBeTruthy();
+    const section = heading!.closest('section');
+    const input = section!.querySelector('input[type="text"]');
+    expect(input, '表示名の入力欄がある').toBeTruthy();
+    return input as HTMLInputElement;
+  }
+
+  it('未設定なら入力欄の初期値はイベント名', async () => {
+    eventBandDisplayName = null;
+    const { container, root } = await renderPage();
+    expect(displayNameInput(container).value).toBe('テスト神社');
+    act(() => root.unmount());
+  });
+
+  it('設定済みなら入力欄にその表示名が出る', async () => {
+    eventBandDisplayName = '森里神社';
+    const { container, root } = await renderPage();
+    expect(displayNameInput(container).value).toBe('森里神社');
+    act(() => root.unmount());
+  });
+
+  it('書き換えて「変更する」を押すと PATCH で保存され、完了メッセージが出る', async () => {
+    const { container, root } = await renderPage();
+    const input = displayNameInput(container);
+    const setter = Object.getOwnPropertyDescriptor(
+      window.HTMLInputElement.prototype,
+      'value',
+    )!.set!;
+    await act(async () => {
+      setter.call(input, '高麗神社');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const button = [...container.querySelectorAll('button')].find(
+      (b) => b.textContent === '変更する',
+    );
+    expect(button, '変更するボタンがある').toBeTruthy();
+    await act(async () => {
+      button!.click();
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    expect(patchCalls).toContainEqual({ bandDisplayName: '高麗神社' });
+    expect(container.textContent).toContain('表示名を変更しました');
     act(() => root.unmount());
   });
 });
