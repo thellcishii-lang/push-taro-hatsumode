@@ -29,6 +29,12 @@
 // クーポンカタログ → お知らせ → 行事予定 → おみくじ → ガチャ →
 // 入場用QR → 言語。元日の羊の挨拶は全画面ではなく、イベント名タブと
 // タイル列の間に差し込む形で出す（表示は初回のみ・タップで消える）。
+// イベント名タブのボタン化（同日の追加E2E）: 特設サイトへの入口は
+// イベント名タブ（帯）自体をボタンにし、タイル列の特設サイトタイルは
+// 廃止した。タブがボタンになるのは特設サイトが有効なイベントだけで、
+// 無効なら今までどおりの帯のまま。並びは チャット → 案内PDF →
+// 主催者リンク → 広告 → 取得済みクーポン → クーポンカタログ →
+// お知らせ → 行事予定 → おみくじ → ガチャ → 入場用QR → 言語。
 // 取得状態は画面を開いている間15秒ごと＋タブ復帰時に再取得し、
 // 消込が手動リロードなしで「使用済み」に切り替わるようにしている。
 // 見た目は承認済みモック（参拝者 v2）準拠: ブランド行＋薄紫のイベント
@@ -96,7 +102,7 @@ interface PublicEvent {
   gachaEnabled?: boolean;
   /** 主催者リンク（最大3件）。未登録なら空で、画面に何も出さない */
   links?: PublicEventLink[];
-  /** 特設サイトが有効か（特設サイト入口の表示判定） */
+  /** 特設サイトが有効か（イベント名タブをボタンにするかの判定） */
   siteEnabled?: boolean;
   /** 特設サイトのお題。特設サイト無効のイベントでは null（何も出さない） */
   siteTheme?: { enabled: boolean; title: string } | null;
@@ -254,6 +260,30 @@ const sectionTileOpenMetaStyle: React.CSSProperties = {
   color: '#ffffff',
 };
 
+// イベント名タブ（帯）の見た目: 地の色はアプリのアイコンの色
+// （ICON_COLOR）に合わせ、文字は白にする（2026-12-08 E2E追加指摘:
+// 黄色い地だと締まらない）。タイル列と同じく、影とハイライトで
+// 浮かせて立体感を出す。特設サイトが有効なイベントでは帯自体が
+// ボタンになる（2026-12-09 追加E2E）が、見た目はこの共用スタイルで
+// そろえる。
+const eventBandStyle: React.CSSProperties = {
+  background: `linear-gradient(180deg, #ff7d7d 0%, ${ICON_COLOR} 55%, #f95f5f 100%)`,
+  border: '1px solid rgba(190, 40, 40, 0.45)',
+  borderRadius: 20,
+  padding: '18px 16px',
+  marginTop: 14,
+  boxShadow:
+    '0 8px 20px rgba(255, 107, 107, 0.38), 0 2px 4px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.45), inset 0 -3px 0 rgba(160, 30, 30, 0.25)',
+};
+
+// 帯がボタンのときだけ出す「特設サイトを見る ›」のヒント行。
+const eventBandHintStyle: React.CSSProperties = {
+  fontSize: 12.5,
+  fontWeight: 700,
+  color: 'rgba(255, 255, 255, 0.92)',
+  margin: '10px 0 0',
+};
+
 // 開いた中身の頭に置く「閉じる」ボタン（登録情報の開閉ボタンと
 // 同じ作法の白地ピル）。
 const sectionCloseButtonStyle: React.CSSProperties = {
@@ -354,10 +384,11 @@ export default function EventVisitorPage() {
   const [chatUnread, setChatUnread] = useState(0);
   // SNS投稿が有効か（チャットボタンの中身チップ表示用。ハブと同じ応答から取る）
   const [chatSnsEnabled, setChatSnsEnabled] = useState(false);
-  // 特設サイトビューアの開閉（入口は特設サイトが有効なイベントだけに出す）
+  // 特設サイトビューアの開閉（入口はイベント名タブのボタン。
+  // 特設サイトが有効なイベントだけでボタンになる）
   const [siteOpen, setSiteOpen] = useState(false);
-  // iframe の中で開かれた場合は、特設サイト入口を通常遷移にして
-  // iframe の入れ子を作らない（lib/site-viewer.ts 参照）
+  // iframe の中で開かれた場合は、イベント名タブのボタンを通常遷移に
+  // して iframe の入れ子を作らない（lib/site-viewer.ts 参照）
   const embedded = useEmbeddedView();
   // 入場用QR（外部発行）の保存状態。null = 未取得
   const [admissionQr, setAdmissionQr] = useState<AdmissionQrState | null>(null);
@@ -950,11 +981,12 @@ export default function EventVisitorPage() {
 
   const searching = couponQuery.trim().length > 0;
   const couponGroups = buildCouponGroups(coupons, couponQuery);
-  // 上部タイル列に出すタイルの有無。特設サイト・チャットに、登録完了後
-  // は4セクション（取得済みクーポン／クーポンカタログ／お知らせ／
+  // 上部タイル列に出すタイルの有無。チャットに、登録完了後は
+  // 4セクション（取得済みクーポン／クーポンカタログ／お知らせ／
   // 行事予定）とおみくじのタイルが加わり、言語タイルは常時出す。
   // 条件で出るもの（案内PDF・主催者リンク・広告・ガチャ・入場用QR）も
-  // 同じタイル列に入れる（2026-12-09 タイル完成形）。
+  // 同じタイル列に入れる（2026-12-09 タイル完成形）。特設サイトへの
+  // 入口はタイルではなくイベント名タブのボタンに移した（同日追加E2E）。
   const showChatTile = phase === 'done' && Boolean(event.siteChat?.visible);
   const showPdfTile = infoPdfs.length > 0;
   const showLinksTile = Boolean(event.links && event.links.length > 0);
@@ -969,7 +1001,6 @@ export default function EventVisitorPage() {
     user && (phase === 'register' || phase === 'done') && event.admissionQrEnabled,
   );
   const topTileCount =
-    (event.siteEnabled ? 1 : 0) +
     (showChatTile ? 1 : 0) +
     (showPdfTile ? 1 : 0) +
     (showLinksTile ? 1 : 0) +
@@ -996,6 +1027,28 @@ export default function EventVisitorPage() {
   // 元日の羊の挨拶: 1月1日当日の初回起動時のみ、イベント名タブと
   // タイル列の間に差し込んで出す（表示判定は showNewYearGreeting、
   // 表示済みフラグは端末側に保持する）。
+
+  // イベント名タブ（帯）の中身。帯が特設サイトへのボタンのときは
+  // 「特設サイトを見る ›」のヒント行を足す（2026-12-09 追加E2E）。
+  const eventBandInner = (
+    <>
+      <h1 style={{ fontSize: 23, fontWeight: 800, margin: 0, color: '#ffffff' }}>
+        {event.name}
+      </h1>
+      <p
+        style={{
+          fontSize: 13,
+          color: 'rgba(255, 255, 255, 0.88)',
+          margin: '6px 0 0',
+        }}
+      >
+        {uiText(locale, 'period', { start: event.startDate, end: event.endDate })}
+      </p>
+      {event.siteEnabled && (
+        <p style={eventBandHintStyle}>{uiText(locale, 'siteViewButton')} ›</p>
+      )}
+    </>
+  );
   return (
     <main
       style={{
@@ -1079,28 +1132,50 @@ export default function EventVisitorPage() {
         </button>
       </div>
 
-      {/* イベント名タブ: 地の色はアプリのアイコンの色（ICON_COLOR）に
-          合わせ、文字は白にする（2026-12-08 E2E追加指摘: 黄色い地だと
-          締まらない）。タイル列と同じく、影とハイライトで浮かせて
-          立体感を出す。 */}
-      <header
-        style={{
-          background: `linear-gradient(180deg, #ff7d7d 0%, ${ICON_COLOR} 55%, #f95f5f 100%)`,
-          border: '1px solid rgba(190, 40, 40, 0.45)',
-          borderRadius: 20,
-          padding: '18px 16px',
-          marginTop: 14,
-          boxShadow:
-            '0 8px 20px rgba(255, 107, 107, 0.38), 0 2px 4px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.45), inset 0 -3px 0 rgba(160, 30, 30, 0.25)',
-        }}
-      >
-        <h1 style={{ fontSize: 23, fontWeight: 800, margin: 0, color: '#ffffff' }}>{event.name}</h1>
-        <p style={{ fontSize: 13, color: 'rgba(255, 255, 255, 0.88)', margin: '6px 0 0' }}>
-          {uiText(locale, 'period', { start: event.startDate, end: event.endDate })}
-        </p>
-        {/* 言語の切り替えは上部タイル列の「言語」タイルに移した
-            （2026-12-08 E2E: 他のタイルと見た目・置き方をそろえる）。 */}
-      </header>
+      {/* イベント名タブ: 見た目は eventBandStyle（アイコンの色の地に
+          白文字、浮いた立体感）。
+          2026-12-09 追加E2E: 特設サイトが有効なイベントでは帯自体を
+          特設サイトへのボタンにし、タイル列の特設サイトタイルは
+          廃止した。iframe 内ではビューアを開かず通常遷移にする
+          （タイル時代の作法をそのまま帯に移した）。見出し（h1）を
+          内包するため、通常時は div の role="button" で実装する。
+          無効なイベントでは今までどおりの帯（header）のまま。
+          言語の切り替えは上部タイル列の「言語」タイルに移した
+          （2026-12-08 E2E: 他のタイルと見た目・置き方をそろえる）。 */}
+      {event.siteEnabled ? (
+        embedded ? (
+          <a
+            href={withEmbedMarker(specialSiteUrl(eventId))}
+            aria-label={uiText(locale, 'siteViewButton')}
+            style={{
+              ...eventBandStyle,
+              display: 'block',
+              textDecoration: 'none',
+              cursor: 'pointer',
+            }}
+          >
+            {eventBandInner}
+          </a>
+        ) : (
+          <div
+            role="button"
+            tabIndex={0}
+            aria-label={uiText(locale, 'siteViewButton')}
+            onClick={() => setSiteOpen(true)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setSiteOpen(true);
+              }
+            }}
+            style={{ ...eventBandStyle, cursor: 'pointer' }}
+          >
+            {eventBandInner}
+          </div>
+        )
+      ) : (
+        <header style={eventBandStyle}>{eventBandInner}</header>
+      )}
 
       {/* 元日の羊の挨拶は、イベント名タブとタイル列の間に差し込む
           （2026-12-09: 全画面オーバーレイをやめ、流れの中のカード形に
@@ -1127,11 +1202,13 @@ export default function EventVisitorPage() {
           同日の追加E2E: タイル列全体に立体感（topTileStyle）を付け、
           セクションタイルはアコーディオン式（同時に開けるのは1つ）に
           した。開いたタイルは濃く＋押し込まれた見た目（topTileOpenStyle）
-          になる。入口タイル（特設サイト・チャット）は遷移用なので
+          になる。入口タイル（チャット・広告）は遷移用なので
           開閉の対象外だが、立体感は同じものを適用する。
           2026-12-09 タイル完成形: 案内PDF・主催者リンク・広告・
           ガチャ・入場用QRも条件つきでタイル列に入れ（最大13タイル）、
-          全タイルの高さを 112px に固定して大きさをそろえた。 */}
+          全タイルの高さを 112px に固定して大きさをそろえた。
+          同日の追加E2Eで特設サイトタイルは廃止し（入口はイベント名
+          タブのボタンへ移行）、最大12タイルになった。 */}
       {topTileCount > 0 && (
         <section
           style={{
@@ -1140,26 +1217,6 @@ export default function EventVisitorPage() {
             ...(topTileCount === 1 ? { gridTemplateColumns: '1fr' } : {}),
           }}
         >
-          {event.siteEnabled &&
-            (embedded ? (
-              <a
-                href={withEmbedMarker(specialSiteUrl(eventId))}
-                style={topTileStyle}
-              >
-                <span style={redeemEntryTileIconStyle}>🌐</span>
-                <span>{uiText(locale, 'siteViewButton')}</span>
-              </a>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setSiteOpen(true)}
-                style={topTileStyle}
-              >
-                <span style={redeemEntryTileIconStyle}>🌐</span>
-                <span>{uiText(locale, 'siteViewButton')}</span>
-              </button>
-            ))}
-
           {showChatTile && (
             <a
               href={`/e/${eventId}/chat`}
@@ -1172,13 +1229,18 @@ export default function EventVisitorPage() {
                   style={{
                     display: 'flex',
                     gap: 6,
-                    flexWrap: 'wrap',
+                    // チップは必ず横一列に並べる（2026-12-09 追加E2E:
+                    // 折り返すと2段目がタイルの下端からはみ出す）。
+                    // SNSチップは短い専用表記（chatTileSnsChip）にして
+                    // 2つ並んでもタイル幅に収まるようにする。
+                    flexWrap: 'nowrap',
                     justifyContent: 'center',
+                    maxWidth: '100%',
                   }}
                 >
                   {chatSnsEnabled && (
                     <span style={topTileChipStyle}>
-                      📣 {uiText(locale, 'hubSnsRow')}
+                      📣 {uiText(locale, 'chatTileSnsChip')}
                     </span>
                   )}
                   {event.siteTheme?.enabled && (

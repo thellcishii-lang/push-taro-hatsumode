@@ -11,7 +11,7 @@
 // B. 入口タイル（PR #86）:
 //    「特設サイトを見る」と「チャット」の入口は縦積みの大きなボタン
 //    ではなく、消込画面の入口と同じ2列タイルで並べる。チャットタイル
-//    には未読バッジ（右上角）と SNS投稿・お題のチップを引き続き出す。
+//    には未読バッジ（右上角）と SNS・お題のチップを引き続き出す。
 //    片方だけのときはタイルが幅いっぱいになる。
 // C. タイル完成形（2026-12-09）:
 //    条件で出るもの（案内PDF・主催者リンク・広告・ガチャ・入場用QR）も
@@ -21,6 +21,14 @@
 //    あわせて、PR #100 のマージで巻き戻っていた PR #99 のアコーディオン
 //    式タイル（同時に開けるのは1つ・開いたタイルの濃色化・中身への
 //    スクロール・頭の閉じるボタン）を復元した状態で確認する。
+// D. イベント名タブのボタン化（2026-12-09 追加E2E）:
+//    特設サイトへの入口はタイル列からイベント名タブ（帯）自体の
+//    ボタンに移し、特設サイトタイルは廃止した（残りのタイルは
+//    チャット先頭で相対順そのまま、最大12タイル）。帯がボタンに
+//    なるのは特設サイトが有効なイベントだけで、無効なら今まで
+//    どおりの帯のまま。あわせて、チャットタイルの SNS・お題チップは
+//    横一列に並べ、SNSチップの表記は短い「SNS」にした（縦積みだと
+//    お題チップがタイルの下端からはみ出していた）。
 import { describe, it, vi, beforeEach, afterEach, expect } from 'vitest';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -111,9 +119,12 @@ vi.mock('@/lib/new-year-greeting', () => ({
 vi.mock('@/components/VisitorSchedule', () => ({
   VisitorSchedule: () => null,
 }));
-vi.mock('@/components/SiteViewer', () => ({
-  SiteViewer: () => null,
-}));
+vi.mock('@/components/SiteViewer', async () => {
+  const React = await import('react');
+  return {
+    SiteViewer: () => React.createElement('div', null, '特設サイトビューア'),
+  };
+});
 vi.mock('qrcode.react', () => ({
   QRCodeSVG: () => null,
 }));
@@ -317,53 +328,90 @@ describe('登録まわりの文言に電話番号への言及が無い', () => {
 });
 
 function tileRow(container: HTMLElement) {
-  const siteTile = Array.from(container.querySelectorAll('button, a')).find(
-    (el) => el.textContent?.includes('特設サイトを見る'),
+  // タイル列の場所は、常時出る「言語」タイルの親で特定する
+  // （特設サイトタイルは廃止され、入口はイベント名タブに移った）。
+  const languageTile = Array.from(
+    container.querySelectorAll('button, a'),
+  ).find((el) => el.textContent?.includes('言語'));
+  return languageTile?.parentElement ?? null;
+}
+
+function eventBand(container: HTMLElement) {
+  const h1 = Array.from(container.querySelectorAll('h1')).find(
+    (h) => h.textContent === 'テスト神社',
   );
-  return siteTile?.parentElement ?? null;
+  expect(h1, 'イベント名の見出しがある').toBeTruthy();
+  return h1!.parentElement as HTMLElement;
 }
 
 describe('参拝者トップの入口タイル', () => {
-  it('特設サイトとチャットが2列タイルで並び、チャットにバッジとチップが出る', async () => {
+  it('イベント名タブが特設サイトへのボタンになり、タイル列の先頭はチャットになる', async () => {
     fixture.totalUnread = 3;
     const { container, root } = await renderPage();
 
+    // 特設サイトタイルはタイル列に無い
     const row = tileRow(container);
     expect(row).not.toBeNull();
     expect(row!.style.display).toBe('grid');
     expect(row!.style.gridTemplateColumns).toBe('1fr 1fr');
+    const tiles = Array.from(row!.children);
+    expect(
+      tiles.some((el) => el.textContent?.includes('特設サイトを見る')),
+    ).toBe(false);
 
-    const siteTile = Array.from(row!.children).find((el) =>
-      el.textContent?.includes('特設サイトを見る'),
-    ) as HTMLElement;
-    expect(siteTile).toBeTruthy();
-    // タイルは角丸の四角（消込画面の入口タイルと同じ見た目）
-    expect(siteTile.style.borderRadius).toBe('16px');
+    // 代わりにイベント名タブ（帯）がボタンになっていて、ヒント行が出る
+    const band = eventBand(container);
+    expect(band.getAttribute('role')).toBe('button');
+    expect(band.textContent).toContain('特設サイトを見る');
 
+    // 帯を押すと特設サイトビューアが開く
+    expect(container.textContent).not.toContain('特設サイトビューア');
+    await act(async () => {
+      band.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    expect(container.textContent).toContain('特設サイトビューア');
+
+    // タイル列の先頭はチャットタイル
     const chatTile = container.querySelector(
       `a[href="/e/${EVENT_ID}/chat"]`,
     ) as HTMLElement;
     expect(chatTile).not.toBeNull();
     expect(chatTile.parentElement).toBe(row);
+    expect(tiles[0]).toBe(chatTile);
     expect(chatTile.textContent).toContain('チャット');
+    // タイルは角丸の四角（消込画面の入口タイルと同じ見た目）
+    expect(chatTile.style.borderRadius).toBe('16px');
     // 未読バッジはタイルの右上角に出る
     const badge = Array.from(chatTile.querySelectorAll('span')).find(
       (el) => el.textContent === '3',
     );
     expect(badge).toBeTruthy();
     expect(badge!.style.position).toBe('absolute');
-    // SNS投稿・お題のチップがタイルの中に出る
-    expect(chatTile.textContent).toContain('SNS投稿');
-    expect(chatTile.textContent).toContain('お題');
+    // SNS・お題のチップが横一列に並ぶ（SNSの表記は短い「SNS」）
+    const leafSpans = Array.from(chatTile.querySelectorAll('span')).filter(
+      (el) => el.querySelector('span') === null,
+    );
+    const snsChip = leafSpans.find((el) => el.textContent?.includes('SNS'));
+    const themeChip = leafSpans.find((el) => el.textContent?.includes('お題'));
+    expect(snsChip).toBeTruthy();
+    expect(themeChip).toBeTruthy();
+    expect(snsChip!.textContent).not.toContain('SNS投稿');
+    const chipRow = snsChip!.parentElement as HTMLElement;
+    expect(themeChip!.parentElement).toBe(chipRow);
+    expect(chipRow.style.flexWrap).toBe('nowrap');
 
     await act(async () => root.unmount());
   });
 
-  it('特設サイトが無効なら、チャットと言語の2タイルが2列で並ぶ', async () => {
+  it('特設サイトが無効なら、帯はボタンにならず、チャットと言語の2タイルが2列で並ぶ', async () => {
     fixture.siteEnabled = false;
     const { container, root } = await renderPage();
 
     expect(container.textContent).not.toContain('特設サイトを見る');
+    // 帯はボタンではなく、今までどおりの header のまま
+    const band = eventBand(container);
+    expect(band.tagName).toBe('HEADER');
+    expect(band.getAttribute('role')).toBeNull();
     const chatTile = container.querySelector(
       `a[href="/e/${EVENT_ID}/chat"]`,
     ) as HTMLElement;
@@ -453,7 +501,7 @@ describe('参拝者トップのセクションタイル', () => {
     });
   }
 
-  it('タイルは 特設サイト→チャット→取得済みクーポン→クーポンカタログ→お知らせ→行事予定→言語 の順に並ぶ', async () => {
+  it('タイルは チャット→取得済みクーポン→クーポンカタログ→お知らせ→行事予定→言語 の順に並ぶ', async () => {
     seedSections();
     const { container, root } = await renderPage();
 
@@ -461,7 +509,6 @@ describe('参拝者トップのセクションタイル', () => {
     expect(row).not.toBeNull();
     const labels = Array.from(row!.children).map((el) => el.textContent ?? '');
     const order = [
-      '特設サイトを見る',
       'チャット',
       '取得済みクーポン',
       'クーポンカタログ',
@@ -587,12 +634,11 @@ describe('参拝者トップのセクションタイル', () => {
     );
     expect(h1, 'イベント名の見出しがある').toBeTruthy();
     expect(h1!.style.color).toBe('rgb(255, 255, 255)');
-    const header = h1!.closest('header') as HTMLElement;
-    expect(header).toBeTruthy();
-    expect(header.style.background).toContain('#ff6b6b');
+    const band = eventBand(container);
+    expect(band.style.background).toContain('#ff6b6b');
     // タイルと同じく浮かせる（外側の影＋内側のハイライト）
-    expect(header.style.boxShadow).toContain('inset');
-    expect(header.style.boxShadow).toContain('0 8px 20px');
+    expect(band.style.boxShadow).toContain('inset');
+    expect(band.style.boxShadow).toContain('0 8px 20px');
 
     await act(async () => root.unmount());
   });
@@ -713,16 +759,15 @@ describe('参拝者トップの条件タイル（タイル完成形）', () => {
     await act(async () => root.unmount());
   });
 
-  it('条件が揃うと13タイルが決まった順序で並び、全タイルの高さが112pxでそろう', async () => {
+  it('条件が揃うと12タイルが決まった順序で並び、全タイルの高さが112pxでそろう', async () => {
     seedAll();
     const { container, root } = await renderPage();
 
     const row = tileRow(container);
     expect(row).not.toBeNull();
     const tiles = Array.from(row!.children) as HTMLElement[];
-    expect(tiles.length).toBe(13);
+    expect(tiles.length).toBe(12);
     const order = [
-      '特設サイトを見る',
       'チャット',
       'ご案内',
       '関連リンク',
@@ -832,13 +877,12 @@ describe('参拝者トップの条件タイル（タイル完成形）', () => {
     expect(sheep, '羊の挨拶が出る').toBeTruthy();
     expect(sheep!.getAttribute('data-inline')).toBe('true');
 
-    const header = container.querySelector('header');
+    const band = eventBand(container);
     const row = tileRow(container);
-    expect(header).not.toBeNull();
     expect(row).not.toBeNull();
-    // 帯（header）の後、タイル列の前にある
+    // 帯（イベント名タブ）の後、タイル列の前にある
     expect(
-      header!.compareDocumentPosition(sheep!) &
+      band.compareDocumentPosition(sheep!) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(
