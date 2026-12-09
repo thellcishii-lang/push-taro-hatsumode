@@ -64,18 +64,18 @@ describe('shouldShowNewYearGreeting', () => {
 
 // 一時的テスト表示（2026-12-09 当日限り・要撤去）の検証。
 // 本体実装と一緒にこのブロックも消すこと。
-describe('一時的テスト表示（2026-12-09 14:45 以降）', () => {
-  const before = new Date(2026, 11, 9, 14, 44);
-  const start = new Date(2026, 11, 9, 14, 45);
+describe('一時的テスト表示（2026-12-09 15:30 以降）', () => {
+  const before = new Date(2026, 11, 9, 15, 29);
+  const start = new Date(2026, 11, 9, 15, 30);
   const evening = new Date(2026, 11, 9, 20, 0);
 
-  it('14:45 より前は出さない', () => {
+  it('15:30 より前は出さない', () => {
     expect(isSheepGreetingTestTime(before)).toBe(false);
     expect(shouldShowNewYearGreeting(before, storageWith({}))).toBe(false);
     expect(shouldShowNewYearGreeting(new Date(2026, 11, 9, 0, 0), storageWith({}))).toBe(false);
   });
 
-  it('14:45 以降はテストフラグ未表示なら出す', () => {
+  it('15:30 以降はテストフラグ未表示なら出す', () => {
     expect(isSheepGreetingTestTime(start)).toBe(true);
     expect(shouldShowNewYearGreeting(start, storageWith({}))).toBe(true);
     expect(shouldShowNewYearGreeting(evening, storageWith({}))).toBe(true);

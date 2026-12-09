@@ -15,7 +15,7 @@ export function newYearGreetingStorageKey(year: number): string {
 // ────────────────────────────────────────────────────────────────
 // 【一時的テスト表示・2026-12-09 当日限り・要撤去】
 // 主催者が羊の挨拶のインライン配置を実イベント画面で確認するため、
-// 2026-12-09（端末の現地時間）の 14:45 以降だけ、14:45 を元日の
+// 2026-12-09（端末の現地時間）の 15:30 以降だけ、15:30 を元日の
 // 0:00 とみなして挨拶を出す。表示済みフラグは本番（年キー）とは
 // 別のテスト専用キーに保存するので、今日タップしても本物の元日の
 // 表示は消費されない。確認が終わったらこのブロックと判定側の
@@ -27,12 +27,12 @@ export function sheepGreetingTestStorageKey(): string {
   return 'hatsumode-new-year-greeting:test-2026-12-09';
 }
 
-/** テスト表示の時間帯かどうか（2026-12-09 の現地時間 14:45 以降）。 */
+/** テスト表示の時間帯かどうか（2026-12-09 の現地時間 15:30 以降）。 */
 export function isSheepGreetingTestTime(now: Date): boolean {
   if (now.getFullYear() !== 2026 || now.getMonth() !== 11 || now.getDate() !== 9) {
     return false;
   }
-  return now.getHours() * 60 + now.getMinutes() >= 14 * 60 + 45;
+  return now.getHours() * 60 + now.getMinutes() >= 15 * 60 + 30;
 }
 
 /**
@@ -58,7 +58,7 @@ export interface GreetingStorage {
  * 羊の挨拶を出すべきかどうか。
  * 1月1日であり、その年のフラグが端末に立っていない場合だけ true。
  * storage が読めない環境では安全側に倒して false（挨拶なしで通常画面へ）。
- * 一時的テスト表示（2026-12-09 14:45 以降・要撤去）の時間帯は、
+ * 一時的テスト表示（2026-12-09 15:30 以降・要撤去）の時間帯は、
  * テスト専用フラグが立っていない場合に true（元日判定には影響しない）。
  */
 export function shouldShowNewYearGreeting(
