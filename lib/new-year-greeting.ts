@@ -16,9 +16,10 @@ export function newYearGreetingStorageKey(year: number): string {
 // 【一時的テスト表示・2026-12-09 当日限り・要撤去】
 // 主催者が羊の挨拶のインライン配置を実イベント画面で確認するため、
 // 2026-12-09（端末の現地時間）の 15:30 以降だけ、15:30 を元日の
-// 0:00 とみなして挨拶を出す。表示済みフラグは本番（年キー）とは
-// 別のテスト専用キーに保存するので、今日タップしても本物の元日の
-// 表示は消費されない。確認が終わったらこのブロックと判定側の
+// 0:00 とみなして挨拶を出す。テスト時間帯は表示済みフラグを消費も
+// 参照もしない（開くたびに何度でも出る）ので、主催者の端末で一度
+// 見た後でも再確認できる。本物の元日の表示（年キー）には一切
+// 触れない。確認が終わったらこのブロックと判定・コンポーネント側の
 // テスト分岐を一緒に消すこと。
 // ────────────────────────────────────────────────────────────────
 
@@ -38,6 +39,8 @@ export function isSheepGreetingTestTime(now: Date): boolean {
 /**
  * いま表示した場合に保存すべき表示済みフラグのキー。
  * テスト時間帯はテスト専用キー、それ以外はその年の年キー。
+ * （テスト時間帯はコンポーネント側も保存しないので、実際には
+ * テスト時間帯にこのキーが書かれることはない。対応表として残す。）
  */
 export function greetingStorageKeyFor(now: Date): string {
   return isSheepGreetingTestTime(now)
@@ -59,17 +62,16 @@ export interface GreetingStorage {
  * 1月1日であり、その年のフラグが端末に立っていない場合だけ true。
  * storage が読めない環境では安全側に倒して false（挨拶なしで通常画面へ）。
  * 一時的テスト表示（2026-12-09 15:30 以降・要撤去）の時間帯は、
- * テスト専用フラグが立っていない場合に true（元日判定には影響しない）。
+ * 表示済みフラグを参照せず常に true（開くたびに出る。再確認用。
+ * 元日判定には影響しない）。
  */
 export function shouldShowNewYearGreeting(
   now: Date,
   storage: GreetingStorage | null,
 ): boolean {
+  if (isSheepGreetingTestTime(now)) return true;
   if (!storage) return false;
   try {
-    if (isSheepGreetingTestTime(now)) {
-      return storage.getItem(sheepGreetingTestStorageKey()) !== 'shown';
-    }
     if (!isNewYearDay(now)) return false;
     return storage.getItem(newYearGreetingStorageKey(now.getFullYear())) !== 'shown';
   } catch {
