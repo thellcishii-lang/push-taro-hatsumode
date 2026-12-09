@@ -336,3 +336,38 @@ describe('ホーム画面アイコン設定', () => {
     ).rejects.toThrow('アイコン画像のURLが不正です');
   });
 });
+
+describe('参拝者トップの表示名設定', () => {
+  it('作成: 既定は未設定（null）', async () => {
+    const event = await createEvent({
+      name: 'テストイベント',
+      ownerUid: 'owner-1',
+      startDate: '2026-12-20',
+      endDate: '2027-01-31',
+    });
+    expect(event.bandDisplayName).toBeNull();
+  });
+
+  it('読み取り: 旧データ（項目なし）は未設定（null）として読む', async () => {
+    const events = await listEventsByOwner('owner-1');
+    const legacy = events.find((event) => event.id === 'ev-live');
+    expect(legacy?.bandDisplayName).toBeNull();
+  });
+
+  it('更新: 表示名を保存でき、null で未設定に戻せる', async () => {
+    await updateEvent('ev-live', { bandDisplayName: '高麗神社' });
+    let events = await listEventsByOwner('owner-1');
+    expect(events.find((event) => event.id === 'ev-live')?.bandDisplayName).toBe(
+      '高麗神社',
+    );
+    await updateEvent('ev-live', { bandDisplayName: null });
+    events = await listEventsByOwner('owner-1');
+    expect(events.find((event) => event.id === 'ev-live')?.bandDisplayName).toBeNull();
+  });
+
+  it('更新: 60文字を超える表示名は弾く', async () => {
+    await expect(
+      updateEvent('ev-live', { bandDisplayName: 'あ'.repeat(61) }),
+    ).rejects.toThrow('表示名は60文字以内で入力してください');
+  });
+});

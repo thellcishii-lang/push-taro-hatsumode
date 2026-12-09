@@ -165,6 +165,9 @@ export default function EventSettingsAdminPage() {
   const [appIconMessage, setAppIconMessage] = useState('');
   const [appIconBusy, setAppIconBusy] = useState(false);
   const appIconFileRef = useRef<HTMLInputElement>(null);
+  const [bandDisplayName, setBandDisplayName] = useState('');
+  const [bandDisplayNameFeedback, setBandDisplayNameFeedback] = useState('');
+  const [bandDisplayNameBusy, setBandDisplayNameBusy] = useState(false);
   const [pdfs, setPdfs] = useState<InfoPdf[]>([]);
   const [linkSlots, setLinkSlots] = useState<Array<{ title: string; url: string }>>([
     { title: '', url: '' },
@@ -247,6 +250,14 @@ export default function EventSettingsAdminPage() {
       if (typeof data.event?.name === 'string') setEventName(data.event.name);
       setAppIconUrl(
         typeof data.event?.appIconUrl === 'string' ? data.event.appIconUrl : null,
+      );
+      // 表示名の入力欄の初期値は、設定済みの表示名（未設定ならイベント名）
+      setBandDisplayName(
+        typeof data.event?.bandDisplayName === 'string'
+          ? data.event.bandDisplayName
+          : typeof data.event?.name === 'string'
+            ? data.event.name
+            : '',
       );
       const links: Array<{ title: string; url: string }> = data.event?.links ?? [];
       setLinkSlots(
@@ -341,6 +352,31 @@ export default function EventSettingsAdminPage() {
     },
     [callApi, eventId],
   );
+
+  // 参拝者トップの表示名の保存。空欄は未設定（イベント名表示）に戻す。
+  const handleSaveBandDisplayName = async () => {
+    if (bandDisplayNameBusy) return;
+    setBandDisplayNameBusy(true);
+    setBandDisplayNameFeedback('');
+    try {
+      const trimmed = bandDisplayName.trim();
+      await callApi(`/api/events/${eventId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          bandDisplayName: trimmed === '' ? null : trimmed,
+        }),
+      });
+      setBandDisplayNameFeedback(adminText(locale, 'bandDisplayNameSaved'));
+    } catch (e) {
+      setBandDisplayNameFeedback(
+        e instanceof Error
+          ? e.message
+          : adminText(locale, 'bandDisplayNameSaveFailed'),
+      );
+    } finally {
+      setBandDisplayNameBusy(false);
+    }
+  };
 
   const handleAppIconFile = async (file: File | null | undefined) => {
     if (!file || appIconBusy) return;
@@ -651,6 +687,38 @@ export default function EventSettingsAdminPage() {
       {loadMessage && <p style={adminErrorTextStyle}>{loadMessage}</p>}
 
       <section style={{ marginTop: 22 }}>
+        <h2 style={sectionTitleStyle}>{adminText(locale, 'bandDisplayNameTitle')}</h2>
+        <p style={{ fontSize: 12.5, color: '#64748b', marginTop: 5 }}>
+          {adminText(locale, 'bandDisplayNameNote')}
+        </p>
+        <div style={{ ...cardStyle, marginTop: 12, padding: 24 }}>
+          <input
+            style={{ ...inputStyle, marginTop: 0 }}
+            type="text"
+            value={bandDisplayName}
+            maxLength={60}
+            onChange={(e) => setBandDisplayName(e.target.value)}
+          />
+          <div style={{ marginTop: 12 }}>
+            <button
+              type="button"
+              onClick={() => void handleSaveBandDisplayName()}
+              disabled={bandDisplayNameBusy}
+              style={primaryButtonStyle}
+            >
+              <span style={adminButtonContentStyle}>
+                {bandDisplayNameBusy && <ButtonSpinner />}
+                {adminText(locale, 'bandDisplayNameChangeButton')}
+              </span>
+            </button>
+          </div>
+          {bandDisplayNameFeedback && (
+            <p style={adminFeedbackStyle}>{bandDisplayNameFeedback}</p>
+          )}
+        </div>
+      </section>
+
+      <section style={{ marginTop: 32 }}>
         <h2 style={sectionTitleStyle}>{adminText(locale, 'visitorQrTitle')}</h2>
         <p style={{ fontSize: 12.5, color: '#64748b', marginTop: 5 }}>
           {adminText(locale, 'visitorQrNote')}

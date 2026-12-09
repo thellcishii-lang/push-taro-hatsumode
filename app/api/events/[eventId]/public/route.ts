@@ -37,6 +37,9 @@ export async function GET(
       // これを apple-touch-icon として差し込む。未設定は null で、
       // その場合は既定のアイコン（/apple-icon）が使われる。
       appIconUrl: event.appIconUrl,
+      // 参拝者トップの表示名（主催者設定）。参拝者画面の帯に出る
+      // 名前で、未設定は null、その場合はイベント名が出る。
+      bandDisplayName: event.bandDisplayName,
       // 特設サイトのお題（参加者投稿）。特設サイトが有効なイベント
       // でのみ返し、参拝者画面は enabled の間だけ投稿欄を出す。
       // 投稿の取得・送信は /api/events/[eventId]/site/theme 側で行う。

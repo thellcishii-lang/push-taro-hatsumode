@@ -28,6 +28,7 @@ function eventWith(status: EventConfig['status']): EventConfig {
     adsSlots: 5,
     adsPrice: null,
     appIconUrl: null,
+    bandDisplayName: null,
     siteEnabled: false,
     siteSettings: {
       themeColor: null,

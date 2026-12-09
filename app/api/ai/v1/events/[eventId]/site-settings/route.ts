@@ -5,9 +5,12 @@
 // AI が送る siteSettings は「一式の置き換え」。部分だけ変えたい場合は、
 // 先に GET で現在値を取得し、変える項目以外はそのまま含めて送ること
 // （接続ガイドにも明記）。
+// 参拝者トップの表示名（bandDisplayName）もこのルートで読み書きする
+// （siteEnabled と同じく、PUT で省略したら現在値を維持する）。
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/firebase-admin';
 import { requireAiEditKey } from '@/lib/event-auth';
+import { normalizeBandDisplayName } from '@/lib/event';
 import { updateEvent } from '@/lib/event-store';
 import {
   normalizeSiteEnabled,
@@ -24,6 +27,8 @@ export const dynamic = 'force-dynamic';
 interface SiteSettingsResponse {
   siteEnabled: boolean;
   siteSettings: SiteSettings;
+  /** 参拝者トップの表示名（イベント側の設定。未設定は null）。 */
+  bandDisplayName: string | null;
 }
 
 export async function GET(
@@ -36,6 +41,7 @@ export async function GET(
   const response: SiteSettingsResponse = {
     siteEnabled: guard.event.siteEnabled,
     siteSettings: guard.event.siteSettings,
+    bandDisplayName: guard.event.bandDisplayName,
   };
   return NextResponse.json(response);
 }
@@ -68,6 +74,11 @@ export async function PUT(
           ? guard.event.siteEnabled
           : normalizeSiteEnabled(body.siteEnabled),
       siteSettings: normalizeSiteSettings(body.siteSettings),
+      // 表示名も省略されたら現在値を維持する（siteEnabled と同じ作法）。
+      bandDisplayName:
+        body.bandDisplayName === undefined
+          ? guard.event.bandDisplayName
+          : normalizeBandDisplayName(body.bandDisplayName),
     };
   } catch (error) {
     return NextResponse.json(
@@ -84,8 +95,16 @@ export async function PUT(
   const before: SiteSettingsResponse = {
     siteEnabled: guard.event.siteEnabled,
     siteSettings: guard.event.siteSettings,
+    bandDisplayName: guard.event.bandDisplayName,
   };
   const changes = summarizeSiteSettingsDiff(before, next);
+  if (before.bandDisplayName !== next.bandDisplayName) {
+    changes.push(
+      next.bandDisplayName
+        ? `参拝者トップの表示名を「${next.bandDisplayName}」に変更しました`
+        : '参拝者トップの表示名をイベント名に戻しました',
+    );
+  }
 
   try {
     await updateEvent(eventId, next);

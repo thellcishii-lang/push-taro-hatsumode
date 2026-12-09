@@ -114,6 +114,12 @@ interface PublicEvent {
    * 既定のアイコンのまま。
    */
   appIconUrl?: string | null;
+  /**
+   * 参拝者トップの表示名（主催者設定）。帯に出る名前で、そのまま
+   * （翻訳せずに）表示される。未設定・旧応答は null で、その場合は
+   * 帯にイベント名が出る。
+   */
+  bandDisplayName?: string | null;
 }
 
 interface AdmissionQrState {
@@ -1028,12 +1034,19 @@ export default function EventVisitorPage() {
   // タイル列の間に差し込んで出す（表示判定は showNewYearGreeting、
   // 表示済みフラグは端末側に保持する）。
 
-  // イベント名タブ（帯）の中身。帯が特設サイトへのボタンのときは
-  // 「特設サイトを見る ›」のヒント行を足す（2026-12-09 追加E2E）。
+  // 帯の中身。主行は参拝者トップの表示名（主催者設定。未設定なら
+  // イベント名）、副行は開催期間。帯が特設サイトへのボタンのときは
+  // 「特設サイトを見る ›」のヒント行を足す
+  // （2026-12-09 追加E2E／同日仕様変更: 帯の主行はイベント名から
+  // 主催者が設定できる表示名に変わった）。
+  const bandDisplayName =
+    (typeof event.bandDisplayName === 'string'
+      ? event.bandDisplayName.trim()
+      : '') || event.name;
   const eventBandInner = (
     <>
       <h1 style={{ fontSize: 23, fontWeight: 800, margin: 0, color: '#ffffff' }}>
-        {event.name}
+        {bandDisplayName}
       </h1>
       <p
         style={{
@@ -1068,6 +1081,8 @@ export default function EventVisitorPage() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <PinLogo />
           <div>
+            {/* 最上部には製品名ではなくイベント名を出す（2026-12-09 仕様変更）。
+                下の帯には表示名（未設定ならイベント名）が出る。 */}
             <p
               style={{
                 fontSize: 20,
@@ -1078,7 +1093,7 @@ export default function EventVisitorPage() {
                 lineHeight: 1.15,
               }}
             >
-              Push-taro 初詣
+              {event.name}
             </p>
             <p style={{ fontSize: 12.5, color: '#475569', margin: '2px 0 0' }}>
               {uiText(locale, 'visitorPageLabel')}
@@ -1132,8 +1147,9 @@ export default function EventVisitorPage() {
         </button>
       </div>
 
-      {/* イベント名タブ: 見た目は eventBandStyle（アイコンの色の地に
-          白文字、浮いた立体感）。
+      {/* 帯: 見た目は eventBandStyle（アイコンの色の地に
+          白文字、浮いた立体感）。主行は表示名（未設定なら
+          イベント名）、副行は開催期間。
           2026-12-09 追加E2E: 特設サイトが有効なイベントでは帯自体を
           特設サイトへのボタンにし、タイル列の特設サイトタイルは
           廃止した。iframe 内ではビューアを開かず通常遷移にする
