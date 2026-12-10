@@ -1,8 +1,10 @@
 'use client';
 
 // app/event-admin/[eventId]/coupons/page.tsx
-// Push-taro 初詣 主催者向けのクーポン管理画面（管理画面③）。
-// 出店者（会社）の登録・編集・削除と、クーポンの登録・一覧を行う。クーポンはイベント全体で上限あり。
+// Push-taro 初詣 主催者向けの出店者・クーポン管理画面（管理画面③）。
+// 上段が出店者管理（出店者の登録・編集・削除）、下段がクーポン管理
+// （クーポンの投稿設定・認証待ちキュー・登録・一覧）。
+// クーポンはイベント全体で上限あり。
 // 出店者の編集・削除は登録ミスの手直し用（2026-12-05）。削除は履歴
 // （クーポン・店舗課金・広告）がある出店者にはサーバーが理由を返して断る。
 // 案内PDFの管理は設定画面（④）に移した（2026-11-11）。
@@ -73,6 +75,15 @@ interface Coupon {
   keywords: string[];
   active: boolean;
   imageUrl: string | null;
+  /** お店の投稿で主催者の認証待ちかどうか（旧データは未設定＝公開済み）。 */
+  pendingApproval?: boolean;
+}
+
+type CouponPostingMode = 'immediate' | 'approval' | 'paid';
+
+interface CouponSettings {
+  enabled: boolean;
+  mode: CouponPostingMode;
 }
 
 const VIOLET = '#B3352B';
@@ -164,6 +175,13 @@ export default function EventCouponAdminPage() {
   const [exhibitors, setExhibitors] = useState<Exhibitor[]>([]);
   const [coupons, setCoupons] = useState<Coupon[]>([]);
   const [couponCap, setCouponCap] = useState(100);
+  // クーポンの投稿設定（全体オンオフ・投稿方式）。正本はイベント設定。
+  const [couponSettings, setCouponSettings] = useState<CouponSettings>({
+    enabled: true,
+    mode: 'immediate',
+  });
+  const [couponSettingsMessage, setCouponSettingsMessage] = useState('');
+  const [queueMessage, setQueueMessage] = useState('');
   const [eventName, setEventName] = useState('');
   const [exhibitorName, setExhibitorName] = useState('');
   const [exhibitorEmail, setExhibitorEmail] = useState('');
@@ -270,6 +288,18 @@ export default function EventCouponAdminPage() {
       setExhibitors(exData.exhibitors ?? []);
       setCoupons(cpData.coupons ?? []);
       if (typeof evData.event?.couponCap === 'number') setCouponCap(evData.event.couponCap);
+      const loadedSettings = evData.event?.couponSettings as
+        | CouponSettings
+        | undefined;
+      if (
+        loadedSettings &&
+        typeof loadedSettings.enabled === 'boolean' &&
+        (loadedSettings.mode === 'immediate' ||
+          loadedSettings.mode === 'approval' ||
+          loadedSettings.mode === 'paid')
+      ) {
+        setCouponSettings(loadedSettings);
+      }
       if (typeof evData.event?.name === 'string') setEventName(evData.event.name);
       setLoadMessage('');
     } catch (e) {
@@ -574,6 +604,67 @@ export default function EventCouponAdminPage() {
     }
   };
 
+  // クーポンの投稿設定の保存（イベント設定への PATCH）。
+  const handleSaveCouponSettings = async () => {
+    setBusy(true);
+    setCouponSettingsMessage('');
+    try {
+      await callApi(`/api/events/${eventId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ couponSettings }),
+      });
+      setCouponSettingsMessage(adminText(locale, 'couponSettingsSaved'));
+      await loadAll();
+    } catch (e) {
+      setCouponSettingsMessage(
+        e instanceof Error ? e.message : adminText(locale, 'apiError', { status: '' }),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // 認証待ちクーポンの認証（公開する）。
+  const handleApproveCoupon = async (coupon: Coupon) => {
+    setBusy(true);
+    setQueueMessage('');
+    try {
+      await callApi(`/api/events/${eventId}/coupons/${coupon.id}/approve`, {
+        method: 'POST',
+        body: JSON.stringify({}),
+      });
+      setQueueMessage(adminText(locale, 'couponApprovedDone'));
+      await loadAll();
+    } catch (e) {
+      setQueueMessage(
+        e instanceof Error ? e.message : adminText(locale, 'apiError', { status: '' }),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // 認証待ちクーポンの却下（投稿を削除する）。
+  const handleRejectCoupon = async (coupon: Coupon) => {
+    if (!window.confirm(adminText(locale, 'couponRejectConfirm'))) return;
+    setBusy(true);
+    setQueueMessage('');
+    try {
+      await callApi(`/api/events/${eventId}/coupons/${coupon.id}/reject`, {
+        method: 'POST',
+        body: JSON.stringify({}),
+      });
+      setQueueMessage(adminText(locale, 'couponRejectedDone'));
+      await loadAll();
+    } catch (e) {
+      setQueueMessage(
+        e instanceof Error ? e.message : adminText(locale, 'apiError', { status: '' }),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
   // 出店者行のタップで、その出店者のクーポンだけに絞り込む（同じ行をもう一度
   // タップすると解除）。絞り込んだらクーポン一覧の先頭までスクロールする。
   const handleSelectExhibitor = (exhibitor: Exhibitor) => {
@@ -608,6 +699,8 @@ export default function EventCouponAdminPage() {
   const visibleCoupons = filterExhibitor
     ? coupons.filter((coupon) => coupon.exhibitorId === filterExhibitor.id)
     : coupons;
+  // 認証待ちのクーポン（お店の投稿で、まだ公開されていないもの）。
+  const pendingCoupons = coupons.filter((coupon) => coupon.pendingApproval);
 
   if (!authReady) return <main style={containerStyle}>{uiText(locale, 'loading')}</main>;
 
@@ -672,7 +765,7 @@ export default function EventCouponAdminPage() {
 
       <section style={{ marginTop: 22 }}>
         <h2 style={sectionTitleStyle}>
-          {adminText(locale, 'exhibitorsTitle', { count: String(exhibitors.length) })}
+          {adminText(locale, 'exhibitorManagementTitle', { count: String(exhibitors.length) })}
         </h2>
         {exhibitors.length > 0 && (
           <>
@@ -1186,11 +1279,183 @@ export default function EventCouponAdminPage() {
 
       <section id="admin-coupons-section" style={{ marginTop: 30 }}>
         <h2 style={sectionTitleStyle}>
-          {adminText(locale, 'couponsCountTitle', { count: String(coupons.length), cap: String(couponCap) })}
+          {adminText(locale, 'couponsPageTitle')}
         </h2>
         <p style={{ fontSize: 12.5, color: '#64748b', marginTop: 5 }}>
+          {adminText(locale, 'couponsCountTitle', { count: String(coupons.length), cap: String(couponCap) })}
+        </p>
+        <p style={{ fontSize: 12.5, color: '#64748b', marginTop: 2 }}>
           {adminText(locale, 'capNote')}
         </p>
+        <div style={{ ...cardStyle, marginTop: 12, padding: 24 }}>
+          <div style={{ fontWeight: 800, fontSize: 15 }}>
+            {adminText(locale, 'couponSettingsTitle')}
+          </div>
+          <label
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              fontSize: 14,
+              fontWeight: 600,
+              marginTop: 14,
+              cursor: 'pointer',
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={couponSettings.enabled}
+              onChange={(e) =>
+                setCouponSettings({
+                  ...couponSettings,
+                  enabled: e.target.checked,
+                })
+              }
+            />
+            {adminText(locale, 'couponSettingsEnabledLabel')}
+          </label>
+          <p style={{ fontSize: 12.5, color: '#64748b', marginTop: 6 }}>
+            {adminText(locale, 'couponSettingsEnabledNote')}
+          </p>
+          <p style={{ fontSize: 13, fontWeight: 600, marginTop: 16, marginBottom: 0 }}>
+            {adminText(locale, 'couponSettingsModeLabel')}
+          </p>
+          {(
+            [
+              ['immediate', 'couponModeImmediate'],
+              ['approval', 'couponModeApproval'],
+              ['paid', 'couponModePaid'],
+            ] as const
+          ).map(([mode, key]) => (
+            <label
+              key={mode}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                fontSize: 14,
+                marginTop: 10,
+                cursor: couponSettings.enabled ? 'pointer' : 'default',
+                opacity: couponSettings.enabled ? 1 : 0.5,
+              }}
+            >
+              <input
+                type="radio"
+                name="coupon-posting-mode"
+                value={mode}
+                checked={couponSettings.mode === mode}
+                disabled={!couponSettings.enabled}
+                onChange={() =>
+                  setCouponSettings({ ...couponSettings, mode })
+                }
+              />
+              {adminText(locale, key)}
+            </label>
+          ))}
+          <button
+            onClick={() => void handleSaveCouponSettings()}
+            disabled={busy}
+            style={{ ...primaryButtonStyle, marginTop: 16 }}
+          >
+            <span style={adminButtonContentStyle}>
+              {busy && <ButtonSpinner />}
+              {adminText(locale, 'saveButton')}
+            </span>
+          </button>
+          {couponSettingsMessage && (
+            <p style={adminFeedbackStyle}>{couponSettingsMessage}</p>
+          )}
+        </div>
+        <div style={{ ...cardStyle, marginTop: 12, padding: 24 }}>
+          <div style={{ fontWeight: 800, fontSize: 15 }}>
+            {adminText(locale, 'couponPendingQueueTitle', {
+              count: String(pendingCoupons.length),
+            })}
+          </div>
+          {pendingCoupons.length === 0 && (
+            <p style={{ fontSize: 13, color: '#64748b', marginTop: 8 }}>
+              {adminText(locale, 'couponPendingQueueEmpty')}
+            </p>
+          )}
+          {pendingCoupons.map((coupon) => (
+            <div
+              key={coupon.id}
+              style={{
+                display: 'flex',
+                gap: 12,
+                alignItems: 'center',
+                marginTop: 14,
+                borderTop: '1px solid #F0EDF8',
+                paddingTop: 14,
+              }}
+            >
+              {coupon.imageUrl && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={coupon.imageUrl}
+                  alt=""
+                  style={{
+                    width: 56,
+                    height: 56,
+                    objectFit: 'cover',
+                    borderRadius: 10,
+                    flexShrink: 0,
+                  }}
+                />
+              )}
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 700, fontSize: 14.5 }}>
+                  {coupon.title}
+                </div>
+                <div style={{ fontSize: 12.5, color: '#475569' }}>
+                  {coupon.exhibitorName}
+                </div>
+                {coupon.description && (
+                  <p style={{ fontSize: 13, margin: '2px 0 0' }}>
+                    {coupon.description}
+                  </p>
+                )}
+              </div>
+              <div
+                style={{
+                  display: 'flex',
+                  gap: 8,
+                  flexShrink: 0,
+                  flexWrap: 'wrap',
+                }}
+              >
+                <button
+                  onClick={() => void handleApproveCoupon(coupon)}
+                  disabled={busy}
+                  style={{
+                    ...primaryButtonStyle,
+                    padding: '8px 16px',
+                    fontSize: 13.5,
+                  }}
+                >
+                  {adminText(locale, 'couponApproveButton')}
+                </button>
+                <button
+                  onClick={() => void handleRejectCoupon(coupon)}
+                  disabled={busy}
+                  style={{
+                    padding: '8px 16px',
+                    fontSize: 13.5,
+                    fontWeight: 600,
+                    borderRadius: 12,
+                    border: '1px solid #D9D4EC',
+                    backgroundColor: '#ffffff',
+                    color: '#b91c1c',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {adminText(locale, 'couponRejectButton')}
+                </button>
+              </div>
+            </div>
+          ))}
+          {queueMessage && <p style={adminFeedbackStyle}>{queueMessage}</p>}
+        </div>
         <div
           style={{
             ...cardStyle,
@@ -1292,6 +1557,22 @@ export default function EventCouponAdminPage() {
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
               <div style={{ fontWeight: 700, fontSize: 15 }}>{coupon.title}</div>
+              {coupon.pendingApproval && (
+                <span
+                  style={{
+                    display: 'inline-block',
+                    padding: '3px 12px',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    borderRadius: 999,
+                    backgroundColor: '#FEF3C7',
+                    color: '#b45309',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {adminText(locale, 'couponPendingBadge')}
+                </span>
+              )}
               {!coupon.active && (
                 <span
                   style={{

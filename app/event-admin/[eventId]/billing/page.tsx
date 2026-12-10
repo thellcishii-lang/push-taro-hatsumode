@@ -215,7 +215,10 @@ export default function EventBillingAdminPage() {
   const [settingsSaving, setSettingsSaving] = useState(false);
   const [settingsMessage, setSettingsMessage] = useState('');
 
-  const [exhibitors, setExhibitors] = useState<Array<{ id: string; name: string }>>([]);
+  const [exhibitors, setExhibitors] = useState<
+    Array<{ id: string; name: string; couponPaid?: boolean }>
+  >([]);
+  const [couponPaidBusyId, setCouponPaidBusyId] = useState<string | null>(null);
   const [billings, setBillings] = useState<ShopBillingItem[]>([]);
   const [payments, setPayments] = useState<BillingPaymentItem[]>([]);
   const [csvBusy, setCsvBusy] = useState(false);
@@ -280,7 +283,13 @@ export default function EventBillingAdminPage() {
     if (!user) return;
     try {
       const data = await callApi(`/api/events/${eventId}/shop-billings`);
-      setExhibitors((data.exhibitors as Array<{ id: string; name: string }>) ?? []);
+      setExhibitors(
+        (data.exhibitors as Array<{
+          id: string;
+          name: string;
+          couponPaid?: boolean;
+        }>) ?? [],
+      );
       const loadedBillings = (data.billings as ShopBillingItem[]) ?? [];
       setBillings(loadedBillings);
       setPayments((data.payments as BillingPaymentItem[]) ?? []);
@@ -369,6 +378,36 @@ export default function EventBillingAdminPage() {
       window.setTimeout(() => setCopiedUrl(null), 2000);
     } catch {
       // クリップボードが使えない環境では URL を選択して手でコピーしてもらう
+    }
+  };
+
+  // クーポン課金の対象フラグの切り替え。クーポンの投稿方式が「課金」の
+  // イベントで、このお店がクーポンを出せるかを決める印。
+  const handleToggleCouponPaid = async (exhibitor: {
+    id: string;
+    couponPaid?: boolean;
+  }) => {
+    const next = !(exhibitor.couponPaid === true);
+    setCouponPaidBusyId(exhibitor.id);
+    setRowMessages((current) => ({ ...current, [exhibitor.id]: '' }));
+    try {
+      await callApi(
+        `/api/events/${eventId}/exhibitors/${exhibitor.id}/coupon-paid`,
+        { method: 'POST', body: JSON.stringify({ paid: next }) },
+      );
+      setExhibitors((current) =>
+        current.map((item) =>
+          item.id === exhibitor.id ? { ...item, couponPaid: next } : item,
+        ),
+      );
+    } catch (e) {
+      setRowMessages((current) => ({
+        ...current,
+        [exhibitor.id]:
+          e instanceof Error ? e.message : adminText(locale, 'loadFailed'),
+      }));
+    } finally {
+      setCouponPaidBusyId(null);
     }
   };
 
@@ -796,6 +835,55 @@ export default function EventBillingAdminPage() {
                           })}
                         </span>
                       )}
+                  </div>
+
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 10,
+                      marginTop: 14,
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <span style={{ fontSize: 13, fontWeight: 600 }}>
+                      {adminText(locale, 'billingCouponPaidLabel')}
+                    </span>
+                    <span
+                      style={{
+                        fontSize: 12,
+                        fontWeight: 700,
+                        padding: '3px 10px',
+                        borderRadius: 999,
+                        color:
+                          exhibitor.couponPaid === true ? '#15803d' : '#5B6472',
+                        backgroundColor:
+                          exhibitor.couponPaid === true ? '#D9F5E3' : '#E8EAF1',
+                      }}
+                    >
+                      {exhibitor.couponPaid === true
+                        ? adminText(locale, 'billingCouponPaidOn')
+                        : adminText(locale, 'billingCouponPaidOff')}
+                    </span>
+                    <button
+                      onClick={() => void handleToggleCouponPaid(exhibitor)}
+                      disabled={couponPaidBusyId === exhibitor.id}
+                      style={{
+                        padding: '5px 12px',
+                        fontSize: 12.5,
+                        fontWeight: 600,
+                        borderRadius: 999,
+                        border: '1px solid #D9D4EC',
+                        backgroundColor: '#ffffff',
+                        color: '#B3352B',
+                        cursor: 'pointer',
+                        whiteSpace: 'nowrap',
+                        opacity: couponPaidBusyId === exhibitor.id ? 0.6 : 1,
+                      }}
+                    >
+                      {couponPaidBusyId === exhibitor.id && <ButtonSpinner />}
+                      {adminText(locale, 'billingCouponPaidToggleButton')}
+                    </button>
                   </div>
 
                   {canIssue && (

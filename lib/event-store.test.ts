@@ -371,3 +371,43 @@ describe('参拝者トップの表示名設定', () => {
     ).rejects.toThrow('表示名は60文字以内で入力してください');
   });
 });
+
+describe('クーポン設定（全体オンオフ・投稿方式）', () => {
+  it('作成: 既定は有効・そのまま公開', async () => {
+    const event = await createEvent({
+      name: 'テストイベント',
+      ownerUid: 'owner-1',
+      startDate: '2026-12-20',
+      endDate: '2027-01-31',
+    });
+    expect(event.couponSettings).toEqual({ enabled: true, mode: 'immediate' });
+  });
+
+  it('読み取り: 項目が無い旧イベントは既定に倒す', async () => {
+    const events = await listEventsByOwner('owner-1');
+    const legacy = events.find((event) => event.id === 'ev-live');
+    expect(legacy?.couponSettings).toEqual({
+      enabled: true,
+      mode: 'immediate',
+    });
+  });
+
+  it('更新: 設定を保存できる', async () => {
+    await updateEvent('ev-live', {
+      couponSettings: { enabled: false, mode: 'paid' },
+    });
+    const events = await listEventsByOwner('owner-1');
+    expect(events.find((event) => event.id === 'ev-live')?.couponSettings).toEqual({
+      enabled: false,
+      mode: 'paid',
+    });
+  });
+
+  it('更新: 不正な投稿方式は弾く', async () => {
+    await expect(
+      updateEvent('ev-live', {
+        couponSettings: { enabled: true, mode: 'secret' as never },
+      }),
+    ).rejects.toThrow('クーポンの投稿方式が不正です');
+  });
+});

@@ -41,6 +41,8 @@ export async function GET(
     exhibitors: exhibitors.map((exhibitor) => ({
       id: exhibitor.id,
       name: exhibitor.name,
+      // クーポン課金の対象かどうか（課金管理画面の切り替え表示用）
+      couponPaid: exhibitor.couponPaid,
     })),
     billings,
     payments: recentPayments,
