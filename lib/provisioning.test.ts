@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildProvisioningUpdate,
   decideProvisioning,
+  newlyEnabledOptionKinds,
   validateCreateInput,
   type ProvisionOrganizerInput,
 } from './provisioning';
@@ -203,5 +204,43 @@ describe('validateCreateInput', () => {
     expect(validateCreateInput(createInput({ startDate: '2026/11/08' }))).toBe(
       'startDate は YYYY-MM-DD 形式で指定してください',
     );
+  });
+});
+
+describe('newlyEnabledOptionKinds（決済完了メールの遷移判定）', () => {
+  const none = { billingOptionEnabled: false, adsOptionEnabled: false };
+
+  it('無効→有効になったオプションだけを返す', () => {
+    expect(newlyEnabledOptionKinds(none, { billingOptionEnabled: true })).toEqual([
+      'billing',
+    ]);
+    expect(newlyEnabledOptionKinds(none, { adsOptionEnabled: true })).toEqual([
+      'ads',
+    ]);
+    expect(
+      newlyEnabledOptionKinds(none, {
+        billingOptionEnabled: true,
+        adsOptionEnabled: true,
+      }),
+    ).toEqual(['billing', 'ads']);
+  });
+
+  it('既に有効なものへ true が再送されても数えない（二重送信防止）', () => {
+    expect(
+      newlyEnabledOptionKinds(
+        { billingOptionEnabled: true, adsOptionEnabled: true },
+        { billingOptionEnabled: true, adsOptionEnabled: true },
+      ),
+    ).toEqual([]);
+  });
+
+  it('未送信・無効化では数えない', () => {
+    expect(newlyEnabledOptionKinds(none, {})).toEqual([]);
+    expect(
+      newlyEnabledOptionKinds(
+        { billingOptionEnabled: true, adsOptionEnabled: false },
+        { billingOptionEnabled: false },
+      ),
+    ).toEqual([]);
   });
 });

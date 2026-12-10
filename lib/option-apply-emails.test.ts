@@ -15,8 +15,14 @@ vi.mock('./mailer', () => ({
 import {
   buildAdsOptionApplicationEmail,
   buildBillingOptionApplicationEmail,
+  buildOptionApplicationOperatorEmail,
+  buildOptionPaymentCompletedEmail,
+  buildOptionPaymentCompletedOperatorEmail,
   sendAdsOptionApplicationEmail,
   sendBillingOptionApplicationEmail,
+  sendOptionApplicationOperatorEmail,
+  sendOptionPaymentCompletedEmail,
+  sendOptionPaymentCompletedOperatorEmail,
 } from './option-apply-emails';
 
 const INPUT = {
@@ -93,5 +99,82 @@ describe('送信（ベストエフォート）', () => {
     await expect(
       sendAdsOptionApplicationEmail('owner@example.com', INPUT),
     ).resolves.toBe(false);
+  });
+});
+
+describe('運営宛ての申込通知メール', () => {
+  const OPERATOR_INPUT = {
+    kind: 'ads' as const,
+    eventName: 'テスト神社 初詣',
+    eventId: 'event-1',
+    contractId: 'contract-1',
+    organizerName: 'テスト神社',
+    organizerEmail: 'owner@example.com',
+    amountCharged: 17380,
+    intentId: 'intent-1',
+  };
+
+  it('件名・イベント・契約者・金額・申込IDが入る', () => {
+    const mail = buildOptionApplicationOperatorEmail(OPERATOR_INPUT);
+    expect(mail.subject).toBe('【初詣】広告オプションの申し込みがありました');
+    expect(mail.html).toContain('テスト神社 初詣（event-1）');
+    expect(mail.html).toContain('owner@example.com');
+    expect(mail.html).toContain('contract-1');
+    expect(mail.html).toContain('¥17,380（税込）');
+    expect(mail.html).toContain('intent-1');
+    expect(mail.html).toContain('決済はまだ完了していません');
+  });
+
+  it('運営アドレスへ、型なしで送る', async () => {
+    const ok = await sendOptionApplicationOperatorEmail(OPERATOR_INPUT);
+    expect(ok).toBe(true);
+    const arg = mocks.sendEmail.mock.calls[0][0];
+    expect(arg.to).toBe('info@push-taro.com');
+    expect(arg.template).toBeUndefined();
+  });
+});
+
+describe('決済完了メール（契約者・運営）', () => {
+  it('契約者宛て: 件名・金額・有効化の知らせが入り、初詣の型で送る', async () => {
+    const mail = buildOptionPaymentCompletedEmail({
+      kind: 'billing',
+      organizerName: 'テスト神社',
+      amountCharged: 17380,
+    });
+    expect(mail.subject).toBe('集金オプション（出店者課金）の決済が完了しました');
+    expect(mail.html).toContain('テスト神社 様');
+    expect(mail.html).toContain('¥17,380（税込）');
+    expect(mail.html).toContain('オプションが有効になりました');
+
+    const ok = await sendOptionPaymentCompletedEmail('owner@example.com', {
+      kind: 'billing',
+      organizerName: 'テスト神社',
+      amountCharged: 17380,
+    });
+    expect(ok).toBe(true);
+    const arg = mocks.sendEmail.mock.calls[0][0];
+    expect(arg.to).toBe('owner@example.com');
+    expect(arg.template).toBe('hatsumode');
+  });
+
+  it('運営宛て: 契約者・契約ID・金額が入り、運営アドレスへ型なしで送る', async () => {
+    const input = {
+      kind: 'ads' as const,
+      contractId: 'contract-1',
+      organizerName: 'テスト神社',
+      organizerEmail: 'owner@example.com',
+      amountCharged: 17380,
+    };
+    const mail = buildOptionPaymentCompletedOperatorEmail(input);
+    expect(mail.subject).toBe('【初詣】広告オプションの決済が完了しました');
+    expect(mail.html).toContain('owner@example.com');
+    expect(mail.html).toContain('contract-1');
+    expect(mail.html).toContain('¥17,380（税込）');
+
+    const ok = await sendOptionPaymentCompletedOperatorEmail(input);
+    expect(ok).toBe(true);
+    const arg = mocks.sendEmail.mock.calls[0][0];
+    expect(arg.to).toBe('info@push-taro.com');
+    expect(arg.template).toBeUndefined();
   });
 });

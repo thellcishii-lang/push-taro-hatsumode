@@ -13,6 +13,14 @@
 import { authAdmin } from './firebase-admin';
 import { propagateCapsToOwnerEvents } from './event-store';
 import {
+  HATSUMODE_OPTION_AMOUNT_CHARGED,
+  type OptionApplyKind,
+} from './option-apply';
+import {
+  sendOptionPaymentCompletedEmail,
+  sendOptionPaymentCompletedOperatorEmail,
+} from './option-apply-emails';
+import {
   applyProvisioningUpdate,
   completeOrganizerRecord,
   createOrganizerRecord,
@@ -169,6 +177,27 @@ export function buildProvisioningUpdate(
   return patch;
 }
 
+/**
+ * この更新で新しく有効化されるオプション（純粋関数）。
+ * 本家でオプション決済が完了すると、プロビジョニング更新で
+ * billingOptionEnabled / adsOptionEnabled が true で送られてくる。
+ * 既に有効なものへ true が再送されても数えない（決済完了メールを
+ * 二重に送らないための遷移判定）。
+ */
+export function newlyEnabledOptionKinds(
+  existing: Pick<Organizer, 'billingOptionEnabled' | 'adsOptionEnabled'>,
+  patch: ProvisioningProfilePatch,
+): OptionApplyKind[] {
+  const kinds: OptionApplyKind[] = [];
+  if (patch.billingOptionEnabled === true && !existing.billingOptionEnabled) {
+    kinds.push('billing');
+  }
+  if (patch.adsOptionEnabled === true && !existing.adsOptionEnabled) {
+    kinds.push('ads');
+  }
+  return kinds;
+}
+
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 /** 新規作成時の入力チェック。問題があればエラーメッセージを返す。 */
@@ -219,6 +248,27 @@ export async function provisionOrganizer(
     const patch = buildProvisioningUpdate(input);
     if (Object.keys(patch).length > 0) {
       await applyProvisioningUpdate(input.contractId, patch);
+    }
+    // オプションが新しく有効化された＝本家で決済が完了した合図。
+    // 決済完了メールを契約者と運営の両方へ送る（2026-12-10 Ishii 指示）。
+    // 送信失敗で更新自体は失敗にしない（ベストエフォート）。
+    for (const kind of newlyEnabledOptionKinds(existing!, patch)) {
+      try {
+        await sendOptionPaymentCompletedEmail(existing!.email, {
+          kind,
+          organizerName: existing!.companyName || '',
+          amountCharged: HATSUMODE_OPTION_AMOUNT_CHARGED,
+        });
+        await sendOptionPaymentCompletedOperatorEmail({
+          kind,
+          contractId: input.contractId,
+          organizerName: existing!.companyName || '',
+          organizerEmail: existing!.email,
+          amountCharged: HATSUMODE_OPTION_AMOUNT_CHARGED,
+        });
+      } catch (error) {
+        console.error('[provisioning] 決済完了メールの送信に失敗:', error);
+      }
     }
     // 枠が変わったら、終わっていないイベント（下書き・開催中）にも
     // 同じ枠を伝播させる。終了済みイベントの枠は履歴として触らない。

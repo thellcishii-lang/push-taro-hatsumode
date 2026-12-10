@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   createOptionApplicationIntent: vi.fn(),
   sendBillingOptionApplicationEmail: vi.fn(),
   sendAdsOptionApplicationEmail: vi.fn(),
+  sendOptionApplicationOperatorEmail: vi.fn(),
 }));
 
 vi.mock('@/lib/event-auth', () => ({
@@ -30,6 +31,7 @@ vi.mock('@/lib/option-apply', async (importOriginal) => {
 vi.mock('@/lib/option-apply-emails', () => ({
   sendBillingOptionApplicationEmail: mocks.sendBillingOptionApplicationEmail,
   sendAdsOptionApplicationEmail: mocks.sendAdsOptionApplicationEmail,
+  sendOptionApplicationOperatorEmail: mocks.sendOptionApplicationOperatorEmail,
 }));
 
 import { POST } from './route';
@@ -72,6 +74,7 @@ beforeEach(() => {
   mocks.createOptionApplicationIntent.mockResolvedValue('intent-1');
   mocks.sendBillingOptionApplicationEmail.mockResolvedValue(true);
   mocks.sendAdsOptionApplicationEmail.mockResolvedValue(true);
+  mocks.sendOptionApplicationOperatorEmail.mockResolvedValue(true);
 });
 
 afterEach(() => {
@@ -92,6 +95,7 @@ describe('POST /api/events/[eventId]/options/apply', () => {
     expect(response.status).toBe(403);
     expect(mocks.createOptionApplicationIntent).not.toHaveBeenCalled();
     expect(mocks.sendBillingOptionApplicationEmail).not.toHaveBeenCalled();
+    expect(mocks.sendOptionApplicationOperatorEmail).not.toHaveBeenCalled();
   });
 
   it('kind が不正なら 400', async () => {
@@ -164,6 +168,17 @@ describe('POST /api/events/[eventId]/options/apply', () => {
       },
     );
     expect(mocks.sendAdsOptionApplicationEmail).not.toHaveBeenCalled();
+    // 運営宛ての申込通知も送る
+    expect(mocks.sendOptionApplicationOperatorEmail).toHaveBeenCalledWith({
+      kind: 'billing',
+      eventName: 'テスト神社',
+      eventId: EVENT_ID,
+      contractId: 'contract-1',
+      organizerName: 'テスト神社',
+      organizerEmail: 'owner@example.com',
+      amountCharged: 17380,
+      intentId: 'intent-1',
+    });
   });
 
   it('広告: インテントを作成し、adsOption クエリ付き決済URLと申込受付メールになる', async () => {
@@ -186,6 +201,9 @@ describe('POST /api/events/[eventId]/options/apply', () => {
       expect.objectContaining({ paymentUrl: expectedUrl }),
     );
     expect(mocks.sendBillingOptionApplicationEmail).not.toHaveBeenCalled();
+    expect(mocks.sendOptionApplicationOperatorEmail).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'ads', intentId: 'intent-1' }),
+    );
   });
 
   it('メール送信が失敗しても申込は成功で返す（ベストエフォート）', async () => {
