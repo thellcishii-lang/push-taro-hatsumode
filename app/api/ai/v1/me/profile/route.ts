@@ -4,8 +4,7 @@
 // 紹介文・写真URL・ひとこと・紹介セクション（出店者最大2段・広告主
 // 最大3段）と、広告主の会社情報（会社概要・URL・メール・電話番号）。
 // 名前・メールアドレス（ログインID）・種類は主催者が管理するため
-// ここでは変えられない。クーポンは出店者画面で編集するものなので
-// AIでは扱わない。
+// ここでは変えられない。クーポンは /api/ai/v1/me/coupons 側で扱う。
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/firebase-admin';
 import { requireExhibitorAiKey } from '@/lib/event-auth';

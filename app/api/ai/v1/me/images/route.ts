@@ -3,8 +3,8 @@
 // 主催者キー版（/api/ai/v1/events/{eventId}/images）と同じ仕組みで、
 // 保存先のイベントはキーから特定する（自分のイベントにだけ保存できる）。
 // 返した URL を、自分のプロフィールの imageUrl（お店のヒーロー画像）や
-// introSections の imageUrl、広告の下書きの imageUrl にそのまま
-// 設定する。クーポンはこのキーでは扱わない（従来どおり）。
+// introSections の imageUrl、広告の下書きの imageUrl、自分のクーポンの
+// imageUrl（/api/ai/v1/me/coupons）にそのまま設定する。
 // 保存先: events/{eventId}/ai-uploads/{uuid}.{ext}
 // 検証（jpg/png/webp、1枚5MBまで）は lib/event-coupon.ts の
 // validateAiUploadPhoto（クーポン画像と同じ規則）。
