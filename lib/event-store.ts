@@ -24,6 +24,7 @@ import {
   normalizeAdsSlots,
   normalizeAppIconUrl,
   normalizeBandDisplayName,
+  normalizeCouponSettings,
   normalizeEventLinks,
   normalizeGachaPrizes,
   parseAdsEnabled,
@@ -31,6 +32,7 @@ import {
   parseAdsSlots,
   parseAppIconUrl,
   parseBandDisplayName,
+  parseCouponSettings,
   parseEventLinks,
   parseGachaPrizes,
   receivesCapsPropagation,
@@ -92,6 +94,8 @@ function toEventConfig(id: string, data: FirebaseFirestore.DocumentData): EventC
     siteEnabled: parseSiteEnabled(data.siteEnabled),
     siteSettings: parseSiteSettings(data.siteSettings),
     couponCap: data.couponCap ?? MAX_COUPONS_PER_EVENT,
+    // クーポン設定は導入前のイベントには項目自体が無い（既定に倒す）
+    couponSettings: parseCouponSettings(data.couponSettings),
     backupRetentionDays: data.backupRetentionDays ?? DEFAULT_BACKUP_RETENTION_DAYS,
     status: data.status,
     lastResetDate: data.lastResetDate ?? null,
@@ -158,6 +162,8 @@ export async function createEvent(input: CreateEventInput): Promise<EventConfig>
     input.siteSettings !== undefined
       ? normalizeSiteSettings(input.siteSettings)
       : emptySiteSettings();
+  // クーポン設定は検証してから正規化した形で保存する
+  const couponSettings = normalizeCouponSettings(input.couponSettings);
 
   const ref = db.collection(EVENTS_COLLECTION).doc();
   const data: EventDocData = {
@@ -184,6 +190,7 @@ export async function createEvent(input: CreateEventInput): Promise<EventConfig>
     siteEnabled,
     siteSettings,
     couponCap: input.couponCap ?? MAX_COUPONS_PER_EVENT,
+    couponSettings,
     backupRetentionDays:
       input.backupRetentionDays ?? DEFAULT_BACKUP_RETENTION_DAYS,
     status: input.status ?? 'draft',
@@ -362,6 +369,7 @@ export type UpdateEventInput = Partial<
     | 'siteEnabled'
     | 'siteSettings'
     | 'couponCap'
+    | 'couponSettings'
     | 'backupRetentionDays'
     | 'status'
     | 'lastResetDate'
@@ -458,6 +466,11 @@ export async function updateEvent(
     patch.siteSettings !== undefined
       ? normalizeSiteSettings(patch.siteSettings)
       : undefined;
+  // クーポン設定は検証してから正規化した形で保存する
+  const couponSettings =
+    patch.couponSettings !== undefined
+      ? normalizeCouponSettings(patch.couponSettings)
+      : undefined;
   if (
     patch.startDate !== undefined &&
     patch.endDate !== undefined &&
@@ -491,6 +504,7 @@ export async function updateEvent(
       ...(bandDisplayName !== undefined ? { bandDisplayName } : {}),
       ...(siteEnabled !== undefined ? { siteEnabled } : {}),
       ...(siteSettings !== undefined ? { siteSettings } : {}),
+      ...(couponSettings !== undefined ? { couponSettings } : {}),
       updatedAt: FieldValue.serverTimestamp(),
     });
 }

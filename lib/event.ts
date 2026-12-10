@@ -181,6 +181,13 @@ export interface EventConfig {
    */
   couponCap: number;
   /**
+   * クーポンの仕組み全体の設定（全体オンオフと、お店からの投稿方式）。
+   * 検証・正規化は本ファイルの parseCouponSettings /
+   * normalizeCouponSettings。導入前に作られたイベントには項目自体が
+   * 無いため、読み取り時は既定（有効・そのまま公開）に倒す。
+   */
+  couponSettings: CouponSettings;
+  /**
    * 最終レポートの運営用バックアップ保持日数（契約ごとに設定）。
    * バックアップは削除対象の外に置き、期限を過ぎたら自動消去する。
    */
@@ -260,6 +267,7 @@ export interface CreateEventInput {
   siteEnabled?: boolean;
   siteSettings?: SiteSettings;
   couponCap?: number;
+  couponSettings?: CouponSettings;
   backupRetentionDays?: number;
 }
 
@@ -512,6 +520,86 @@ export function normalizeAdsPrice(input: unknown): number | null {
     );
   }
   return input as number;
+}
+
+/**
+ * お店（出店者）からのクーポン投稿の方式。
+ * - 'immediate': 認証オフ。お店が出したらそのまま公開される。
+ * - 'approval': 認証オン。主催者が認証するまで公開されない（認証待ち）。
+ * - 'paid': 課金。クーポン課金の対象になっているお店だけが出せて、
+ *   投稿には主催者の認証も要る（認証待ちになる）。
+ */
+export type CouponPostingMode = 'immediate' | 'approval' | 'paid';
+
+/**
+ * クーポンの仕組み全体の設定（イベントドキュメントの couponSettings 項目）。
+ * - enabled: 仕組み全体のオンオフ。オフの間はお店からクーポンを出せない
+ *   （公開済みのクーポンはそのまま。主催者の作成も止めない）。
+ * - mode: お店からの投稿の方式（CouponPostingMode）。
+ * 導入前に作られたイベントには項目自体が無いため、読み取り時は
+ * 既定（enabled: true / mode: 'immediate' = 従来どおり）に倒す。
+ */
+export interface CouponSettings {
+  enabled: boolean;
+  mode: CouponPostingMode;
+}
+
+/** クーポン設定の既定値（導入前のイベントの従来動作）。 */
+export const DEFAULT_COUPON_SETTINGS: CouponSettings = {
+  enabled: true,
+  mode: 'immediate',
+};
+
+const COUPON_POSTING_MODES: readonly CouponPostingMode[] = [
+  'immediate',
+  'approval',
+  'paid',
+];
+
+function isCouponPostingMode(value: unknown): value is CouponPostingMode {
+  return (
+    typeof value === 'string' &&
+    (COUPON_POSTING_MODES as readonly string[]).includes(value)
+  );
+}
+
+/**
+ * 保存済みのクーポン設定を防御的に読む（読み取り用。throw しない）。
+ * 項目が無い旧イベントや不正な値は既定（有効・そのまま公開）に倒す。
+ * enabled は明示的に false のときだけオフとして読む。
+ */
+export function parseCouponSettings(value: unknown): CouponSettings {
+  if (!value || typeof value !== 'object') return { ...DEFAULT_COUPON_SETTINGS };
+  const record = value as Record<string, unknown>;
+  return {
+    enabled: record.enabled !== false,
+    mode: isCouponPostingMode(record.mode)
+      ? record.mode
+      : DEFAULT_COUPON_SETTINGS.mode,
+  };
+}
+
+/**
+ * クーポン設定の入力を検証して正規化する（書き込み用。不正なら throw）。
+ * 未指定・null は既定値。enabled は真偽値必須、mode は3方式のいずれか。
+ */
+export function normalizeCouponSettings(input: unknown): CouponSettings {
+  if (input === undefined || input === null) {
+    return { ...DEFAULT_COUPON_SETTINGS };
+  }
+  if (typeof input !== 'object') {
+    throw new Error('クーポン設定の形式が不正です');
+  }
+  const record = input as Record<string, unknown>;
+  const enabled = record.enabled === undefined ? true : record.enabled;
+  if (typeof enabled !== 'boolean') {
+    throw new Error('クーポン設定の形式が不正です');
+  }
+  const mode = record.mode === undefined ? 'immediate' : record.mode;
+  if (!isCouponPostingMode(mode)) {
+    throw new Error('クーポンの投稿方式が不正です');
+  }
+  return { enabled, mode };
 }
 
 function readGachaPrizeFields(

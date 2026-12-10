@@ -16,7 +16,11 @@
 import { createHash } from 'node:crypto';
 import { FieldValue } from 'firebase-admin/firestore';
 import { db } from './firebase-admin';
-import { EVENT_SUBCOLLECTIONS, MAX_COUPONS_PER_EVENT } from './event';
+import {
+  EVENT_SUBCOLLECTIONS,
+  MAX_COUPONS_PER_EVENT,
+  type CouponSettings,
+} from './event';
 import { getEvent } from './event-store';
 import { normalizeLocale, parseLocalizedTexts, pickLocalizedText, resolveLocale, type Locale } from './i18n';
 import { translateText } from './translate';
@@ -243,6 +247,14 @@ export interface EventExhibitor {
    * 止まるのは参拝者カタログへの掲載だけ。
    */
   billingSuspended: boolean;
+  /**
+   * クーポン課金の対象かどうか（投稿方式が「課金」のイベントで、
+   * このお店がクーポンを出せるか）。主催者が課金管理画面で
+   * 出店者ごとに切り替えるフラグで、ドキュメントのトップレベル項目
+   * `couponPaid` で管理する。未設定（旧ドキュメント）は対象外。
+   * 投稿方式が課金以外のときは参照されない。
+   */
+  couponPaid: boolean;
 }
 
 /**
@@ -361,6 +373,7 @@ function mapExhibitor(
       typeof data.accessCode === 'string' && data.accessCode.length > 0,
     lang: normalizeLocale(data.lang),
     billingSuspended: data.billingSuspended === true,
+    couponPaid: data.couponPaid === true,
   };
 }
 
@@ -378,6 +391,15 @@ export interface EventCoupon {
   active: boolean;
   /** クーポン画像（URL）。未設定（旧ドキュメント含む）は null。 */
   imageUrl: string | null;
+  /**
+   * 主催者の認証待ちかどうか。お店が投稿方式「認証オン／課金」で
+   * 出したクーポンは、主催者が認証するまで true になる。認証待ちの
+   * クーポンは参拝者に一切見せず、取得もできない（可視判定は
+   * visibleCatalogCoupons と claimCoupon が担保する）。
+   * 導入前に作られたドキュメントには項目自体が無いため、読み取り時は
+   * false（公開済み）に倒す。active とは独立の軸。
+   */
+  pendingApproval: boolean;
 }
 
 /** Firestore のクーポンドキュメントを EventCoupon に整える。 */
@@ -396,6 +418,7 @@ function mapCoupon(id: string, data: Record<string, unknown>): EventCoupon {
       typeof data.imageUrl === 'string' && data.imageUrl
         ? data.imageUrl
         : null,
+    pendingApproval: data.pendingApproval === true,
   };
 }
 
@@ -782,8 +805,55 @@ export async function setExhibitorBillingSuspended(
 }
 
 /**
+ * 出店者のクーポン課金フラグを立て下げする（課金管理画面の
+ * 出店者ごとの切り替え用。呼び出しは主催者 API だけ）。
+ */
+export async function setExhibitorCouponPaid(
+  eventId: string,
+  exhibitorId: string,
+  couponPaid: boolean,
+): Promise<void> {
+  await eventRef(eventId)
+    .collection(EVENT_EXHIBITORS_COLLECTION)
+    .doc(exhibitorId)
+    .update({ couponPaid });
+}
+
+export type ShopCouponSubmissionDecision =
+  | { allowed: true; pendingApproval: boolean }
+  | { allowed: false; reason: 'coupons-disabled' | 'coupon-not-paid' };
+
+/**
+ * お店（出店者）がクーポンを出せるかと、出した場合に認証待ちに
+ * なるかの判定（純粋関数・テスト対象）。イベントのクーポン設定
+ * （lib/event.ts の CouponSettings）が正本:
+ * - 仕組み全体がオフなら出せない。
+ * - 方式「課金」では、クーポン課金の対象（couponPaid）のお店だけが
+ *   出せる。
+ * - 方式「認証オン」と「課金」は主催者の認証待ちになる。
+ *   「そのまま公開」は即公開。
+ * 主催者の作成はこの判定を通らない（従来どおり即公開）。
+ */
+export function evaluateShopCouponSubmission(
+  settings: CouponSettings,
+  exhibitor: Pick<EventExhibitor, 'couponPaid'>,
+): ShopCouponSubmissionDecision {
+  if (!settings.enabled) {
+    return { allowed: false, reason: 'coupons-disabled' };
+  }
+  if (settings.mode === 'paid' && !exhibitor.couponPaid) {
+    return { allowed: false, reason: 'coupon-not-paid' };
+  }
+  return {
+    allowed: true,
+    pendingApproval: settings.mode !== 'immediate',
+  };
+}
+
+/**
  * 参拝者カタログの可視判定（純粋関数・テスト対象）:
  * 掲載停止中（billingSuspended）の出店者のクーポンは参拝者に渡さない。
+ * 認証待ち（pendingApproval）のクーポンも参拝者に渡さない。
  * 取得済みクーポン（claims）の表示・消込はここでは扱わない（止めない）。
  */
 export function visibleCatalogCoupons(
@@ -793,8 +863,16 @@ export function visibleCatalogCoupons(
   const suspendedIds = new Set(
     exhibitors.filter((e) => e.billingSuspended).map((e) => e.id),
   );
-  if (suspendedIds.size === 0) return coupons;
-  return coupons.filter((coupon) => !suspendedIds.has(coupon.exhibitorId));
+  if (
+    suspendedIds.size === 0 &&
+    !coupons.some((coupon) => coupon.pendingApproval)
+  ) {
+    return coupons;
+  }
+  return coupons.filter(
+    (coupon) =>
+      !coupon.pendingApproval && !suspendedIds.has(coupon.exhibitorId),
+  );
 }
 
 export async function createExhibitor(
@@ -826,6 +904,7 @@ export async function createExhibitor(
     hasAccessCode: false,
     lang: resolveLocale(input.lang, event?.defaultLocale),
     billingSuspended: false,
+    couponPaid: false,
   };
   // hasAccessCode はドキュメントの accessCode フィールドから導く表示用の値で、
   // 保存するのは実フィールド（email / lang）だけ。
@@ -863,6 +942,13 @@ export async function createCoupon(
     description?: string;
     keywords?: string[];
     imageUrl?: string | null;
+    /**
+     * 主催者の認証待ちとして作るかどうか。お店の投稿で方式が
+     * 「認証オン／課金」のときだけ true（判定は
+     * evaluateShopCouponSubmission）。主催者の作成は従来どおり
+     * false（即公開）。
+     */
+    pendingApproval?: boolean;
   },
 ): Promise<EventCoupon> {
   const exhibitor = await getExhibitor(eventId, input.exhibitorId);
@@ -895,6 +981,7 @@ export async function createCoupon(
     keywords: (input.keywords ?? []).map((k) => k.trim()).filter(Boolean),
     active: true,
     imageUrl: normalizeCouponImageUrl(input.imageUrl),
+    pendingApproval: input.pendingApproval === true,
   };
   await ref.set({ ...coupon, createdAt: FieldValue.serverTimestamp() });
   return coupon;
@@ -920,6 +1007,11 @@ export interface UpdateCouponInput {
   keywords?: string[];
   /** 公開するかどうか（active フラグ）。 */
   active?: boolean;
+  /**
+   * 認証待ちかどうか。主催者の認証（true → false）でのみ使う。
+   * undefined は変更しない。
+   */
+  pendingApproval?: boolean;
   /**
    * クーポン画像URL。undefined は変更しない、null は画像を外す、
    * 文字列はその URL に差し替える（https 必須・検証あり）。
@@ -954,6 +1046,10 @@ export async function updateCoupon(
       : existing.keywords;
   const active =
     input.active !== undefined ? input.active : existing.active;
+  const pendingApproval =
+    input.pendingApproval !== undefined
+      ? input.pendingApproval
+      : existing.pendingApproval;
   const imageUrl =
     input.imageUrl !== undefined
       ? normalizeCouponImageUrl(input.imageUrl)
@@ -977,6 +1073,7 @@ export async function updateCoupon(
     keywords,
     active,
     imageUrl,
+    pendingApproval,
   };
   await couponsRef(eventId)
     .doc(couponId)
@@ -988,6 +1085,7 @@ export async function updateCoupon(
       keywords,
       active,
       imageUrl,
+      pendingApproval,
     });
   return updated;
 }
@@ -1048,7 +1146,8 @@ export async function claimCoupon(
   }
 
   const coupon = await getCoupon(eventId, couponId);
-  if (!coupon || !coupon.active) {
+  if (!coupon || !coupon.active || coupon.pendingApproval) {
+    // 認証待ちのクーポンは参拝者には存在自体を見せない（404 に倒す）
     return { ok: false, status: 404, error: 'クーポンが見つかりません' };
   }
 

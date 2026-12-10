@@ -62,6 +62,7 @@ function eventWith(status: EventConfig['status']): EventConfig {
       },
     },
     couponCap: 100,
+    couponSettings: { enabled: true, mode: 'immediate' },
     backupRetentionDays: 30,
     status,
     lastResetDate: null,

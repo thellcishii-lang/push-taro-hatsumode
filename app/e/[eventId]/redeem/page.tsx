@@ -14,6 +14,8 @@
 // 見た目は承認済みモック（出店者）準拠: 白地に紫のブランド名、会社名＋
 // 言語セグメントのバー、紫の角枠つきスキャナー、大きなスキャンボタン、
 // 緑の結果カード、自社クーポンはアイコン＋進捗バーつきの行で出す。
+// 自社クーポンの作成・編集・削除もこの画面で行う（イベントのクーポン
+// 設定に従い、認証オン／課金の方式では作成分は主催者の認証待ちになる）。
 // ブースで立ったまま使うため、スキャンボタンと結果表示は大きく作る。
 // 結果表示はスキャン部のすぐ下に出す（ページ末尾には出さない）。
 // 上部の入口（チャット・特設サイト・お店ページ）は、影のある
@@ -75,10 +77,18 @@ interface OwnCoupon {
   id: string;
   title: string;
   description: string;
+  keywords?: string[];
   active: boolean;
   imageUrl?: string | null;
+  /** 主催者の認証待ちかどうか（認証されるまで参拝者には出ない）。 */
+  pendingApproval?: boolean;
   claimedCount?: number;
   redeemedCount?: number;
+}
+
+interface CouponSettingsState {
+  enabled: boolean;
+  mode: 'immediate' | 'approval' | 'paid';
 }
 
 interface RedeemResult {
@@ -201,6 +211,31 @@ export default function ExhibitorRedeemPage() {
   const [exhibitor, setExhibitor] = useState<Exhibitor | null>(null);
   const [exhibitorError, setExhibitorError] = useState('');
   const [coupons, setCoupons] = useState<OwnCoupon[]>([]);
+  // クーポンの投稿設定（イベント側）と、自分のクーポン課金対象かどうか。
+  // exhibitor-coupons の GET が一緒に返す。作成フォームの出し分けに使う。
+  const [couponSettings, setCouponSettings] =
+    useState<CouponSettingsState | null>(null);
+  const [couponPaid, setCouponPaid] = useState(false);
+  // クーポン作成フォームと、その結果メッセージ。
+  const [newCoupon, setNewCoupon] = useState({
+    title: '',
+    description: '',
+    keywords: '',
+  });
+  const [newCouponImageUrl, setNewCouponImageUrl] = useState<string | null>(
+    null,
+  );
+  const [couponBusy, setCouponBusy] = useState(false);
+  const [couponFormMessage, setCouponFormMessage] = useState('');
+  // クーポンのインライン編集（開いているクーポンとフォームの値）。
+  const [editingCouponId, setEditingCouponId] = useState<string | null>(null);
+  const [couponEditForm, setCouponEditForm] = useState({
+    title: '',
+    description: '',
+    keywords: '',
+    imageUrl: null as string | null,
+  });
+  const [couponEditMessage, setCouponEditMessage] = useState('');
   const [manualClaimId, setManualClaimId] = useState('');
   const [result, setResult] = useState<RedeemResult | null>(null);
   const [busy, setBusy] = useState(false);
@@ -273,6 +308,17 @@ export default function ExhibitorRedeemPage() {
   const loadCoupons = useCallback(async () => {
     const data = await callApi(`/api/events/${eventId}/exhibitor-coupons`);
     setCoupons(data.coupons ?? []);
+    const settings = data.couponSettings as CouponSettingsState | undefined;
+    if (
+      settings &&
+      typeof settings.enabled === 'boolean' &&
+      (settings.mode === 'immediate' ||
+        settings.mode === 'approval' ||
+        settings.mode === 'paid')
+    ) {
+      setCouponSettings(settings);
+    }
+    setCouponPaid(data.couponPaid === true);
   }, [callApi, eventId]);
 
   // チャットの未読合計の取得。出所は出店者チャットのハブが使うのと
@@ -350,6 +396,104 @@ export default function ExhibitorRedeemPage() {
           ? e.message
           : redeemText(locale, 'couponImageSaveFailed'),
       );
+    }
+  };
+
+  const splitKeywords = (value: string): string[] =>
+    value
+      .split(/[,、]/)
+      .map((k) => k.trim())
+      .filter(Boolean);
+
+  // 自社クーポンの新規作成。認証オン／課金の方式では、作成した
+  // クーポンは認証待ちになり、一覧に「認証待ち」と出る。
+  const handleCreateCoupon = async () => {
+    setCouponBusy(true);
+    setCouponFormMessage('');
+    try {
+      const data = (await callApi(`/api/events/${eventId}/exhibitor-coupons`, {
+        method: 'POST',
+        body: JSON.stringify({
+          title: newCoupon.title,
+          description: newCoupon.description || undefined,
+          keywords: splitKeywords(newCoupon.keywords),
+          imageUrl: newCouponImageUrl ?? undefined,
+        }),
+      })) as { coupon?: OwnCoupon };
+      setNewCoupon({ title: '', description: '', keywords: '' });
+      setNewCouponImageUrl(null);
+      setCouponFormMessage(
+        data.coupon?.pendingApproval
+          ? redeemText(locale, 'couponCreatedPending')
+          : redeemText(locale, 'couponCreated'),
+      );
+      await loadCoupons();
+    } catch (e) {
+      setCouponFormMessage(
+        e instanceof Error ? e.message : redeemText(locale, 'couponImageSaveFailed'),
+      );
+    } finally {
+      setCouponBusy(false);
+    }
+  };
+
+  // 自社クーポンの編集フォームを開く（現在の値を入れた状態で）。
+  const handleStartEditCoupon = (coupon: OwnCoupon) => {
+    setEditingCouponId(coupon.id);
+    setCouponEditForm({
+      title: coupon.title,
+      description: coupon.description,
+      keywords: (coupon.keywords ?? []).join(', '),
+      imageUrl: coupon.imageUrl ?? null,
+    });
+    setCouponEditMessage('');
+  };
+
+  // 自社クーポンの編集を保存する。公開状態と認証待ち状態は変わらない。
+  const handleSaveCouponEdit = async (coupon: OwnCoupon) => {
+    setCouponBusy(true);
+    setCouponEditMessage('');
+    try {
+      await callApi(`/api/events/${eventId}/exhibitor-coupons/${coupon.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          title: couponEditForm.title,
+          description: couponEditForm.description,
+          keywords: splitKeywords(couponEditForm.keywords),
+          imageUrl: couponEditForm.imageUrl,
+        }),
+      });
+      setEditingCouponId(null);
+      setCouponFormMessage(redeemText(locale, 'couponEditSaved'));
+      await loadCoupons();
+    } catch (e) {
+      setCouponEditMessage(
+        e instanceof Error ? e.message : redeemText(locale, 'couponImageSaveFailed'),
+      );
+    } finally {
+      setCouponBusy(false);
+    }
+  };
+
+  // 自社クーポンの削除。取得記録が残っているものはサーバーが 409 で
+  // 断るので、その理由をそのまま出す。
+  const handleDeleteCoupon = async (coupon: OwnCoupon) => {
+    if (!window.confirm(redeemText(locale, 'couponDeleteConfirm'))) return;
+    setCouponBusy(true);
+    setCouponFormMessage('');
+    try {
+      await callApi(`/api/events/${eventId}/exhibitor-coupons/${coupon.id}`, {
+        method: 'DELETE',
+      });
+      if (editingCouponId === coupon.id) setEditingCouponId(null);
+      setCouponFormMessage(redeemText(locale, 'couponDeleted'));
+      await loadCoupons();
+    } catch (e) {
+      setCouponFormMessage(
+        e instanceof Error ? e.message : redeemText(locale, 'couponImageSaveFailed'),
+      );
+    } finally {
+      setCouponBusy(false);
     }
   };
 
@@ -1005,6 +1149,75 @@ export default function ExhibitorRedeemPage() {
           {couponImageMessage && (
             <p style={{ fontSize: 13, color: '#475569', marginTop: 8 }}>{couponImageMessage}</p>
           )}
+          {couponFormMessage && (
+            <p style={{ fontSize: 13, color: '#475569', marginTop: 8 }}>{couponFormMessage}</p>
+          )}
+          {couponSettings && !couponSettings.enabled ? (
+            <p style={{ fontSize: 13.5, color: '#64748b', marginTop: 12 }}>
+              {redeemText(locale, 'couponsDisabledNotice')}
+            </p>
+          ) : couponSettings?.mode === 'paid' && !couponPaid ? (
+            <p style={{ fontSize: 13.5, color: '#64748b', marginTop: 12 }}>
+              {redeemText(locale, 'couponNotPaidNotice')}
+            </p>
+          ) : (
+            <section style={{ ...cardStyle, padding: 16, marginTop: 12 }}>
+              <div style={{ fontSize: 15, fontWeight: 800 }}>
+                {redeemText(locale, 'couponCreateTitle')}
+              </div>
+              <label style={{ display: 'block', fontSize: 13.5, fontWeight: 700, marginTop: 12 }}>
+                {redeemText(locale, 'couponTitleLabel')}
+                <input
+                  style={inputStyle}
+                  value={newCoupon.title}
+                  onChange={(e) => setNewCoupon({ ...newCoupon, title: e.target.value })}
+                />
+              </label>
+              <label style={{ display: 'block', fontSize: 13.5, fontWeight: 700, marginTop: 10 }}>
+                {redeemText(locale, 'couponDescLabel')}
+                <input
+                  style={inputStyle}
+                  value={newCoupon.description}
+                  onChange={(e) => setNewCoupon({ ...newCoupon, description: e.target.value })}
+                />
+              </label>
+              <label style={{ display: 'block', fontSize: 13.5, fontWeight: 700, marginTop: 10 }}>
+                {redeemText(locale, 'couponKeywordsLabel')}
+                <input
+                  style={inputStyle}
+                  value={newCoupon.keywords}
+                  onChange={(e) => setNewCoupon({ ...newCoupon, keywords: e.target.value })}
+                />
+              </label>
+              <div style={{ marginTop: 10 }}>
+                <CouponImagePicker
+                  imageUrl={newCouponImageUrl}
+                  onChange={setNewCouponImageUrl}
+                  uploadFile={uploadCouponPhoto}
+                  labels={{
+                    label: redeemText(locale, 'couponImageLabel'),
+                    select: redeemText(locale, 'couponImageSelectButton'),
+                    remove: redeemText(locale, 'couponImageRemoveButton'),
+                    uploading: redeemText(locale, 'couponImageUploading'),
+                    uploadFailed: redeemText(locale, 'couponImageUploadFailed'),
+                  }}
+                />
+              </div>
+              <button
+                onClick={() => void handleCreateCoupon()}
+                disabled={couponBusy || !newCoupon.title.trim()}
+                style={{
+                  ...primaryButtonStyle,
+                  marginTop: 14,
+                  opacity: couponBusy || !newCoupon.title.trim() ? 0.6 : 1,
+                }}
+              >
+                {couponBusy
+                  ? redeemText(locale, 'couponCreating')
+                  : redeemText(locale, 'couponCreateButton')}
+              </button>
+            </section>
+          )}
           {coupons.map((coupon) => {
             const claimed = coupon.claimedCount ?? 0;
             const redeemed = coupon.redeemedCount ?? 0;
@@ -1062,20 +1275,152 @@ export default function ExhibitorRedeemPage() {
                       {redeemText(locale, 'couponInactive')}
                     </p>
                   )}
-                  <div style={{ marginTop: 10 }}>
-                    <CouponImagePicker
-                      imageUrl={coupon.imageUrl ?? null}
-                      onChange={(url) => void handleCouponImageChange(coupon, url)}
-                      uploadFile={uploadCouponPhoto}
-                      labels={{
-                        label: redeemText(locale, 'couponImageLabel'),
-                        select: redeemText(locale, 'couponImageSelectButton'),
-                        remove: redeemText(locale, 'couponImageRemoveButton'),
-                        uploading: redeemText(locale, 'couponImageUploading'),
-                        uploadFailed: redeemText(locale, 'couponImageUploadFailed'),
-                      }}
-                    />
-                  </div>
+                  {coupon.pendingApproval && (
+                    <p style={{ fontSize: 13, fontWeight: 700, color: '#b45309', margin: '6px 0 0' }}>
+                      {redeemText(locale, 'couponPendingBadge')}
+                    </p>
+                  )}
+                  {editingCouponId !== coupon.id && (
+                    <div style={{ marginTop: 10 }}>
+                      <CouponImagePicker
+                        imageUrl={coupon.imageUrl ?? null}
+                        onChange={(url) => void handleCouponImageChange(coupon, url)}
+                        uploadFile={uploadCouponPhoto}
+                        labels={{
+                          label: redeemText(locale, 'couponImageLabel'),
+                          select: redeemText(locale, 'couponImageSelectButton'),
+                          remove: redeemText(locale, 'couponImageRemoveButton'),
+                          uploading: redeemText(locale, 'couponImageUploading'),
+                          uploadFailed: redeemText(locale, 'couponImageUploadFailed'),
+                        }}
+                      />
+                    </div>
+                  )}
+                  {editingCouponId === coupon.id ? (
+                    <div style={{ marginTop: 12 }}>
+                      <label style={{ display: 'block', fontSize: 13, fontWeight: 700 }}>
+                        {redeemText(locale, 'couponTitleLabel')}
+                        <input
+                          style={inputStyle}
+                          value={couponEditForm.title}
+                          onChange={(e) =>
+                            setCouponEditForm({ ...couponEditForm, title: e.target.value })
+                          }
+                        />
+                      </label>
+                      <label style={{ display: 'block', fontSize: 13, fontWeight: 700, marginTop: 8 }}>
+                        {redeemText(locale, 'couponDescLabel')}
+                        <input
+                          style={inputStyle}
+                          value={couponEditForm.description}
+                          onChange={(e) =>
+                            setCouponEditForm({ ...couponEditForm, description: e.target.value })
+                          }
+                        />
+                      </label>
+                      <label style={{ display: 'block', fontSize: 13, fontWeight: 700, marginTop: 8 }}>
+                        {redeemText(locale, 'couponKeywordsLabel')}
+                        <input
+                          style={inputStyle}
+                          value={couponEditForm.keywords}
+                          onChange={(e) =>
+                            setCouponEditForm({ ...couponEditForm, keywords: e.target.value })
+                          }
+                        />
+                      </label>
+                      <div style={{ marginTop: 10 }}>
+                        <CouponImagePicker
+                          imageUrl={couponEditForm.imageUrl}
+                          onChange={(url) =>
+                            setCouponEditForm({ ...couponEditForm, imageUrl: url })
+                          }
+                          uploadFile={uploadCouponPhoto}
+                          labels={{
+                            label: redeemText(locale, 'couponImageLabel'),
+                            select: redeemText(locale, 'couponImageSelectButton'),
+                            remove: redeemText(locale, 'couponImageRemoveButton'),
+                            uploading: redeemText(locale, 'couponImageUploading'),
+                            uploadFailed: redeemText(locale, 'couponImageUploadFailed'),
+                          }}
+                        />
+                      </div>
+                      <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
+                        <button
+                          onClick={() => void handleSaveCouponEdit(coupon)}
+                          disabled={couponBusy || !couponEditForm.title.trim()}
+                          style={{
+                            padding: '9px 18px',
+                            fontSize: 13.5,
+                            fontWeight: 700,
+                            borderRadius: 10,
+                            border: 'none',
+                            backgroundColor: VIOLET,
+                            color: '#ffffff',
+                            cursor: 'pointer',
+                            opacity: couponBusy || !couponEditForm.title.trim() ? 0.6 : 1,
+                          }}
+                        >
+                          {redeemText(locale, 'couponSaveButton')}
+                        </button>
+                        <button
+                          onClick={() => setEditingCouponId(null)}
+                          disabled={couponBusy}
+                          style={{
+                            padding: '9px 18px',
+                            fontSize: 13.5,
+                            fontWeight: 600,
+                            borderRadius: 10,
+                            border: '1px solid #cbd5e1',
+                            backgroundColor: '#ffffff',
+                            color: '#475569',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          {redeemText(locale, 'couponCancelButton')}
+                        </button>
+                      </div>
+                      {couponEditMessage && (
+                        <p style={{ fontSize: 13, color: '#b91c1c', marginTop: 8 }}>
+                          {couponEditMessage}
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
+                      <button
+                        onClick={() => handleStartEditCoupon(coupon)}
+                        disabled={couponBusy}
+                        style={{
+                          padding: '7px 14px',
+                          fontSize: 13,
+                          fontWeight: 600,
+                          borderRadius: 999,
+                          border: '1px solid #cbd5e1',
+                          backgroundColor: '#ffffff',
+                          color: '#475569',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {redeemText(locale, 'couponEditButton')}
+                      </button>
+                      <button
+                        onClick={() => void handleDeleteCoupon(coupon)}
+                        disabled={couponBusy}
+                        style={{
+                          padding: '7px 14px',
+                          fontSize: 13,
+                          fontWeight: 600,
+                          borderRadius: 999,
+                          border: '1px solid #cbd5e1',
+                          backgroundColor: '#ffffff',
+                          color: '#b91c1c',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {redeemText(locale, 'couponDeleteButton')}
+                      </button>
+                    </div>
+                  )}
                 </div>
                 <div style={{ flexShrink: 0, textAlign: 'right' }}>
                   <p style={{ fontSize: 13, fontWeight: 700, color: '#334155', margin: 0 }}>

@@ -106,3 +106,21 @@ describe('GET /api/events/[eventId]/coupons/public（課金停止の除外）', 
     expect(ids).toEqual(['c1', 'c2']);
   });
 });
+
+describe('GET /api/events/[eventId]/coupons/public（認証待ちの除外）', () => {
+  it('認証待ちのクーポンはカタログに渡らない', async () => {
+    mocks.listCoupons.mockResolvedValue([
+      coupon('c1', 'shop-1'),
+      { ...coupon('c9', 'shop-1'), pendingApproval: true },
+    ]);
+    mocks.listExhibitors.mockResolvedValue([
+      { id: 'shop-1', name: '出店者A', email: 'a@example.com', billingSuspended: false },
+      { id: 'shop-2', name: '出店者B', email: 'b@example.com', billingSuspended: false },
+    ]);
+    const res = await GET(request(), params());
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    const ids = body.coupons.map((c: { id: string }) => c.id);
+    expect(ids).toEqual(['c1']);
+  });
+});

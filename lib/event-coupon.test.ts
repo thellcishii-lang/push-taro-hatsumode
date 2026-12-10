@@ -9,6 +9,7 @@ import {
   claimIdFor,
   couponPhotoStoragePath,
   evaluateRedemption,
+  evaluateShopCouponSubmission,
   exhibitorPhotoStoragePath,
   filterCoupons,
   isCouponCapReached,
@@ -42,6 +43,7 @@ const couponA: EventCoupon = {
   keywords: ['飲み物', '無料'],
   active: true,
   imageUrl: null,
+  pendingApproval: false,
 };
 const couponB: EventCoupon = {
   id: 'coupon-b',
@@ -54,6 +56,7 @@ const couponB: EventCoupon = {
   keywords: ['グッズ'],
   active: true,
   imageUrl: 'https://example.com/coupon-b.jpg',
+  pendingApproval: false,
 };
 const claimedClaim: Pick<EventClaim, 'status'> = { status: 'claimed' };
 const redeemedClaim: Pick<EventClaim, 'status'> = { status: 'redeemed' };
@@ -169,6 +172,7 @@ describe('visibleCatalogCoupons（課金停止中の出店者をカタログか�
     hasAccessCode: true,
     lang: 'ja',
     billingSuspended,
+    couponPaid: false,
   });
 
   it('停止中出店者のクーポンだけが消える', () => {
@@ -568,5 +572,50 @@ describe('お店の写真（URL検証・アップロード検証・保存先）'
     expect(appIconPhotoStoragePath('event-1', 'a.png')).toBe(
       'events/event-1/app-icons/a.png',
     );
+  });
+});
+
+describe('evaluateShopCouponSubmission（お店の投稿可否と認証待ち判定）', () => {
+  const paidShop = { couponPaid: true };
+  const unpaidShop = { couponPaid: false };
+
+  it('仕組み全体がオフなら、どの方式・どのお店でも出せない', () => {
+    expect(
+      evaluateShopCouponSubmission({ enabled: false, mode: 'immediate' }, paidShop),
+    ).toEqual({ allowed: false, reason: 'coupons-disabled' });
+    expect(
+      evaluateShopCouponSubmission({ enabled: false, mode: 'paid' }, paidShop),
+    ).toEqual({ allowed: false, reason: 'coupons-disabled' });
+  });
+
+  it('そのまま公開（immediate）は即公開になる', () => {
+    expect(
+      evaluateShopCouponSubmission({ enabled: true, mode: 'immediate' }, unpaidShop),
+    ).toEqual({ allowed: true, pendingApproval: false });
+  });
+
+  it('認証オン（approval）は認証待ちになる', () => {
+    expect(
+      evaluateShopCouponSubmission({ enabled: true, mode: 'approval' }, unpaidShop),
+    ).toEqual({ allowed: true, pendingApproval: true });
+  });
+
+  it('課金（paid）は対象のお店だけが出せて、認証待ちになる', () => {
+    expect(
+      evaluateShopCouponSubmission({ enabled: true, mode: 'paid' }, paidShop),
+    ).toEqual({ allowed: true, pendingApproval: true });
+    expect(
+      evaluateShopCouponSubmission({ enabled: true, mode: 'paid' }, unpaidShop),
+    ).toEqual({ allowed: false, reason: 'coupon-not-paid' });
+  });
+});
+
+describe('visibleCatalogCoupons（認証待ちの除外）', () => {
+  it('認証待ちのクーポンは参拝者カタログに出ない', () => {
+    const pending: EventCoupon = { ...couponA, id: 'coupon-pending', pendingApproval: true };
+    const result = visibleCatalogCoupons([couponA, pending], [
+      { id: 'exhibitor-a', billingSuspended: false },
+    ]);
+    expect(result.map((c) => c.id)).toEqual(['coupon-a']);
   });
 });
