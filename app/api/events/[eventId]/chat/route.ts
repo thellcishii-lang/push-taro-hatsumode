@@ -29,6 +29,12 @@ import { listSocialPosts } from '@/lib/event-social';
 import { resolveChatIdentity } from '@/lib/member-chat';
 import { listMemberChatThreadsForMember } from '@/lib/member-chat-store';
 import { buildMemberChatThreadView } from '@/lib/member-chat-view';
+import {
+  ensureMemberFriendSettings,
+  getMemberFriendSettings,
+  listMemberFriendships,
+} from '@/lib/member-friend-store';
+import { buildMemberFriendView } from '@/lib/member-friend-view';
 
 export const dynamic = 'force-dynamic';
 
@@ -142,6 +148,38 @@ export async function GET(
     0,
   );
 
+  // 友達（QR 即接続・全体チャットからの申請）。設定の既定は
+  // 申請を受けない。QR コードは参加登録済みの本人にだけ発行する。
+  const friendSettings = identity
+    ? subscriberSnap.exists
+      ? await ensureMemberFriendSettings(identity.identityKey)
+      : await getMemberFriendSettings(identity.identityKey)
+    : { acceptRequests: false, friendCode: '' };
+  const threadIdByOtherMemberId = new Map(
+    memberThreads.map((thread) => [thread.otherMemberId, thread.id]),
+  );
+  const friendViews = identity
+    ? (
+        await Promise.all(
+          (await listMemberFriendships(identity.identityKey)).map(
+            (friendship) =>
+              buildMemberFriendView(
+                friendship,
+                identity.identityKey,
+                threadIdByOtherMemberId,
+              ),
+          ),
+        )
+      ).filter((view) => view !== null)
+    : [];
+  const friends = friendViews.filter((view) => view.status === 'accepted');
+  const friendRequests = friendViews.filter(
+    (view) => view.status === 'pending' && !view.outgoing,
+  );
+  const outgoingFriendRequests = friendViews.filter(
+    (view) => view.status === 'pending' && view.outgoing,
+  );
+
   return NextResponse.json({
     chat: {
       enabled: chat.enabled,
@@ -154,8 +192,18 @@ export async function GET(
     registered: subscriberSnap.exists,
     threads: threadViews,
     memberThreads,
+    friendSettings: {
+      acceptRequests: friendSettings.acceptRequests,
+      friendCode: friendSettings.friendCode,
+    },
+    friends,
+    friendRequests,
+    outgoingFriendRequests,
+    friendRequestCount: friendRequests.length,
     totalUnread:
-      threadViews.reduce((sum, t) => sum + t.unread, 0) + memberUnread,
+      threadViews.reduce((sum, t) => sum + t.unread, 0) +
+      memberUnread +
+      friendRequests.length,
     shops,
     siteRoom: {
       roomId: SITE_OPEN_ROOM_ID,

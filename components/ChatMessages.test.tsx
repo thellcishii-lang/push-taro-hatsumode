@@ -26,7 +26,10 @@ function item(partial: Partial<ChatMessageItem>): ChatMessageItem {
   };
 }
 
-function render(messages: ChatMessageItem[]) {
+function render(
+  messages: ChatMessageItem[],
+  onSenderClick?: (message: ChatMessageItem) => void,
+) {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
@@ -38,6 +41,7 @@ function render(messages: ChatMessageItem[]) {
         tone="dark"
         messages={messages}
         onTranslate={vi.fn(async () => null)}
+        onSenderClick={onSenderClick}
       />,
     );
   });
@@ -79,5 +83,20 @@ describe('ChatMessages（発言の言語表示）', () => {
     ]);
     expect(container.querySelectorAll('button')).toHaveLength(0);
     expect(container.querySelectorAll('img')).toHaveLength(1);
+  });
+});
+
+
+describe('ChatMessages（発言者を押す）', () => {
+  it('相手の名前を押すと友達申請の受け口へ渡る', () => {
+    const onSenderClick = vi.fn();
+    const container = render([item({})], onSenderClick);
+    const nameButton = [...container.querySelectorAll('button')].find(
+      (button) => button.textContent === '主催者',
+    );
+    act(() => nameButton?.click());
+    expect(onSenderClick).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'm1' }),
+    );
   });
 });

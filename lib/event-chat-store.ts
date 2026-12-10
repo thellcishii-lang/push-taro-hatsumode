@@ -474,6 +474,18 @@ export async function listOpenChatMessages(
   return visible.slice(0, limit);
 }
 
+/**
+ * オープンチャットの発言を1件取得する（友達申請の相手をサーバー側で
+ * 特定するため。投稿者 memberId はクライアントへ出さない）。
+ */
+export async function getOpenChatMessage(
+  eventId: string,
+  messageId: string,
+): Promise<OpenChatMessage | null> {
+  const snap = await openMessagesRef(eventId).doc(messageId).get();
+  return snap.exists ? parseOpenChatMessage(snap.id, snap.data()) : null;
+}
+
 /** モデレーション: 発言の表示／非表示を切り替える。 */
 export async function setOpenChatMessageHidden(
   eventId: string,

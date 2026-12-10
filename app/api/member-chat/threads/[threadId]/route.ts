@@ -33,7 +33,11 @@ export async function GET(
   const view = thread
     ? await buildMemberChatThreadView(thread, identity.identityKey)
     : null;
-  if (!thread || !view) {
+  if (
+    !thread ||
+    !view ||
+    thread.hiddenForMemberIds.includes(identity.identityKey)
+  ) {
     return NextResponse.json(
       { error: 'スレッドが見つかりません' },
       { status: 404 },
@@ -61,7 +65,8 @@ export async function POST(
   const thread = await getMemberChatThread(threadId);
   if (
     !thread ||
-    !thread.memberIds.includes(identity.identityKey)
+    !thread.memberIds.includes(identity.identityKey) ||
+    thread.hiddenForMemberIds.includes(identity.identityKey)
   ) {
     return NextResponse.json(
       { error: 'スレッドが見つかりません' },

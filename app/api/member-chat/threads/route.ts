@@ -1,8 +1,9 @@
 // app/api/member-chat/threads/route.ts
 // お客さん同士のチャット: スレッド一覧（GET）と開始（POST）。
 // スレッドはイベントの外（トップレベル）にあり、イベントをまたぐ。
-// POST は「つながり」の確認が前提: ポータル基盤の参加先の逆引き
-// （portalMembers）で、参加イベントが1つでも重なる相手とだけ開ける。
+// POST は友達関係が前提: QR 即接続または承諾済みの友達申請で
+// つながった相手とだけ新しいスレッドを開ける。友達機能より前から
+// あるスレッドはそのまま開ける（既存の会話を壊さない）。
 // 同じペアは1スレッドに寄る（ID がペアから決定的に決まる）。
 // 身元は端末認証の memberId を共通ポータルの連携キー（identityKey）
 // として解決する（lib/member-chat.ts の設計）。
@@ -11,13 +12,17 @@ import { memberIdFromRequest } from '@/lib/event-member-auth';
 import { getPortalProfile } from '@/lib/portal';
 import {
   isChatIdentityKey,
+  memberPairThreadId,
+  otherMemberId as threadOtherMemberId,
   resolveChatIdentity,
 } from '@/lib/member-chat';
 import {
   findOrCreateMemberChatThread,
   findSharedEventIds,
+  getMemberChatThread,
   listMemberChatThreadsForMember,
 } from '@/lib/member-chat-store';
+import { getMemberFriendship } from '@/lib/member-friend-store';
 import { buildMemberChatThreadView } from '@/lib/member-chat-view';
 
 export const dynamic = 'force-dynamic';
@@ -73,17 +78,35 @@ export async function POST(request: Request) {
     );
   }
 
-  // つながりの確認: 参加イベントの重なりが無ければ開けない
+  const existing = await getMemberChatThread(
+    memberPairThreadId(identity.identityKey, otherMemberId),
+  );
+  const friendship = await getMemberFriendship(
+    identity.identityKey,
+    otherMemberId,
+  );
+  const acceptedFriend = friendship?.status === 'accepted';
+  if (
+    existing &&
+    threadOtherMemberId(existing, identity.identityKey) === otherMemberId &&
+    !existing.hiddenForMemberIds.includes(identity.identityKey)
+  ) {
+    const view = await buildMemberChatThreadView(
+      existing,
+      identity.identityKey,
+    );
+    return NextResponse.json({ thread: view });
+  }
+  if (!acceptedFriend) {
+    return NextResponse.json(
+      { error: '友達になった方とだけチャットできます' },
+      { status: 403 },
+    );
+  }
   const shared = await findSharedEventIds(
     identity.identityKey,
     otherMemberId,
   );
-  if (shared.length === 0) {
-    return NextResponse.json(
-      { error: '同じイベントに参加した方とだけチャットできます' },
-      { status: 403 },
-    );
-  }
 
   // 名前の控えはポータルプロフィールから（両者分）
   const [myProfile, otherProfile] = await Promise.all([

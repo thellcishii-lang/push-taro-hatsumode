@@ -22,6 +22,11 @@ import {
   listOpenChatMessages,
   postOpenChatMessage,
 } from '@/lib/event-chat-store';
+import { memberPairThreadId } from '@/lib/member-chat';
+import {
+  getMemberFriendAcceptRequestsMap,
+  getMemberFriendStates,
+} from '@/lib/member-friend-store';
 
 export const dynamic = 'force-dynamic';
 
@@ -65,20 +70,60 @@ export async function GET(
   const exhibitor =
     roomId === SITE_OPEN_ROOM_ID ? null : await getExhibitor(eventId, roomId);
   const messages = await listOpenChatMessages(eventId, roomId);
+  // 全体チャットでは、発言者を押して友達申請できる。投稿者 memberId は
+  // 出さず、自分から見た関係状態だけを付ける。
+  const friendStates =
+    viewerMemberId && roomId === SITE_OPEN_ROOM_ID
+      ? await getMemberFriendStates(
+          viewerMemberId,
+          messages.map((message) => message.memberId),
+        )
+      : new Map();
+  const acceptRequestsByMemberId =
+    viewerMemberId && roomId === SITE_OPEN_ROOM_ID
+      ? await getMemberFriendAcceptRequestsMap(
+          messages
+            .map((message) => message.memberId)
+            .filter(
+              (memberId) =>
+                memberId &&
+                memberId !== viewerMemberId &&
+                (friendStates.get(memberId) ?? 'none') === 'none',
+            ),
+        )
+      : new Map<string, boolean>();
   return NextResponse.json({
     roomId,
     exhibitorName: exhibitor?.name ?? null,
-    messages: messages.map((message) => ({
-      id: message.id,
-      name: message.name,
-      senderName: message.name,
-      posterIconUrl: message.posterIconUrl,
-      text: message.text,
-      imageUrl: message.imageUrl,
-      translations: message.translations,
-      mine: viewerMemberId !== null && message.memberId === viewerMemberId,
-      createdAt: message.createdAt,
-    })),
+    messages: messages.map((message) => {
+      const mine =
+        viewerMemberId !== null && message.memberId === viewerMemberId;
+      const state = mine
+        ? 'self'
+        : (friendStates.get(message.memberId) ?? 'none');
+      return {
+        id: message.id,
+        name: message.name,
+        senderName: message.name,
+        posterIconUrl: message.posterIconUrl,
+        text: message.text,
+        imageUrl: message.imageUrl,
+        translations: message.translations,
+        mine,
+        friendState:
+          roomId !== SITE_OPEN_ROOM_ID || !viewerMemberId || !message.memberId
+            ? null
+            : state === 'none' &&
+                acceptRequestsByMemberId.get(message.memberId) !== true
+              ? 'requests-off'
+              : state,
+        friendThreadId:
+          viewerMemberId && state === 'accepted'
+            ? memberPairThreadId(viewerMemberId, message.memberId)
+            : null,
+        createdAt: message.createdAt,
+      };
+    }),
   });
 }
 
@@ -175,6 +220,8 @@ export async function POST(
       imageUrl: message.imageUrl,
       translations: message.translations,
       mine: true,
+      friendState: 'self',
+      friendThreadId: null,
       createdAt: message.createdAt,
     },
   });
