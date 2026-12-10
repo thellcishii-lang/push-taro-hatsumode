@@ -189,6 +189,9 @@ export default function EventSettingsAdminPage() {
   const [adsSaving, setAdsSaving] = useState(false);
   const [optionStatus, setOptionStatus] = useState<OptionStatus | null>(null);
   const [optionApplying, setOptionApplying] = useState<OptionApplyKind | null>(null);
+  /** 申込確認画面で確認中のオプション。null なら確認画面は閉じている。 */
+  const [optionConfirmKind, setOptionConfirmKind] =
+    useState<OptionApplyKind | null>(null);
   const [optionMessages, setOptionMessages] = useState<Record<OptionApplyKind, string>>({
     billing: '',
     ads: '',
@@ -462,6 +465,19 @@ export default function EventSettingsAdminPage() {
   useEffect(() => {
     if (user) void loadFunSettings();
   }, [user, loadFunSettings]);
+
+  /**
+   * 申込確認画面で「申し込む」を押したときだけ、実際の申込へ進む。
+   * 確認画面を開いただけ・キャンセルした場合は申込APIを呼ばないので、
+   * 申込インテントも受付メールも作られない。
+   */
+  const handleOptionApplyConfirm = () => {
+    if (!optionConfirmKind || optionApplying !== null) return;
+    const kind = optionConfirmKind;
+    setOptionConfirmKind(null);
+    // 空タブを開く処理がクリックと同期するよう、ここから直接呼ぶ
+    void handleOptionApply(kind);
+  };
 
   /**
    * オプション申込: サーバー側で申込インテントの作成と申込受付メールの
@@ -1030,7 +1046,7 @@ export default function EventSettingsAdminPage() {
               <div style={{ marginTop: 12 }}>
                 {optionStatus.billingPaymentLink ? (
                   <button
-                    onClick={() => void handleOptionApply('billing')}
+                    onClick={() => setOptionConfirmKind('billing')}
                     disabled={optionApplying !== null}
                     style={primaryButtonStyle}
                   >
@@ -1088,7 +1104,7 @@ export default function EventSettingsAdminPage() {
               <div style={{ marginTop: 12 }}>
                 {optionStatus.adsPaymentLink ? (
                   <button
-                    onClick={() => void handleOptionApply('ads')}
+                    onClick={() => setOptionConfirmKind('ads')}
                     disabled={optionApplying !== null}
                     style={primaryButtonStyle}
                   >
@@ -1136,6 +1152,112 @@ export default function EventSettingsAdminPage() {
           </div>
         </div>
       </section>
+
+      {optionConfirmKind && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={adminText(locale, 'optionApplyConfirmTitle')}
+          onClick={() => setOptionConfirmKind(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 90,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
+            backgroundColor: 'rgba(15, 23, 42, 0.45)',
+            boxSizing: 'border-box',
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{ ...cardStyle, width: '100%', maxWidth: 440, padding: 24 }}
+          >
+            <h2 style={{ fontSize: 17, fontWeight: 800, margin: 0 }}>
+              {adminText(locale, 'optionApplyConfirmTitle')}
+            </h2>
+            <p style={{ fontSize: 15, fontWeight: 700, margin: '16px 0 0' }}>
+              {adminText(
+                locale,
+                optionConfirmKind === 'billing'
+                  ? 'optionBillingTitle'
+                  : 'optionAdsTitle',
+              )}
+            </p>
+            <p style={{ fontSize: 14, margin: '6px 0 0' }}>
+              {adminText(locale, 'optionApplyConfirmPrice')}
+            </p>
+            <p style={{ fontSize: 14, margin: '6px 0 0' }}>
+              {adminText(locale, 'optionApplyConfirmPeriod')}
+            </p>
+            {optionConfirmKind === 'ads' && (
+              <p style={{ fontSize: 14, margin: '6px 0 0' }}>
+                {adminText(locale, 'optionApplyConfirmAdsContinuation')}
+              </p>
+            )}
+            <p style={{ fontSize: 14, margin: '6px 0 0' }}>
+              {adminText(locale, 'optionApplyConfirmRefund')}
+            </p>
+            <p
+              style={{
+                fontSize: 13,
+                color: '#64748b',
+                lineHeight: 1.7,
+                margin: '12px 0 0',
+              }}
+            >
+              {adminText(locale, 'optionApplyConfirmNote')}
+            </p>
+            <p
+              style={{
+                fontSize: 13,
+                color: '#64748b',
+                lineHeight: 1.7,
+                margin: '6px 0 0',
+              }}
+            >
+              {adminText(locale, 'optionApplyConfirmAgreeNote')}
+            </p>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'flex-end',
+                gap: 10,
+                marginTop: 20,
+                flexWrap: 'wrap',
+              }}
+            >
+              <button
+                type="button"
+                autoFocus
+                onClick={() => setOptionConfirmKind(null)}
+                style={{
+                  padding: '12px 22px',
+                  fontWeight: 700,
+                  fontSize: 15,
+                  backgroundColor: '#ffffff',
+                  color: '#334155',
+                  border: '1px solid #cbd5e1',
+                  borderRadius: 12,
+                  cursor: 'pointer',
+                }}
+              >
+                {adminText(locale, 'optionApplyConfirmCancel')}
+              </button>
+              <button
+                type="button"
+                onClick={handleOptionApplyConfirm}
+                disabled={optionApplying !== null}
+                style={primaryButtonStyle}
+              >
+                {adminText(locale, 'optionApplyButton')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <section style={{ marginTop: 32 }}>
         <h2 style={sectionTitleStyle}>{adminText(locale, 'adsSettingsTitle')}</h2>

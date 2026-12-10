@@ -191,7 +191,7 @@ describe('イベント設定のオプションセクション', () => {
     act(() => root.unmount());
   });
 
-  it('申込ボタンを押すと、先に空タブを開いてから申込APIを呼び、決済URLへ遷移させる', async () => {
+  it('申込ボタンを押すと確認画面が出て、確認してから申込APIを呼び、決済URLへ遷移させる', async () => {
     optionsPayload = {
       billingOptionEnabled: false,
       adsOptionEnabled: false,
@@ -209,9 +209,31 @@ describe('イベント設定のオプションセクション', () => {
     await act(async () => {
       applyButtons[0].click();
     });
+    // まず確認画面が出るだけで、申込APIも空タブもまだ動かない
+    const dialog = container.querySelector('[role="dialog"]');
+    expect(dialog, '申込確認画面が出る').toBeTruthy();
+    expect(dialog!.textContent).toContain('申し込みの確認');
+    expect(dialog!.textContent).toContain('集金オプション（出店者課金）');
+    expect(dialog!.textContent).toContain('¥17,380（税込）');
+    // 条件（期間・返金・同意みなし）も確認画面に出る。広告の継続課金は出ない
+    expect(dialog!.textContent).toContain('現在の初詣契約期間');
+    expect(dialog!.textContent).toContain('申込後の返金はできません');
+    expect(dialog!.textContent).toContain('条件に同意したものとみなします');
+    expect(dialog!.textContent).not.toContain('月額¥15,800');
+    expect(applyCalls).toEqual([]);
+    expect(openSpy).not.toHaveBeenCalled();
+    const confirmButton = [...dialog!.querySelectorAll('button')].find(
+      (b) => b.textContent === '申し込む',
+    );
+    expect(confirmButton, '確認画面の申し込むボタンがある').toBeTruthy();
+    await act(async () => {
+      confirmButton!.click();
+    });
     await act(async () => {
       await new Promise((r) => setTimeout(r, 50));
     });
+    // 確認画面は閉じ、申込は1回だけ
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
     // ポップアップブロック回避: クリックと同期して空タブを開く
     expect(openSpy).toHaveBeenCalledWith('', '_blank');
     // 集金オプションの申込APIが呼ばれ、返った決済URLをそのタブで開く
@@ -244,12 +266,62 @@ describe('イベント設定のオプションセクション', () => {
     await act(async () => {
       applyButtons[0].click();
     });
+    const dialog = container.querySelector('[role="dialog"]');
+    expect(dialog, '申込確認画面が出る').toBeTruthy();
+    const confirmButton = [...dialog!.querySelectorAll('button')].find(
+      (b) => b.textContent === '申し込む',
+    );
+    await act(async () => {
+      confirmButton!.click();
+    });
     await act(async () => {
       await new Promise((r) => setTimeout(r, 50));
     });
     expect(fakeWin.close).toHaveBeenCalled();
     expect(fakeWin.location.href).toBe('');
     expect(container.textContent).toContain('受付を準備中です');
+    openSpy.mockRestore();
+    act(() => root.unmount());
+  });
+
+  it('確認画面でキャンセルすると申込APIを呼ばず、確認画面が閉じる', async () => {
+    optionsPayload = {
+      billingOptionEnabled: false,
+      adsOptionEnabled: false,
+      billingPaymentLink: 'https://square.link/billing',
+      adsPaymentLink: 'https://square.link/ads',
+    };
+    const openSpy = vi.spyOn(window, 'open').mockReturnValue(null);
+    const { container, root } = await renderPage();
+    const applyButtons = [...container.querySelectorAll('button')].filter(
+      (b) => b.textContent === '申し込む',
+    );
+    // 広告オプション側（2つ目）で確認画面を開く
+    await act(async () => {
+      applyButtons[1].click();
+    });
+    const dialog = container.querySelector('[role="dialog"]');
+    expect(dialog, '申込確認画面が出る').toBeTruthy();
+    expect(dialog!.textContent).toContain('広告オプション');
+    expect(dialog!.textContent).toContain('¥17,380（税込）');
+    // 広告は1月30日を過ぎた継続で月額がかかる条件も申し込み前に出る
+    expect(dialog!.textContent).toContain('1月30日を過ぎて継続する場合');
+    expect(dialog!.textContent).toContain('月額¥15,800（税別）');
+    expect(dialog!.textContent).toContain('申込後の返金はできません');
+    const cancelButton = [...dialog!.querySelectorAll('button')].find(
+      (b) => b.textContent === 'キャンセル',
+    );
+    expect(cancelButton, 'キャンセルボタンがある').toBeTruthy();
+    await act(async () => {
+      cancelButton!.click();
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+    // キャンセルでは申込も空タブも一切起きない
+    expect(applyCalls).toEqual([]);
+    expect(openSpy).not.toHaveBeenCalled();
     openSpy.mockRestore();
     act(() => root.unmount());
   });

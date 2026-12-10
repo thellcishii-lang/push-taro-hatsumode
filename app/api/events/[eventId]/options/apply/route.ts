@@ -5,7 +5,8 @@
 //   1. 申込インテント（status='pending_payment'）をサーバー側に作成する
 //   2. 識別クエリ付きの決済URLを組み立てる
 //   3. 申込受付メール（決済リンク付き）を申込者本人（契約者のメール
-//      アドレス）へ送る。送信失敗でも申込自体は維持する（ベストエフォート）
+//      アドレス）へ、申込通知メールを運営へ送る。送信失敗でも申込
+//      自体は維持する（ベストエフォート）
 //   4. 決済URLを返し、画面側がそれを開く
 //
 // 決済リンク（環境変数）が未設定の間は 503 で受付自体を止める
@@ -27,6 +28,7 @@ import {
 import {
   sendAdsOptionApplicationEmail,
   sendBillingOptionApplicationEmail,
+  sendOptionApplicationOperatorEmail,
 } from '@/lib/option-apply-emails';
 
 export const dynamic = 'force-dynamic';
@@ -122,6 +124,17 @@ export async function POST(
     } else {
       await sendAdsOptionApplicationEmail(organizer.email, emailInput);
     }
+    // 運営宛ての申込通知（2026-12-10 Ishii 指示）。こちらもベストエフォート
+    await sendOptionApplicationOperatorEmail({
+      kind,
+      eventName: guard.event.name || '',
+      eventId,
+      contractId: organizer.contractId,
+      organizerName: organizer.companyName || guard.event.name || '',
+      organizerEmail: organizer.email,
+      amountCharged: HATSUMODE_OPTION_AMOUNT_CHARGED,
+      intentId,
+    });
 
     return NextResponse.json({
       success: true,
