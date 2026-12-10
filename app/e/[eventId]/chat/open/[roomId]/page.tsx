@@ -35,6 +35,15 @@ interface OpenMessage {
   imageUrl: string | null;
   translations: Partial<Record<Locale, string>>;
   mine: boolean;
+  friendState:
+    | 'self'
+    | 'none'
+    | 'requests-off'
+    | 'pending-outgoing'
+    | 'pending-incoming'
+    | 'accepted'
+    | null;
+  friendThreadId: string | null;
   createdAt: string;
 }
 
@@ -59,6 +68,11 @@ export default function OpenChatRoomPage() {
   const [loadFailed, setLoadFailed] = useState(false);
   const [message, setMessage] = useState('');
   const [name, setName] = useState('');
+  const [selectedMessageId, setSelectedMessageId] = useState<string | null>(
+    null,
+  );
+  const [friendBusy, setFriendBusy] = useState(false);
+  const [friendMessage, setFriendMessage] = useState('');
 
   useEffect(() => {
     try {
@@ -184,6 +198,50 @@ export default function OpenChatRoomPage() {
     }
   };
 
+  const selectedMessage =
+    messages.find((message) => message.id === selectedMessageId) ?? null;
+
+  const sendFriendRequest = async () => {
+    if (!user || !selectedMessage || friendBusy) return;
+    setFriendBusy(true);
+    setFriendMessage('');
+    try {
+      const idToken = await user.getIdToken();
+      const res = await fetch('/api/member-friends/requests', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({
+          eventId,
+          roomId,
+          messageId: selectedMessage.id,
+          name,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setFriendMessage(
+          data.code === 'requests-off'
+            ? uiText(locale, 'friendRequestsOff')
+            : uiText(locale, 'friendActionFailed'),
+        );
+        return;
+      }
+      setFriendMessage(
+        data.accepted
+          ? uiText(locale, 'friendConnected')
+          : uiText(locale, 'friendRequestSent'),
+      );
+      await load();
+    } catch {
+      setFriendMessage(uiText(locale, 'friendActionFailed'));
+    } finally {
+      setFriendBusy(false);
+    }
+  };
+
   const translate = async (item: ChatMessageItem): Promise<string | null> => {
     if (!user) return null;
     try {
@@ -277,6 +335,14 @@ export default function OpenChatRoomPage() {
           tone="dark"
           messages={items}
           onTranslate={translate}
+          onSenderClick={
+            isSiteRoom
+              ? (item) => {
+                  setSelectedMessageId(item.id);
+                  setFriendMessage('');
+                }
+              : undefined
+          }
         />
         {messages.length === 0 && !loadFailed && (
           <p style={{ fontSize: 13.5, color: '#a3a3a3', marginTop: 12 }}>
@@ -297,6 +363,106 @@ export default function OpenChatRoomPage() {
           paddingTop: 10,
         }}
       >
+        {isSiteRoom && selectedMessage && !selectedMessage.mine && (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 10,
+              marginBottom: 10,
+              padding: '10px 12px',
+              border: '1px solid #262626',
+              borderRadius: 14,
+              backgroundColor: '#111111',
+            }}
+          >
+            <span style={{ flex: 1, minWidth: 0, fontSize: 14 }}>
+              <strong>
+                {selectedMessage.senderName ||
+                  selectedMessage.name ||
+                  uiText(locale, 'chatMemberNameFallback')}
+              </strong>
+              {selectedMessage.friendState === 'requests-off' && (
+                <span style={{ display: 'block', color: '#a3a3a3', fontSize: 12.5, marginTop: 2 }}>
+                  {uiText(locale, 'friendRequestsOff')}
+                </span>
+              )}
+              {selectedMessage.friendState === 'pending-outgoing' && (
+                <span style={{ display: 'block', color: '#a3a3a3', fontSize: 12.5, marginTop: 2 }}>
+                  {uiText(locale, 'friendPendingOutgoing')}
+                </span>
+              )}
+              {selectedMessage.friendState === 'pending-incoming' && (
+                <span style={{ display: 'block', color: '#a3a3a3', fontSize: 12.5, marginTop: 2 }}>
+                  {uiText(locale, 'friendPendingIncoming')}
+                </span>
+              )}
+              {selectedMessage.friendState === 'accepted' && (
+                <span style={{ display: 'block', color: '#a3a3a3', fontSize: 12.5, marginTop: 2 }}>
+                  {uiText(locale, 'friendAlready')}
+                </span>
+              )}
+            </span>
+            {selectedMessage.friendState === 'none' && (
+              <button
+                type="button"
+                disabled={friendBusy}
+                onClick={() => void sendFriendRequest()}
+                style={{
+                  padding: '9px 14px',
+                  borderRadius: 999,
+                  border: 'none',
+                  backgroundColor: '#19b8a6',
+                  color: '#ffffff',
+                  fontSize: 13,
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  flexShrink: 0,
+                }}
+              >
+                {uiText(locale, 'friendRequestAction')}
+              </button>
+            )}
+            {selectedMessage.friendState === 'pending-incoming' && (
+              <a
+                href={`/e/${eventId}/chat`}
+                style={{ color: '#7dd3c8', fontSize: 13, fontWeight: 800, flexShrink: 0 }}
+              >
+                {uiText(locale, 'friendRequests')}
+              </a>
+            )}
+            {selectedMessage.friendState === 'accepted' &&
+              selectedMessage.friendThreadId && (
+                <a
+                  href={`/e/${eventId}/chat/member/${selectedMessage.friendThreadId}`}
+                  style={{ color: '#7dd3c8', fontSize: 13, fontWeight: 800, flexShrink: 0 }}
+                >
+                  {uiText(locale, 'friendOpenChat')}
+                </a>
+              )}
+            <button
+              type="button"
+              aria-label="close"
+              onClick={() => setSelectedMessageId(null)}
+              style={{
+                border: 'none',
+                background: 'none',
+                color: '#a3a3a3',
+                fontSize: 18,
+                cursor: 'pointer',
+                padding: 2,
+                flexShrink: 0,
+              }}
+            >
+              ×
+            </button>
+          </div>
+        )}
+        {friendMessage && (
+          <p style={{ fontSize: 13, color: '#7dd3c8', margin: '0 0 8px' }}>
+            {friendMessage}
+          </p>
+        )}
         <label
           style={{
             display: 'block',

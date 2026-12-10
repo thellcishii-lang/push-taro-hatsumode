@@ -91,9 +91,9 @@ export async function findOrCreateMemberChatThread(input: {
   );
   const existing = await getMemberChatThread(threadId);
   if (existing) {
-    // 名前の控えだけ最新に寄せる（変わっていなければ何もしない）
+    // 名前の控えを最新に寄せ、再びつながった場合は非表示も解除する
     const merged = { ...existing.names };
-    let changed = false;
+    let changed = existing.hiddenForMemberIds.length > 0;
     for (const [key, name] of Object.entries(input.names)) {
       if (name && merged[key] !== name) {
         merged[key] = name;
@@ -103,9 +103,10 @@ export async function findOrCreateMemberChatThread(input: {
     if (changed) {
       await threadRef(threadId).update({
         names: merged,
+        hiddenForMemberIds: [],
         updatedAt: FieldValue.serverTimestamp(),
       });
-      return { ...existing, names: merged };
+      return { ...existing, names: merged, hiddenForMemberIds: [] };
     }
     return existing;
   }
@@ -121,6 +122,7 @@ export async function findOrCreateMemberChatThread(input: {
     lastSenderMemberId: '',
     lastMessageAt: FieldValue.serverTimestamp(),
     unreadByMember: {},
+    hiddenForMemberIds: [],
     createdAt: FieldValue.serverTimestamp(),
     updatedAt: FieldValue.serverTimestamp(),
   });
@@ -139,7 +141,10 @@ export async function listMemberChatThreadsForMember(
     .get();
   return snap.docs
     .map((doc) => parseMemberChatThread(doc.id, doc.data()))
-    .filter((t): t is MemberChatThread => t !== null)
+    .filter(
+      (t): t is MemberChatThread =>
+        t !== null && !t.hiddenForMemberIds.includes(myIdentityKey),
+    )
     .sort(byRecency)
     .slice(0, MEMBER_CHAT_THREAD_LIST_LIMIT);
 }
@@ -248,5 +253,25 @@ export async function consumeMemberChatPostQuota(
       updatedAt: FieldValue.serverTimestamp(),
     });
     return { allowed: true as const };
+  });
+}
+
+
+/**
+ * 友達削除に合わせて、会話を両者から隠す。発言履歴は消さないため、
+ * 再び友達になれば findOrCreateMemberChatThread が非表示を解除する。
+ * スレッドが無ければ何もしない。
+ */
+export async function hideMemberChatThreadForPair(
+  memberIdA: string,
+  memberIdB: string,
+): Promise<void> {
+  const threadId = memberPairThreadId(memberIdA, memberIdB);
+  const thread = await getMemberChatThread(threadId);
+  if (!thread) return;
+  await threadRef(threadId).update({
+    hiddenForMemberIds: thread.memberIds,
+    unreadByMember: {},
+    updatedAt: FieldValue.serverTimestamp(),
   });
 }

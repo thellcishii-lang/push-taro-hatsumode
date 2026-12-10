@@ -21,10 +21,10 @@
 //   pairKey は2人の identityKey を辞書順に並べてつないだ決定的な ID で、
 //   どちらから開いても同じスレッドに寄る。イベント配下に置かないため、
 //   イベントの終了処理（全消し）でも消えず、イベントをまたいで続く。
-// - つながりの規則（フレンド機能は作らない）: ポータル基盤が持つ
-//   「参加先の逆引き」（portalMembers/{memberId} の eventIds）に積まれた
-//   参加イベントが1つでも重なる相手とだけチャットを開ける。重なりは
-//   スレッド作成時に sharedEventIds として控える。
+// - つながりの規則（2026-12-10 友達機能）: 新しい1対1スレッドは、
+//   QR 即接続または承諾済みの友達申請でつながった相手とだけ開ける。
+//   友達機能より前からあるスレッドはそのまま使える。参加イベントの
+//   重なりはスレッド作成時の控え（sharedEventIds）として残す。
 // - イベント終了時の保持: 終了処理の全消しでは、ポータル連携済みの
 //   本人の問い合わせチャット（客↔主催者・客↔出店者）だけは消さず、
 //   トップレベルの portalChatThreads へ写して残す（lib/portal-chat-archive.ts）。
@@ -165,6 +165,8 @@ export interface MemberChatThread {
   lastMessageAt: string;
   /** 未読数（identityKey → 件数）。 */
   unreadByMember: Record<string, number>;
+  /** 友達削除で一覧・会話画面から隠す当事者。履歴自体は消さない。 */
+  hiddenForMemberIds: string[];
   createdAt: string;
   updatedAt: string;
 }
@@ -253,6 +255,9 @@ export function parseMemberChatThread(
         : '',
     lastMessageAt: toIso(record.lastMessageAt) || toIso(record.updatedAt),
     unreadByMember: parseUnread(record.unreadByMember),
+    hiddenForMemberIds: parseStringList(record.hiddenForMemberIds).filter(
+      (memberId) => sorted.includes(memberId),
+    ),
     createdAt: toIso(record.createdAt),
     updatedAt: toIso(record.updatedAt),
   };

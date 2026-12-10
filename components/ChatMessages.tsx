@@ -61,6 +61,7 @@ export function ChatMessages({
   tone,
   messages,
   onTranslate,
+  onSenderClick,
 }: {
   locale: Locale;
   dict: ChatTextDict;
@@ -68,6 +69,8 @@ export function ChatMessages({
   messages: ChatMessageItem[];
   /** 翻訳APIを叩く。成功したら翻訳文、失敗したら null。 */
   onTranslate: (message: ChatMessageItem) => Promise<string | null>;
+  /** 相手のアイコン・名前を押したとき（全体チャットの友達申請用）。 */
+  onSenderClick?: (message: ChatMessageItem) => void;
 }) {
   const [states, setStates] = useState<Record<string, TranslateState>>({});
   const dark = tone === 'dark';
@@ -140,6 +143,39 @@ export function ChatMessages({
             </div>
           );
         }
+        const avatarStyle: React.CSSProperties = {
+          flexShrink: 0,
+          width: 34,
+          height: 34,
+          borderRadius: '50%',
+          border: 'none',
+          padding: 0,
+          backgroundColor: dark ? '#262626' : '#e2e8f0',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          fontSize: 17,
+          overflow: 'hidden',
+          boxShadow: dark
+            ? '0 2px 6px rgba(0, 0, 0, 0.40)'
+            : '0 2px 6px rgba(15, 23, 42, 0.10)',
+          cursor: onSenderClick ? 'pointer' : 'default',
+        };
+        const avatarContent = isChatIconImageUrl(message.icon) ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={message.icon}
+            alt=""
+            style={{
+              width: '100%',
+              height: '100%',
+              objectFit: 'cover',
+              display: 'block',
+            }}
+          />
+        ) : (
+          message.icon
+        );
         return (
           <div
             key={message.id}
@@ -150,52 +186,51 @@ export function ChatMessages({
               gap: 8,
             }}
           >
-            <span
-              aria-hidden
-              style={{
-                flexShrink: 0,
-                width: 34,
-                height: 34,
-                borderRadius: '50%',
-                backgroundColor: dark ? '#262626' : '#e2e8f0',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                fontSize: 17,
-                overflow: 'hidden',
-                boxShadow: dark
-                  ? '0 2px 6px rgba(0, 0, 0, 0.40)'
-                  : '0 2px 6px rgba(15, 23, 42, 0.10)',
-              }}
-            >
-              {isChatIconImageUrl(message.icon) ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={message.icon}
-                  alt=""
-                  style={{
-                    width: '100%',
-                    height: '100%',
-                    objectFit: 'cover',
-                    display: 'block',
-                  }}
-                />
-              ) : (
-                message.icon
-              )}
-            </span>
+            {onSenderClick ? (
+              <button
+                type="button"
+                aria-label={message.senderName || undefined}
+                onClick={() => onSenderClick(message)}
+                style={avatarStyle}
+              >
+                {avatarContent}
+              </button>
+            ) : (
+              <span aria-hidden style={avatarStyle}>
+                {avatarContent}
+              </span>
+            )}
             <div style={{ minWidth: 0 }}>
-              {message.senderName && (
-                <div
-                  style={{
-                    fontSize: 11.5,
-                    color: dark ? '#a3a3a3' : '#64748b',
-                    marginBottom: 2,
-                  }}
-                >
-                  {message.senderName}
-                </div>
-              )}
+              {message.senderName &&
+                (onSenderClick ? (
+                  <button
+                    type="button"
+                    onClick={() => onSenderClick(message)}
+                    style={{
+                      display: 'block',
+                      padding: 0,
+                      border: 'none',
+                      background: 'none',
+                      fontSize: 11.5,
+                      color: dark ? '#a3a3a3' : '#64748b',
+                      marginBottom: 2,
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                    }}
+                  >
+                    {message.senderName}
+                  </button>
+                ) : (
+                  <div
+                    style={{
+                      fontSize: 11.5,
+                      color: dark ? '#a3a3a3' : '#64748b',
+                      marginBottom: 2,
+                    }}
+                  >
+                    {message.senderName}
+                  </div>
+                ))}
               {message.imageUrl && (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img

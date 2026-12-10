@@ -25,6 +25,10 @@ import {
   type HubRow,
 } from '@/lib/chat-hub';
 import { ChatIconPicker } from '@/components/ChatIconPicker';
+import {
+  MemberFriendsPanel,
+  type MemberFriendViewItem,
+} from '@/components/MemberFriendsPanel';
 import { syncAppBadge } from '@/lib/app-badge';
 import { SiteViewer } from '@/components/SiteViewer';
 import {
@@ -78,6 +82,11 @@ interface ChatSummary {
   };
   threads: ChatThreadView[];
   memberThreads: MemberThreadView[];
+  friendSettings: { acceptRequests: boolean; friendCode: string };
+  friends: MemberFriendViewItem[];
+  friendRequests: MemberFriendViewItem[];
+  outgoingFriendRequests: MemberFriendViewItem[];
+  friendRequestCount: number;
   totalUnread: number;
   shops: ChatShop[];
   siteRoom: {
@@ -114,6 +123,8 @@ export default function ChatHomePage() {
   const [loadFailed, setLoadFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [actionMessage, setActionMessage] = useState('');
+  const [friendMessage, setFriendMessage] = useState('');
+  const [friendBusy, setFriendBusy] = useState(false);
   const [siteOpen, setSiteOpen] = useState(false);
   // 自分のチャットアイコン（サーバーのプロフィールが正。保存したら
   // ここも差し替えて、定期再取得までは新しいアイコンを見せる）
@@ -122,6 +133,7 @@ export default function ChatHomePage() {
   // iframe の入れ子を作らない（lib/site-viewer.ts 参照）
   const embedded = useEmbeddedView();
   const nameRef = useRef<HTMLInputElement>(null);
+  const pendingFriendHandledRef = useRef(false);
 
   useEffect(() => {
     try {
@@ -209,6 +221,136 @@ export default function ChatHomePage() {
     if (!res.ok) throw new Error('save failed');
     setMyIconUrl(iconUrl);
   };
+
+  const friendApi = async (
+    path: string,
+    init: RequestInit,
+  ): Promise<Record<string, unknown>> => {
+    if (!user) throw new Error('not signed in');
+    const idToken = await user.getIdToken();
+    const res = await fetch(path, {
+      ...init,
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+        ...(init.headers ?? {}),
+      },
+    });
+    const data = (await res.json().catch(() => ({}))) as Record<
+      string,
+      unknown
+    >;
+    if (!res.ok) {
+      const error = new Error(
+        typeof data.error === 'string'
+          ? data.error
+          : uiText(locale, 'friendActionFailed'),
+      ) as Error & { code?: string };
+      if (typeof data.code === 'string') error.code = data.code;
+      throw error;
+    }
+    return data;
+  };
+
+  const runFriendAction = async (action: () => Promise<void>) => {
+    if (friendBusy) return;
+    setFriendBusy(true);
+    setFriendMessage('');
+    try {
+      await action();
+      await load();
+    } catch {
+      setFriendMessage(uiText(locale, 'friendActionFailed'));
+    } finally {
+      setFriendBusy(false);
+    }
+  };
+
+  const toggleAcceptRequests = (acceptRequests: boolean) => {
+    setSummary((current) =>
+      current
+        ? {
+            ...current,
+            friendSettings: { ...current.friendSettings, acceptRequests },
+          }
+        : current,
+    );
+    void runFriendAction(async () => {
+      await friendApi('/api/member-friends/settings', {
+        method: 'PATCH',
+        body: JSON.stringify({ acceptRequests }),
+      });
+    });
+  };
+
+  const respondFriendRequest = (otherMemberId: string, accept: boolean) => {
+    void runFriendAction(async () => {
+      await friendApi(`/api/member-friends/requests/${otherMemberId}`, {
+        method: 'POST',
+        body: JSON.stringify({
+          action: accept ? 'accept' : 'decline',
+          eventId,
+          name: nameRef.current?.value ?? '',
+        }),
+      });
+      if (accept) setFriendMessage(uiText(locale, 'friendConnected'));
+    });
+  };
+
+  const deleteFriend = (otherMemberId: string) => {
+    void runFriendAction(async () => {
+      await friendApi(`/api/member-friends/${otherMemberId}`, {
+        method: 'DELETE',
+      });
+    });
+  };
+
+  // QR を読み取った時点で未登録だった場合、登録後にチャットへ来たら
+  // 控えたコードでそのままつなぐ。
+  useEffect(() => {
+    if (!user || !summary?.registered || pendingFriendHandledRef.current) {
+      return;
+    }
+    let code = '';
+    try {
+      code =
+        window.localStorage.getItem(`member-friend-pending:${eventId}`) ??
+        '';
+    } catch {
+      return;
+    }
+    if (!code) return;
+    pendingFriendHandledRef.current = true;
+    void (async () => {
+      try {
+        let name = '';
+        try {
+          name =
+            window.localStorage.getItem(`event-chat-name:${eventId}`) ?? '';
+        } catch {
+          // 読めなくても続行する
+        }
+        await friendApi('/api/member-friends/qr', {
+          method: 'POST',
+          body: JSON.stringify({ eventId, code, name }),
+        });
+        setFriendMessage(uiText(locale, 'friendConnected'));
+        await load();
+      } catch {
+        setFriendMessage(uiText(locale, 'friendActionFailed'));
+      } finally {
+        try {
+          window.localStorage.removeItem(
+            `member-friend-pending:${eventId}`,
+          );
+        } catch {
+          // 消せなくても続行する
+        }
+      }
+    })();
+    // friendApi / load は user・eventId に追随する
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, summary?.registered, eventId]);
 
   const startThread = async (input: {
     pairType: 'member-organizer' | 'member-exhibitor';
@@ -341,7 +483,12 @@ export default function ChatHomePage() {
     }
     // お客さん同士のチャット（イベントの外のスレッド。イベントが
     // 終わっても残り、どのイベントのハブからでも同じ会話に入れる）
-    (data.memberThreads ?? []).forEach((thread, index) => {
+    const friendIds = new Set(
+      (data.friends ?? []).map((friend) => friend.otherMemberId),
+    );
+    (data.memberThreads ?? [])
+      .filter((thread) => !friendIds.has(thread.otherMemberId))
+      .forEach((thread, index) => {
       rows.push({
         key: `member:${thread.id}`,
         kind: 'customer',
@@ -501,6 +648,36 @@ export default function ChatHomePage() {
         <p style={{ fontSize: 14, color: '#a3a3a3', marginTop: 16 }}>
           {uiText(locale, 'chatUnavailable')}
         </p>
+      )}
+
+      {summary !== null && (
+        <>
+          <MemberFriendsPanel
+            locale={locale}
+            eventId={eventId}
+            registered={summary.registered}
+            acceptRequests={summary.friendSettings?.acceptRequests ?? false}
+            friendCode={summary.friendSettings?.friendCode ?? ''}
+            friends={summary.friends ?? []}
+            friendRequests={summary.friendRequests ?? []}
+            outgoingFriendRequests={summary.outgoingFriendRequests ?? []}
+            threadPreviews={Object.fromEntries(
+              (summary.memberThreads ?? []).map((thread) => [
+                thread.otherMemberId,
+                { preview: thread.lastMessageText, unread: thread.unread },
+              ]),
+            )}
+            busy={friendBusy}
+            onToggleAcceptRequests={toggleAcceptRequests}
+            onRespondRequest={respondFriendRequest}
+            onDeleteFriend={deleteFriend}
+          />
+          {friendMessage && (
+            <p style={{ fontSize: 13.5, color: '#7dd3c8', marginTop: 10 }}>
+              {friendMessage}
+            </p>
+          )}
+        </>
       )}
 
       {summary !== null && rows.length > 0 && (
