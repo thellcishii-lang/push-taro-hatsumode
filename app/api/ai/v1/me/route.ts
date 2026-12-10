@@ -19,10 +19,11 @@ export async function GET(request: Request) {
       name: exhibitor.name,
     },
     // このキーでできること（自分のレコードだけ）。
-    // クーポンの作成・編集は出店者画面で行うため、AIでは扱わない。
+    // 自分のクーポンの作成・編集・削除もこのキーで扱う
+    // （投稿方式の判定は出店者画面と同じ lib の判定を通す）。
     scope:
       exhibitor.kind === 'advertiser'
-        ? ['profile', 'introSections', 'company', 'adDraft']
-        : ['profile', 'introSections'],
+        ? ['profile', 'introSections', 'company', 'adDraft', 'coupons']
+        : ['profile', 'introSections', 'coupons'],
   });
 }

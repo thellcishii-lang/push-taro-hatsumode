@@ -68,9 +68,35 @@ describe('buildAiEditGuide（接続ガイド本文）', () => {
     // クーポンの画像はアップロードして返った URL を設定する案内になっている
     expect(guide).toContain('返った URL を `imageUrl` に設定してください');
     expect(guide).not.toContain('AI からは既存の URL を設定するだけにしてください');
-    // 出店者章: 自分専用キーのアップロード先と、クーポンは扱わない決めは不変
+    // 出店者章: 自分専用キーのアップロード先
     expect(guide).toContain('POST https://example.com/api/ai/v1/me/images');
-    expect(guide).toContain('クーポンはこのキーでは扱いません');
+    // クーポンの画像も、アップロードして返った URL を設定する案内になっている
+    expect(guide).toContain('自分のクーポンの `imageUrl`');
+  });
+
+  it('出店者章でクーポンが自分専用キーでも扱える案内になっている', () => {
+    const guide = buildAiEditGuide('https://example.com');
+    // できることの表に自分のクーポンの取得・作成・変更・削除が入っている
+    expect(guide).toContain('自分のクーポンの取得・作成');
+    expect(guide).toContain('自分のクーポンの変更・削除');
+    expect(guide).toContain(
+      'GET / POST https://example.com/api/ai/v1/me/coupons',
+    );
+    expect(guide).toContain(
+      'PUT / DELETE https://example.com/api/ai/v1/me/coupons/{couponId}',
+    );
+    // 作成前に内容を提示して確認を取るルール
+    expect(guide).toContain(
+      'クーポンを作る前に、内容（タイトル・説明・画像）を出店者・広告主に提示して、確認を取ってから作成してください',
+    );
+    // 投稿方式（そのまま公開／認証オン／課金・全体オフ）で公開のされ方が変わる説明
+    expect(guide).toContain('公開のされ方はイベントのクーポン設定で決まります');
+    expect(guide).toContain('主催者の認証待ちになり、認証されるまで参拝者には表示されません');
+    expect(guide).toContain('クーポン課金の対象のお店だけが作成できます');
+    // 削除は明示的な承認がある場合だけ・取得記録があるものは削除できない決め
+    expect(guide).toContain('出店者・広告主が明示的に承認した場合だけ実行してください');
+    // 旧来の「クーポンはこのキーでは扱いません」は残っていない
+    expect(guide).not.toContain('クーポンはこのキーでは扱いません');
   });
 
   it('サイトの色（colors）の案内が入っている', () => {
