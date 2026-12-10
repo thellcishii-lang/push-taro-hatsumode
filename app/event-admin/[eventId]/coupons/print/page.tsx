@@ -142,10 +142,10 @@ export default function EventCouponListPrintPage() {
         <style>{sheetCss}</style>
         <div className="sheet-paper">
           <p style={{ fontSize: 14 }}>
-            ログインが必要です。クーポン管理画面でログインしてから開き直してください。
+            ログインが必要です。出店者・クーポン管理画面でログインしてから開き直してください。
           </p>
           <p style={{ marginTop: 12 }}>
-            <Link href={backHref}>クーポン管理画面に戻る</Link>
+            <Link href={backHref}>出店者・クーポン管理画面に戻る</Link>
           </p>
         </div>
       </main>
@@ -161,7 +161,7 @@ export default function EventCouponListPrintPage() {
         <span className="sheet-toolbar-title">出店者・クーポン一覧（印刷用）</span>
         <span className="sheet-toolbar-actions">
           <Link className="sheet-back" href={backHref}>
-            クーポン管理に戻る
+            出店者・クーポン管理に戻る
           </Link>
           <button
             type="button"

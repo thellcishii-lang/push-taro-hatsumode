@@ -739,7 +739,7 @@ export default function EventCouponAdminPage() {
       languageSelect={<AdminLanguageSelect locale={locale} onChange={setLocale} />}
       nav={<AdminNav eventId={eventId} eventName={eventName} current="③" locale={locale} />}
     >
-      <h1 style={adminPageTitleStyle}>{adminText(locale, 'couponsPageTitle')}</h1>
+      <h1 style={adminPageTitleStyle}>{adminText(locale, 'exhibitorsCouponsPageTitle')}</h1>
       <CapWarningBanner locale={locale} />
       {loadMessage && <p style={adminErrorTextStyle}>{loadMessage}</p>}
       <div style={{ marginTop: 14, display: 'flex', justifyContent: 'flex-end' }}>
