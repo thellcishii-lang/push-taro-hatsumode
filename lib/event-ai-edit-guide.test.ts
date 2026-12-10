@@ -52,6 +52,27 @@ describe('buildAiEditGuide（接続ガイド本文）', () => {
     );
   });
 
+  it('画像アップロードの案内が主催者・出店者の両方の章に入っている', () => {
+    const guide = buildAiEditGuide('https://example.com');
+    const endpoints = aiEditEndpoints('https://example.com/', 'evt-1');
+    expect(endpoints.images).toBe(
+      'https://example.com/api/ai/v1/events/evt-1/images',
+    );
+    // 主催者章: エンドポイント表と、multipart・上限・差し替え手順
+    expect(guide).toContain(
+      'POST https://example.com/api/ai/v1/events/%7BeventId%7D/images',
+    );
+    expect(guide).toContain('multipart/form-data');
+    expect(guide).toContain('1枚5MBまで');
+    expect(guide).toContain('これをヒーロー画像にしたい');
+    // クーポンの画像はアップロードして返った URL を設定する案内になっている
+    expect(guide).toContain('返った URL を `imageUrl` に設定してください');
+    expect(guide).not.toContain('AI からは既存の URL を設定するだけにしてください');
+    // 出店者章: 自分専用キーのアップロード先と、クーポンは扱わない決めは不変
+    expect(guide).toContain('POST https://example.com/api/ai/v1/me/images');
+    expect(guide).toContain('クーポンはこのキーでは扱いません');
+  });
+
   it('サイトの色（colors）の案内が入っている', () => {
     const guide = buildAiEditGuide('https://example.com');
     expect(guide).toContain('colors');

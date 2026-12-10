@@ -72,6 +72,13 @@ service firebase.storage {
     match /events/{eventId}/app-icons/{fileName} {
       allow read: if true;
     }
+    // AI連携でアップロードされた画像（events/{eventId}/ai-uploads/...）:
+    // アップロードは AI 用 API 経由で Admin SDK が行うため、クライアント
+    // からの書き込みは許可しない。クーポン・説明ページ・お店ページ等に
+    // 表示するため、読み取りは公開する（クーポン画像と同じ形）。
+    match /events/{eventId}/ai-uploads/{fileName} {
+      allow read: if true;
+    }
     // マルチテナント（ポータル）のアイコン画像: 本人だけが自分の場所へ
     // アップロードでき、表示は公開（ポータルのアイコンとして使うため）。
     match /portalIcons/{uid}/{fileName} {

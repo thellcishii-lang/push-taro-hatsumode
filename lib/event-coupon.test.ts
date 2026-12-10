@@ -5,6 +5,7 @@ import {
   EventCoupon,
   EventExhibitor,
   MAX_EXHIBITOR_CHAT_COMMENT_LENGTH,
+  aiUploadStoragePath,
   appIconPhotoStoragePath,
   claimIdFor,
   couponPhotoStoragePath,
@@ -26,6 +27,7 @@ import {
   parseExhibitorCompany,
   parseIntroSections,
   tallyClaimsByCoupon,
+  validateAiUploadPhoto,
   validateAppIconPhoto,
   validateCouponPhoto,
   validateExhibitorPhoto,
@@ -571,6 +573,40 @@ describe('お店の写真（URL検証・アップロード検証・保存先）'
   it('アイコン画像の保存先パスは events/{eventId}/app-icons/ 配下', () => {
     expect(appIconPhotoStoragePath('event-1', 'a.png')).toBe(
       'events/event-1/app-icons/a.png',
+    );
+  });
+
+  it('validateAiUploadPhoto はクーポン画像と同じ規則（jpg/png/webp・5MB）', () => {
+    expect(validateAiUploadPhoto({ contentType: 'image/jpeg', size: 100 })).toEqual({
+      ok: true,
+      extension: 'jpg',
+    });
+    expect(validateAiUploadPhoto({ contentType: 'image/png', size: 100 })).toEqual({
+      ok: true,
+      extension: 'png',
+    });
+    expect(validateAiUploadPhoto({ contentType: 'image/webp', size: 100 })).toEqual({
+      ok: true,
+      extension: 'webp',
+    });
+    expect(validateAiUploadPhoto({ contentType: 'image/gif', size: 100 }).ok).toBe(
+      false,
+    );
+    expect(validateAiUploadPhoto({ contentType: 'image/png', size: 0 }).ok).toBe(
+      false,
+    );
+    expect(
+      validateAiUploadPhoto({ contentType: 'image/png', size: 5 * 1024 * 1024 + 1 })
+        .ok,
+    ).toBe(false);
+    expect(
+      validateAiUploadPhoto({ contentType: 'image/png', size: 5 * 1024 * 1024 }).ok,
+    ).toBe(true);
+  });
+
+  it('AIアップロード画像の保存先パスは events/{eventId}/ai-uploads/ 配下', () => {
+    expect(aiUploadStoragePath('event-1', 'a.jpg')).toBe(
+      'events/event-1/ai-uploads/a.jpg',
     );
   });
 });

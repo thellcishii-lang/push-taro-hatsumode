@@ -547,6 +547,38 @@ export function appIconPhotoStoragePath(
   return `events/${eventId}/app-icons/${fileName}`;
 }
 
+// ─── 純粋関数: AI連携の画像アップロード検証 ───
+
+/** AI連携でアップロードする画像1枚の上限サイズ（クーポン画像と同じ 5MB）。 */
+export const AI_UPLOAD_PHOTO_MAX_BYTES = COUPON_PHOTO_MAX_BYTES;
+
+/** 受け付けるAIアップロード画像の Content-Type と拡張子の対応。 */
+export const AI_UPLOAD_PHOTO_EXTENSIONS = COUPON_PHOTO_EXTENSIONS;
+
+export type AiUploadPhotoValidation = CouponPhotoValidation;
+
+/**
+ * AI連携の画像アップロードの検証（純粋関数）。クーポン画像
+ * （validateCouponPhoto）と同じ規則（jpg/png/webp のみ、1枚5MBまで）
+ * なので、そのまま委譲する。AI が https の URL を用意しなくても、
+ * 画像そのものを送って差し替えられるようにするための入口
+ * （/api/ai/v1/... の images エンドポイント）が保存前に呼ぶ。
+ */
+export function validateAiUploadPhoto(input: {
+  contentType: string;
+  size: number;
+}): AiUploadPhotoValidation {
+  return validateCouponPhoto(input);
+}
+
+/** AI連携でアップロードした画像の保存先パス（クーポン画像と同じ並び）。 */
+export function aiUploadStoragePath(
+  eventId: string,
+  fileName: string,
+): string {
+  return `events/${eventId}/ai-uploads/${fileName}`;
+}
+
 export interface EventClaim {
   id: string;
   memberId: string;
