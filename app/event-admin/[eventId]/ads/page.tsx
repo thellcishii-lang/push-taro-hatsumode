@@ -100,6 +100,9 @@ interface AdminAdsApplicationItem {
 
 const VIOLET = '#B3352B';
 
+/** 広告主一覧で既定表示する件数（残りはアコーディオンに畳む）。 */
+const ADVERTISER_PREVIEW_COUNT = 2;
+
 const containerStyle: React.CSSProperties = {
   padding: '20px 16px 48px',
   maxWidth: 880,
@@ -307,6 +310,8 @@ export default function EventAdsAdminPage() {
   const [advertiserEmail, setAdvertiserEmail] = useState('');
   const [advertiserMessage, setAdvertiserMessage] = useState('');
   const [addingAdvertiser, setAddingAdvertiser] = useState(false);
+  // 広告主一覧のアコーディオンの開閉（既定は先頭2社だけ表示）。
+  const [advertisersExpanded, setAdvertisersExpanded] = useState(false);
   const [togglingApplication, setTogglingApplication] = useState(false);
 
   useEffect(() => {
@@ -506,6 +511,12 @@ export default function EventAdsAdminPage() {
   }
 
   const paidRequired = adsPrice !== null && adsPrice > 0;
+  // 広告主一覧は先頭 ADVERTISER_PREVIEW_COUNT 社だけを既定表示し、
+  // 残りはアコーディオンに畳む（出店者一覧と同じ形）。
+  const visibleAdvertisers = advertisersExpanded
+    ? advertisers
+    : advertisers.slice(0, ADVERTISER_PREVIEW_COUNT);
+  const hiddenAdvertiserCount = advertisers.length - ADVERTISER_PREVIEW_COUNT;
   const pendingItems = ads.filter((item) => item.ad.pending);
   const liveItems = ads.filter((item) => item.ad.live);
 
@@ -713,7 +724,8 @@ export default function EventAdsAdminPage() {
           {adminText(locale, 'adsNoAdvertisers')}
         </p>
       ) : (
-        advertisers.map((advertiser) => (
+        <>
+        {visibleAdvertisers.map((advertiser) => (
           <article
             key={advertiser.exhibitorId}
             style={{ ...cardStyle, padding: '14px 20px', marginTop: 10 }}
@@ -749,7 +761,32 @@ export default function EventAdsAdminPage() {
             </div>
             {paymentBlock(advertiser)}
           </article>
-        ))
+        ))}
+        {advertisers.length > ADVERTISER_PREVIEW_COUNT && (
+          <button
+            type="button"
+            aria-expanded={advertisersExpanded}
+            onClick={() => setAdvertisersExpanded((v) => !v)}
+            style={{
+              display: 'block',
+              width: '100%',
+              padding: '11px 0',
+              background: 'none',
+              border: 'none',
+              color: VIOLET,
+              fontSize: 13.5,
+              fontWeight: 700,
+              cursor: 'pointer',
+            }}
+          >
+            {advertisersExpanded
+              ? adminText(locale, 'exhibitorShowLess')
+              : adminText(locale, 'exhibitorShowMore', {
+                  count: String(hiddenAdvertiserCount),
+                })}
+          </button>
+        )}
+        </>
       )}
       <div style={{ ...cardStyle, padding: '16px 20px', marginTop: 12 }}>
         <div style={{ fontWeight: 800, fontSize: 15, marginBottom: 12 }}>
