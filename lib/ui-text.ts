@@ -4813,6 +4813,30 @@ export const ADMIN_TEXT = {
     zh: '设置访客页面是否显示御神签和扭蛋，并设置扭蛋奖品。两者在活动期间每人只能参与一次。',
     ko: '방문자 화면에 표시할 오미쿠지와 가챠의 사용 여부와 가챠 경품을 설정합니다. 둘 다 기간 중 1인 1회만 가능합니다.',
   },
+  omikujiSettingsTitle: {
+    ja: 'おみくじ設定',
+    en: 'Omikuji settings',
+    zh: '御神签设置',
+    ko: '오미쿠지 설정',
+  },
+  omikujiSettingsNote: {
+    ja: '参拝者画面に出すおみくじの使う・使わないと、年始プッシュの自動送信を設定します。おみくじは期間中1人1回だけです。',
+    en: 'Choose whether the omikuji appears on the visitor screen, and whether the New Year push is sent automatically. The omikuji can be drawn once per person during the season.',
+    zh: '设置访客页面是否显示御神签，以及是否自动发送新年推送。御神签在活动期间每人只能抽一次。',
+    ko: '방문자 화면에 표시할 오미쿠지의 사용 여부와 새해 푸시 자동 발송을 설정합니다. 오미쿠지는 기간 중 1인 1회만 가능합니다.',
+  },
+  gachaSettingsTitle: {
+    ja: 'ガチャ設定',
+    en: 'Gacha settings',
+    zh: '扭蛋设置',
+    ko: '가챠 설정',
+  },
+  gachaSettingsNote: {
+    ja: '参拝者画面に出すガチャの使う・使わないと、ガチャの景品を設定します。ガチャは期間中1人1回だけです。',
+    en: 'Choose whether the gacha appears on the visitor screen, and set the gacha prizes. The gacha can be played once per person during the season.',
+    zh: '设置访客页面是否显示扭蛋，并设置扭蛋奖品。扭蛋在活动期间每人只能参与一次。',
+    ko: '방문자 화면에 표시할 가챠의 사용 여부와 가챠 경품을 설정합니다. 가챠는 기간 중 1인 1회만 가능합니다.',
+  },
   omikujiEnabledLabel: {
     ja: 'おみくじを使う',
     en: 'Use omikuji',
@@ -5496,6 +5520,30 @@ export const ADMIN_TEXT = {
     en: 'Ad settings saved',
     zh: '已保存广告设置',
     ko: '광고 설정을 저장했습니다',
+  },
+  adsStatusOn: {
+    ja: 'オン',
+    en: 'On',
+    zh: '开',
+    ko: '켬',
+  },
+  adsStatusOff: {
+    ja: 'オフ',
+    en: 'Off',
+    zh: '关',
+    ko: '끔',
+  },
+  adsSettingsSavedOn: {
+    ja: '広告設定を保存しました（広告はオンです）',
+    en: 'Ad settings saved (ads are on)',
+    zh: '已保存广告设置（广告为开）',
+    ko: '광고 설정을 저장했습니다(광고 켬)',
+  },
+  adsSettingsSavedOff: {
+    ja: '広告設定を保存しました（広告はオフです）',
+    en: 'Ad settings saved (ads are off)',
+    zh: '已保存广告设置（广告为关）',
+    ko: '광고 설정을 저장했습니다(광고 끔)',
   },
   exhibitorKindLabel: {
     ja: '種別',
