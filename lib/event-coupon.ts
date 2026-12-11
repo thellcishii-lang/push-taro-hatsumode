@@ -853,15 +853,16 @@ export async function setExhibitorCouponPaid(
 
 export type ShopCouponSubmissionDecision =
   | { allowed: true; pendingApproval: boolean }
-  | { allowed: false; reason: 'coupons-disabled' | 'coupon-not-paid' };
+  | { allowed: false; reason: 'coupons-disabled' };
 
 /**
  * お店（出店者）がクーポンを出せるかと、出した場合に認証待ちに
  * なるかの判定（純粋関数・テスト対象）。イベントのクーポン設定
  * （lib/event.ts の CouponSettings）が正本:
  * - 仕組み全体がオフなら出せない。
- * - 方式「課金」では、クーポン課金の対象（couponPaid）のお店だけが
- *   出せる。
+ * - 方式「課金」では、未入金（couponPaid でない）のお店もクーポンは
+ *   作れる。ただし認証待ちのまま公開されず、入金（Stripe 自動／
+ *   主催者の手動確認）後に主催者が認証して初めて公開される。
  * - 方式「認証オン」と「課金」は主催者の認証待ちになる。
  *   「そのまま公開」は即公開。
  * 主催者の作成はこの判定を通らない（従来どおり即公開）。
@@ -870,16 +871,26 @@ export function evaluateShopCouponSubmission(
   settings: CouponSettings,
   exhibitor: Pick<EventExhibitor, 'couponPaid'>,
 ): ShopCouponSubmissionDecision {
+  void exhibitor;
   if (!settings.enabled) {
     return { allowed: false, reason: 'coupons-disabled' };
-  }
-  if (settings.mode === 'paid' && !exhibitor.couponPaid) {
-    return { allowed: false, reason: 'coupon-not-paid' };
   }
   return {
     allowed: true,
     pendingApproval: settings.mode !== 'immediate',
   };
+}
+
+/**
+ * 投稿方式「課金」で未入金のため、まだ公開できない店舗かどうか
+ * （純粋関数・テスト対象）。クーポン一覧のグレーアウト表示と
+ * 認証可否・公開カタログの可視判定で共通に使う。
+ */
+export function isCouponPostingUnpaid(
+  settings: CouponSettings,
+  exhibitor: { couponPaid?: boolean },
+): boolean {
+  return settings.mode === 'paid' && !exhibitor.couponPaid;
 }
 
 /**
@@ -890,20 +901,37 @@ export function evaluateShopCouponSubmission(
  */
 export function visibleCatalogCoupons(
   coupons: EventCoupon[],
-  exhibitors: Array<Pick<EventExhibitor, 'id' | 'billingSuspended'>>,
+  exhibitors: Array<
+    Pick<EventExhibitor, 'id' | 'billingSuspended'> & {
+      couponPaid?: boolean;
+    }
+  >,
+  settings?: CouponSettings,
 ): EventCoupon[] {
   const suspendedIds = new Set(
     exhibitors.filter((e) => e.billingSuspended).map((e) => e.id),
   );
+  // 投稿方式「課金」で未入金の店舗のクーポンは、認証済みでも公開しない
+  // （入金後に自動で戻る）。
+  const unpaidIds = new Set(
+    settings
+      ? exhibitors
+          .filter((e) => isCouponPostingUnpaid(settings, e))
+          .map((e) => e.id)
+      : [],
+  );
   if (
     suspendedIds.size === 0 &&
+    unpaidIds.size === 0 &&
     !coupons.some((coupon) => coupon.pendingApproval)
   ) {
     return coupons;
   }
   return coupons.filter(
     (coupon) =>
-      !coupon.pendingApproval && !suspendedIds.has(coupon.exhibitorId),
+      !coupon.pendingApproval &&
+      !suspendedIds.has(coupon.exhibitorId) &&
+      !unpaidIds.has(coupon.exhibitorId),
   );
 }
 

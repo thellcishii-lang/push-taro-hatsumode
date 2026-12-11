@@ -24,6 +24,10 @@ vi.mock('@/lib/firebase-admin', () => ({
   db: {},
 }));
 
+vi.mock('@/lib/event-ads', () => ({
+  listAdPlacements: vi.fn(async () => new Map()),
+}));
+
 vi.mock('@/lib/event-billing', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/event-billing')>();
   return {

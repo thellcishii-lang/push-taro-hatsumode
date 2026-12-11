@@ -8,10 +8,12 @@ import { NextResponse } from 'next/server';
 import { db } from '@/lib/firebase-admin';
 import { requireEventOwner } from '@/lib/event-auth';
 import { listExhibitors } from '@/lib/event-coupon';
+import { listAdPlacements } from '@/lib/event-ads';
 import {
   buildBillingSummaryCsv,
   findEnabledBillingOrganizer,
   listBillingPayments,
+  manualAdPaymentRecords,
   summarizeBillingPayments,
 } from '@/lib/event-billing';
 
@@ -33,12 +35,16 @@ export async function GET(
     return NextResponse.json({ error: '見つかりません' }, { status: 404 });
   }
 
-  const [exhibitors, payments] = await Promise.all([
+  const [exhibitors, payments, placements] = await Promise.all([
     listExhibitors(eventId),
     listBillingPayments(db, eventId, SUMMARY_LIMIT),
+    listAdPlacements(eventId),
   ]);
   const csv = buildBillingSummaryCsv(
-    summarizeBillingPayments(payments, exhibitors),
+    summarizeBillingPayments(
+      [...payments, ...manualAdPaymentRecords([...placements.values()], payments)],
+      exhibitors,
+    ),
   );
 
   return new NextResponse(csv, {

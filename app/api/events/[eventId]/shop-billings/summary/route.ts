@@ -7,9 +7,11 @@ import { NextResponse } from 'next/server';
 import { db } from '@/lib/firebase-admin';
 import { requireEventOwner } from '@/lib/event-auth';
 import { listExhibitors } from '@/lib/event-coupon';
+import { listAdPlacements } from '@/lib/event-ads';
 import {
   findEnabledBillingOrganizer,
   listBillingPayments,
+  manualAdPaymentRecords,
   summarizeBillingPayments,
 } from '@/lib/event-billing';
 
@@ -31,11 +33,16 @@ export async function GET(
     return NextResponse.json({ error: '見つかりません' }, { status: 404 });
   }
 
-  const [exhibitors, payments] = await Promise.all([
+  const [exhibitors, payments, placements] = await Promise.all([
     listExhibitors(eventId),
     listBillingPayments(db, eventId, SUMMARY_LIMIT),
+    listAdPlacements(eventId),
   ]);
-  const summary = summarizeBillingPayments(payments, exhibitors);
+  // 広告の手動入金確認も集計に入れる（Stripe 分は二重計上しない）。
+  const summary = summarizeBillingPayments(
+    [...payments, ...manualAdPaymentRecords([...placements.values()], payments)],
+    exhibitors,
+  );
 
   return NextResponse.json({
     summary,

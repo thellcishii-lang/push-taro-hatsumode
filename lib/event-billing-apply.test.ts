@@ -11,6 +11,8 @@ const mocks = vi.hoisted(() => ({
   findOrganizerByOwnerUid: vi.fn(),
   listEventsByOwner: vi.fn(),
   setExhibitorBillingSuspended: vi.fn(),
+  setExhibitorCouponPaid: vi.fn(),
+  getEvent: vi.fn(),
   stripeCustomersCreate: vi.fn(),
   stripeSessionsCreate: vi.fn(),
   stripeSubscriptionsCancel: vi.fn(),
@@ -23,10 +25,12 @@ vi.mock('./organizers', () => ({
 
 vi.mock('./event-store', () => ({
   listEventsByOwner: mocks.listEventsByOwner,
+  getEvent: mocks.getEvent,
 }));
 
 vi.mock('./event-coupon', () => ({
   setExhibitorBillingSuspended: mocks.setExhibitorBillingSuspended,
+  setExhibitorCouponPaid: mocks.setExhibitorCouponPaid,
 }));
 
 vi.mock('stripe', () => {
@@ -177,6 +181,8 @@ const SETTINGS_PATH = 'organizers/contract-1/billing/stripe';
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.setExhibitorBillingSuspended.mockResolvedValue(undefined);
+  mocks.setExhibitorCouponPaid.mockResolvedValue(undefined);
+  mocks.getEvent.mockResolvedValue(null);
   mocks.getOrganizer.mockResolvedValue({ contractId: 'contract-1', ownerUid: 'owner-1' });
   mocks.listEventsByOwner.mockResolvedValue([{ id: 'event-1' }, { id: 'event-2' }]);
 });
@@ -216,6 +222,35 @@ describe('applyStripeWebhookEffect: 一括払い', () => {
     const second = await applyStripeWebhookEffect(db, 'contract-1', event);
     expect(second).toEqual({ applied: false, duplicate: true });
     expect(mocks.setExhibitorBillingSuspended).toHaveBeenCalledTimes(1);
+  });
+
+  it('クーポン投稿方式「課金」では Stripe 入金でクーポン課金フラグが立つ', async () => {
+    mocks.getEvent.mockResolvedValue({
+      id: 'event-1',
+      couponSettings: { enabled: true, mode: 'paid' },
+    });
+    const { db } = createFakeDb({
+      [BILLING_PATH]: billingSeed({
+        billingType: 'one-time',
+        stripeSubscriptionId: null,
+        status: 'none',
+      }),
+    });
+    const event = stripeEvent('checkout.session.completed', {
+      mode: 'payment',
+      payment_status: 'paid',
+      amount_total: 8000,
+      payment_intent: 'pi_1',
+      customer: 'cus_1',
+      metadata: { eventId: 'event-1', exhibitorId: 'shop-1' },
+    });
+    const result = await applyStripeWebhookEffect(db, 'contract-1', event);
+    expect(result.applied).toBe(true);
+    expect(mocks.setExhibitorCouponPaid).toHaveBeenCalledWith(
+      'event-1',
+      'shop-1',
+      true,
+    );
   });
 
   it('charge.refunded（全額）で PaymentIntent から対象を特定し掲載を止める', async () => {

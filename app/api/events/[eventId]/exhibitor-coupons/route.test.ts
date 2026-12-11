@@ -159,7 +159,7 @@ describe('POST /api/events/[eventId]/exhibitor-coupons（お店のクーポン�
     expect(body.coupon.pendingApproval).toBe(true);
   });
 
-  it('課金（paid）は対象のお店だけが作れて、認証待ちになる', async () => {
+  it('課金（paid）は入金済みのお店が作れて、認証待ちになる', async () => {
     mocks.getEvent.mockResolvedValue(
       eventWithSettings({ enabled: true, mode: 'paid' }),
     );
@@ -172,13 +172,16 @@ describe('POST /api/events/[eventId]/exhibitor-coupons（お店のクーポン�
     );
   });
 
-  it('課金（paid）で対象外のお店は 403 で作れない', async () => {
+  it('課金（paid）で未入金のお店も作れて、認証待ちになる', async () => {
     mocks.getEvent.mockResolvedValue(
       eventWithSettings({ enabled: true, mode: 'paid' }),
     );
     const response = await POST(postRequest({ title: 'りんご飴' }), params());
-    expect(response.status).toBe(403);
-    expect(mocks.createCoupon).not.toHaveBeenCalled();
+    expect(response.status).toBe(201);
+    expect(mocks.createCoupon).toHaveBeenCalledWith(
+      EVENT_ID,
+      expect.objectContaining({ pendingApproval: true }),
+    );
   });
 
   it('全体オフは 403 で作れない', async () => {

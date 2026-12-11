@@ -47,7 +47,7 @@ export async function GET(
     event && (await isAdsOptionEnabledForEvent(event))
       ? publishedAdCouponIdsRaw
       : new Set<string>();
-  const active = visibleCatalogCoupons(allCoupons, exhibitors).filter(
+  const active = visibleCatalogCoupons(allCoupons, exhibitors, event?.couponSettings).filter(
     (coupon) =>
       coupon.active &&
       (!adLinkedCouponIds.has(coupon.id) ||

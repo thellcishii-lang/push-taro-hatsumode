@@ -384,6 +384,36 @@ describe('消込ページ URL', () => {
     expect(reissued.html).toContain(`${APP_ORIGIN}/e/${EVENT_ID}/redeem`);
     expect(reissued.html).toContain('ログインIDは ご登録のメールアドレスです');
   });
+
+  it('広告主向けメールは「広告主」表記になる（お店は「出店者」のまま）', () => {
+    const advertiser = buildExhibitorPasswordEmail({
+      exhibitorName: 'テスト広告主',
+      eventId: EVENT_ID,
+      code: 'ABCDEFGHJK',
+      kind: 'advertiser',
+    });
+    expect(advertiser.subject).toBe('広告主ログイン用パスワードのお知らせ');
+    expect(advertiser.html).toContain('広告主として登録されました');
+    expect(advertiser.html).not.toContain('出店者');
+    const reissued = buildExhibitorPasswordReissueEmail({
+      exhibitorName: 'テスト広告主',
+      eventId: EVENT_ID,
+      code: 'ABCDEFGHJK',
+      kind: 'advertiser',
+    });
+    expect(reissued.subject).toBe(
+      '広告主ログイン用パスワード再発行のお知らせ',
+    );
+    expect(reissued.html).not.toContain('出店者');
+    const shop = buildExhibitorPasswordEmail({
+      exhibitorName: 'テスト出店者',
+      eventId: EVENT_ID,
+      code: 'ABCDEFGHJK',
+      kind: 'shop',
+    });
+    expect(shop.subject).toBe('出店者ログイン用パスワードのお知らせ');
+    expect(shop.html).toContain('出店者として登録されました');
+  });
 });
 
 describe('authenticateExhibitor', () => {
