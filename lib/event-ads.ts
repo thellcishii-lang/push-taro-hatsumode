@@ -945,6 +945,14 @@ export interface AdminAdvertiserEntry {
   exhibitorId: string;
   name: string;
   email: string | null;
+  /** パスワード（アクセスコード）発行済みかどうか。出店者一覧のバッジと同じ。 */
+  hasAccessCode: boolean;
+  /** 広告主ページのトップ画像。未設定は null（編集フォームの初期値）。 */
+  imageUrl: string | null;
+  /** 広告主ページの紹介セクション（最大3段。編集フォームの初期値）。 */
+  introSections: ExhibitorIntroSection[];
+  /** 会社情報（編集フォームの初期値）。 */
+  company: ExhibitorCompany;
   /** 広告の状態（未申請 / 承認待ち / 掲載中・承認済み） */
   adStatus: ShopAdStatus;
   /** ログインできるかどうか（広告主応募の支払い待ちは false） */
@@ -978,6 +986,15 @@ export async function listAdvertisersForAdmin(
         typeof doc.data().email === 'string' && doc.data().email
           ? doc.data().email
           : null,
+      hasAccessCode:
+        typeof doc.data().accessCode === 'string' &&
+        doc.data().accessCode.length > 0,
+      imageUrl:
+        typeof doc.data().imageUrl === 'string' && doc.data().imageUrl
+          ? doc.data().imageUrl
+          : null,
+      introSections: parseIntroSections(doc.data().introSections, 'advertiser'),
+      company: parseExhibitorCompany(doc.data().company),
       adStatus: adStatusOf(parseShopAd(doc.data().ad)),
       loginEnabled: doc.data().loginEnabled !== false,
       placement: placements.get(doc.id) ?? null,

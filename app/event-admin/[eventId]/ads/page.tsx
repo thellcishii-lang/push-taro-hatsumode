@@ -11,7 +11,7 @@
 // 広告設定（オン/オフ・掲載枠数・料金）と広告オプションの申し込みも
 // ここに置く（2026-12-11、参拝者画面設定から移設。「広告は広告のところ」）。
 // ログイン後は共通シェル（components/AdminShell）を使う。
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import {
   User,
@@ -39,6 +39,12 @@ import { AdminShell } from '@/components/AdminShell';
 import { CapWarningBanner } from '@/components/CapWarningBanner';
 import { AdminNav } from '../AdminNav';
 import { AdsEnabledToggle } from '@/components/AdsEnabledToggle';
+import CouponImagePicker from '@/components/CouponImagePicker';
+import ExhibitorIntroSectionsEditor from '@/components/ExhibitorIntroSectionsEditor';
+import type {
+  ExhibitorCompany,
+  ExhibitorIntroSection,
+} from '@/lib/event-coupon';
 import { OptionApplyBlock } from '@/components/OptionApplyBlock';
 
 interface AdCouponContent {
@@ -82,6 +88,11 @@ interface AdminAdvertiserItem {
   exhibitorId: string;
   name: string;
   email: string | null;
+  /** パスワード発行済みかどうか（出店者一覧のバッジと同じ）。 */
+  hasAccessCode: boolean;
+  imageUrl: string | null;
+  introSections: ExhibitorIntroSection[];
+  company: ExhibitorCompany;
   adStatus: 'none' | 'pending' | 'live';
   loginEnabled: boolean;
   placement: AdPlacement | null;
@@ -200,6 +211,33 @@ const paymentSubButtonStyle: React.CSSProperties = {
   cursor: 'pointer',
 };
 
+function linkBadgeStyle(linked: boolean): React.CSSProperties {
+  return {
+    display: 'inline-block',
+    padding: '3px 12px',
+    fontSize: 12,
+    fontWeight: 700,
+    borderRadius: 999,
+    whiteSpace: 'nowrap',
+    ...(linked
+      ? { backgroundColor: '#D9F5E3', color: '#15803d' }
+      : { backgroundColor: '#E8EAF1', color: '#5B6472' }),
+  };
+}
+
+/** 一覧の行ボタン（出店者一覧と同じ丸ボタン）。 */
+const rowButtonStyle: React.CSSProperties = {
+  padding: '5px 12px',
+  fontSize: 12.5,
+  fontWeight: 600,
+  borderRadius: 999,
+  border: '1px solid #D9D4EC',
+  backgroundColor: '#ffffff',
+  color: VIOLET,
+  cursor: 'pointer',
+  whiteSpace: 'nowrap',
+};
+
 const badgeStyle = (bg: string): React.CSSProperties => ({
   backgroundColor: bg,
   color: '#ffffff',
@@ -314,6 +352,32 @@ export default function EventAdsAdminPage() {
   const [advertiserEmail, setAdvertiserEmail] = useState('');
   const [advertiserMessage, setAdvertiserMessage] = useState('');
   const [addingAdvertiser, setAddingAdvertiser] = useState(false);
+  // パスワード再発行中の広告主（出店者一覧と同じ再発行APIを使う）。
+  const [reissuingId, setReissuingId] = useState<string | null>(null);
+  // 広告主の編集（行の下に開くインラインフォーム。出店者一覧と同じ形）と削除。
+  const [editingAdvertiserId, setEditingAdvertiserId] = useState<string | null>(null);
+  const [editForm, setEditForm] = useState<{
+    name: string;
+    email: string;
+    imageUrl: string | null;
+    introSections: ExhibitorIntroSection[];
+    company: {
+      overview: string;
+      address: string;
+      url: string;
+      email: string;
+      phone: string;
+    };
+  }>({
+    name: '',
+    email: '',
+    imageUrl: null,
+    introSections: [],
+    company: { overview: '', address: '', url: '', email: '', phone: '' },
+  });
+  const [editError, setEditError] = useState('');
+  const [editSaving, setEditSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   // 広告主一覧のアコーディオンの開閉（既定は先頭2社だけ表示）。
   const [advertisersExpanded, setAdvertisersExpanded] = useState(false);
   const [togglingApplication, setTogglingApplication] = useState(false);
@@ -441,6 +505,147 @@ export default function EventAdsAdminPage() {
       setAddingAdvertiser(false);
     }
   };
+
+  // 広告主のパスワード再発行。再発行すると旧パスワードは即失効し、
+  // 新パスワードが登録メールへ送られる（広告主表記のメール。出店者と
+  // 同じAPI・同じ仕組み）。メール未登録なら、その場で入力してもらう。
+  const handleReissueAdvertiser = async (advertiser: AdminAdvertiserItem) => {
+    if (!window.confirm(adminText(locale, 'advertiserReissueConfirm'))) return;
+    let email = advertiser.email;
+    if (!email) {
+      const entered = window.prompt(adminText(locale, 'exhibitorEmailPrompt'));
+      if (!entered || !entered.trim()) return;
+      email = entered.trim();
+    }
+    setReissuingId(advertiser.exhibitorId);
+    setActionMessage('');
+    try {
+      const result = await callApi(
+        `/api/events/${eventId}/exhibitors/${advertiser.exhibitorId}/password`,
+        {
+          method: 'POST',
+          body: JSON.stringify(email !== advertiser.email ? { email } : {}),
+        },
+      );
+      setActionMessage(
+        adminText(
+          locale,
+          result?.mailSent === false
+            ? 'exhibitorReissueMailFailed'
+            : 'exhibitorReissued',
+        ),
+      );
+      await loadAds();
+    } catch (e) {
+      setActionMessage(
+        e instanceof Error ? e.message : adminText(locale, 'exhibitorReissueFailed'),
+      );
+    } finally {
+      setReissuingId(null);
+    }
+  };
+
+  // 広告主の編集フォームを開く（現在の値を入れた状態で）。
+  const handleStartEditAdvertiser = (advertiser: AdminAdvertiserItem) => {
+    setEditingAdvertiserId(advertiser.exhibitorId);
+    setEditForm({
+      name: advertiser.name,
+      email: advertiser.email ?? '',
+      imageUrl: advertiser.imageUrl ?? null,
+      introSections: advertiser.introSections ?? [],
+      company: {
+        overview: advertiser.company?.overview ?? '',
+        address: advertiser.company?.address ?? '',
+        url: advertiser.company?.url ?? '',
+        email: advertiser.company?.email ?? '',
+        phone: advertiser.company?.phone ?? '',
+      },
+    });
+    setEditError('');
+    setActionMessage('');
+  };
+
+  // 広告主の編集を保存する（出店者と同じAPI。種類は広告主のまま）。
+  // パスワードは変わらない（サーバー側で触らない）。
+  const handleSaveAdvertiser = async (advertiser: AdminAdvertiserItem) => {
+    setEditSaving(true);
+    setEditError('');
+    try {
+      await callApi(`/api/events/${eventId}/exhibitors`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          exhibitorId: advertiser.exhibitorId,
+          name: editForm.name,
+          email: editForm.email,
+          kind: 'advertiser',
+          imageUrl: editForm.imageUrl,
+          introSections: editForm.introSections,
+          company: editForm.company,
+        }),
+      });
+      setEditingAdvertiserId(null);
+      setActionMessage(adminText(locale, 'advertiserUpdated'));
+      await loadAds();
+    } catch (e) {
+      setEditError(
+        e instanceof Error ? e.message : adminText(locale, 'advertiserUpdateFailed'),
+      );
+    } finally {
+      setEditSaving(false);
+    }
+  };
+
+  // 広告主の削除。履歴（クーポン・店舗課金・広告）がある広告主はサーバーが
+  // 409 で理由を返して断るので、その理由をそのまま出す。
+  const handleDeleteAdvertiser = async (advertiser: AdminAdvertiserItem) => {
+    if (
+      !window.confirm(
+        adminText(locale, 'advertiserDeleteConfirm', { name: advertiser.name }),
+      )
+    )
+      return;
+    setDeletingId(advertiser.exhibitorId);
+    setActionMessage('');
+    try {
+      await callApi(`/api/events/${eventId}/exhibitors`, {
+        method: 'DELETE',
+        body: JSON.stringify({ exhibitorId: advertiser.exhibitorId }),
+      });
+      if (editingAdvertiserId === advertiser.exhibitorId)
+        setEditingAdvertiserId(null);
+      setActionMessage(adminText(locale, 'advertiserDeleted'));
+      await loadAds();
+    } catch (e) {
+      setActionMessage(
+        e instanceof Error ? e.message : adminText(locale, 'advertiserDeleteFailed'),
+      );
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  // 広告主ページ画像のアップロード（出店者と同じAPI）。
+  const uploadAdvertiserPhoto = useCallback(
+    async (file: File): Promise<string> => {
+      if (!user) throw new Error(adminText(locale, 'loginRequired'));
+      const idToken = await user.getIdToken();
+      const form = new FormData();
+      form.append('file', file);
+      const res = await fetch(`/api/events/${eventId}/exhibitors/photo`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${idToken}` },
+        body: form,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || typeof data.url !== 'string') {
+        throw new Error(
+          data.error ?? adminText(locale, 'couponImageUploadFailed'),
+        );
+      }
+      return data.url as string;
+    },
+    [user, eventId, locale],
+  );
 
   const handleToggleApplication = async (enabled: boolean) => {
     setTogglingApplication(true);
@@ -836,41 +1041,359 @@ export default function EventAdsAdminPage() {
       ) : (
         <>
         {visibleAdvertisers.map((advertiser) => (
+          <Fragment key={advertiser.exhibitorId}>
           <article
-            key={advertiser.exhibitorId}
             style={{ ...cardStyle, padding: '14px 20px', marginTop: 10 }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <span style={{ fontWeight: 800, fontSize: 15 }}>{advertiser.name}</span>
-              <span
-                style={badgeStyle(
-                  advertiser.adStatus === 'live'
-                    ? '#16a34a'
-                    : advertiser.adStatus === 'pending'
-                      ? '#d97706'
-                      : '#64748b',
-                )}
-              >
-                {adminText(
-                  locale,
-                  advertiser.adStatus === 'live'
-                    ? 'adsAdvertiserStatusLive'
-                    : advertiser.adStatus === 'pending'
-                      ? 'adsAdvertiserStatusPending'
-                      : 'adsAdvertiserStatusNone',
-                )}
-              </span>
-              {!advertiser.loginEnabled && (
-                <span style={badgeStyle('#b91c1c')}>
-                  {adminText(locale, 'adsAdvertiserLoginDisabledBadge')}
+            {/* 出店者一覧と同じ形: 左に名前＋メール、右にバッジと操作ボタン */}
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 8,
+                flexWrap: 'wrap',
+                fontSize: 14,
+              }}
+            >
+              <span style={{ minWidth: 0 }}>
+                <span style={{ fontWeight: 600, display: 'block' }}>
+                  {advertiser.name}
                 </span>
-              )}
-              {advertiser.email && (
-                <span style={{ fontSize: 12.5, color: '#64748b' }}>{advertiser.email}</span>
-              )}
+                <span
+                  style={{
+                    display: 'block',
+                    fontSize: 12,
+                    color: '#64748b',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {advertiser.email ?? ''}
+                </span>
+              </span>
+              <span
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  flexWrap: 'wrap',
+                }}
+              >
+                <span
+                  style={badgeStyle(
+                    advertiser.adStatus === 'live'
+                      ? '#16a34a'
+                      : advertiser.adStatus === 'pending'
+                        ? '#d97706'
+                        : '#64748b',
+                  )}
+                >
+                  {adminText(
+                    locale,
+                    advertiser.adStatus === 'live'
+                      ? 'adsAdvertiserStatusLive'
+                      : advertiser.adStatus === 'pending'
+                        ? 'adsAdvertiserStatusPending'
+                        : 'adsAdvertiserStatusNone',
+                  )}
+                </span>
+                {!advertiser.loginEnabled && (
+                  <span style={badgeStyle('#b91c1c')}>
+                    {adminText(locale, 'adsAdvertiserLoginDisabledBadge')}
+                  </span>
+                )}
+                <span style={linkBadgeStyle(advertiser.hasAccessCode)}>
+                  {advertiser.hasAccessCode
+                    ? adminText(locale, 'exhibitorHasPassword')
+                    : adminText(locale, 'exhibitorNoPassword')}
+                </span>
+                <a
+                  href={`/e/${eventId}/advertisers/${advertiser.exhibitorId}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  style={{ ...rowButtonStyle, textDecoration: 'none' }}
+                >
+                  {adminText(locale, 'exhibitorViewPageButton')}
+                </a>
+                <button
+                  onClick={() => void handleReissueAdvertiser(advertiser)}
+                  disabled={reissuingId !== null}
+                  style={{
+                    ...rowButtonStyle,
+                    opacity: reissuingId !== null ? 0.6 : 1,
+                  }}
+                >
+                  {reissuingId === advertiser.exhibitorId && <ButtonSpinner />}
+                  {adminText(locale, 'exhibitorReissueButton')}
+                </button>
+                <button
+                  onClick={() => handleStartEditAdvertiser(advertiser)}
+                  disabled={editSaving}
+                  style={{
+                    ...rowButtonStyle,
+                    opacity: editSaving ? 0.6 : 1,
+                  }}
+                >
+                  {adminText(locale, 'exhibitorEditButton')}
+                </button>
+                <button
+                  onClick={() => void handleDeleteAdvertiser(advertiser)}
+                  disabled={deletingId !== null}
+                  style={{
+                    ...rowButtonStyle,
+                    color: '#b91c1c',
+                    opacity: deletingId !== null ? 0.6 : 1,
+                  }}
+                >
+                  {deletingId === advertiser.exhibitorId && <ButtonSpinner />}
+                  {adminText(locale, 'exhibitorDeleteButton')}
+                </button>
+              </span>
             </div>
             {paymentBlock(advertiser)}
+            {editingAdvertiserId === advertiser.exhibitorId && (
+              <div
+                style={{
+                  backgroundColor: '#F5F3FF',
+                  border: '1px solid #DDD6FE',
+                  borderRadius: 12,
+                  padding: 16,
+                  margin: '12px 0 2px',
+                }}
+              >
+                <label style={labelStyle}>
+                  {adminText(locale, 'adsAdvertiserNameLabel')}
+                  <input
+                    style={inputStyle}
+                    value={editForm.name}
+                    onChange={(e) =>
+                      setEditForm({ ...editForm, name: e.target.value })
+                    }
+                  />
+                </label>
+                <label style={labelStyle}>
+                  {adminText(locale, 'advertiserEmailLabel')}
+                  <input
+                    style={inputStyle}
+                    type="email"
+                    value={editForm.email}
+                    onChange={(e) =>
+                      setEditForm({ ...editForm, email: e.target.value })
+                    }
+                  />
+                </label>
+                <p style={{ fontSize: 12, color: '#64748b', marginBottom: 10 }}>
+                  {adminText(locale, 'exhibitorEditEmailNote')}
+                </p>
+                <div style={{ marginBottom: 12 }}>
+                  <CouponImagePicker
+                    imageUrl={editForm.imageUrl}
+                    onChange={(url) =>
+                      setEditForm({ ...editForm, imageUrl: url })
+                    }
+                    uploadFile={uploadAdvertiserPhoto}
+                    showUrlInput
+                    labels={{
+                      label: adminText(locale, 'exhibitorImageLabel'),
+                      select: adminText(locale, 'couponImageSelectButton'),
+                      remove: adminText(locale, 'couponImageRemoveButton'),
+                      uploading: adminText(locale, 'couponImageUploading'),
+                      uploadFailed: adminText(
+                        locale,
+                        'couponImageUploadFailed',
+                      ),
+                      urlLabel: adminText(locale, 'exhibitorImageUrlLabel'),
+                      urlPlaceholder: 'https://…',
+                    }}
+                  />
+                </div>
+                <div style={{ marginBottom: 12 }}>
+                  <p style={{ fontSize: 12, color: '#64748b', margin: 0 }}>
+                    {adminText(locale, 'exhibitorIntroNoteAdvertiser')}
+                  </p>
+                  <ExhibitorIntroSectionsEditor
+                    maxSections={3}
+                    sections={editForm.introSections}
+                    onChange={(introSections) =>
+                      setEditForm({ ...editForm, introSections })
+                    }
+                    uploadFile={uploadAdvertiserPhoto}
+                    pickerLabels={{
+                      select: adminText(locale, 'couponImageSelectButton'),
+                      remove: adminText(locale, 'couponImageRemoveButton'),
+                      uploading: adminText(locale, 'couponImageUploading'),
+                      uploadFailed: adminText(
+                        locale,
+                        'couponImageUploadFailed',
+                      ),
+                    }}
+                    labels={{
+                      sectionTitle: (index) =>
+                        adminText(locale, 'exhibitorIntroSectionTitle', {
+                          n: String(index + 1),
+                        }),
+                      imageUrlLabel: adminText(
+                        locale,
+                        'exhibitorIntroImageUrlLabel',
+                      ),
+                      textLabel: adminText(
+                        locale,
+                        'exhibitorIntroTextLabel',
+                      ),
+                      addButton: adminText(
+                        locale,
+                        'exhibitorIntroAddButton',
+                      ),
+                      removeButton: adminText(
+                        locale,
+                        'exhibitorIntroRemoveButton',
+                      ),
+                    }}
+                    inputStyle={inputStyle}
+                    labelStyle={labelStyle}
+                    disabled={editSaving}
+                  />
+                </div>
+                <div style={{ marginBottom: 12 }}>
+                  <p
+                    style={{
+                      fontSize: 13,
+                      fontWeight: 700,
+                      margin: '0 0 6px',
+                    }}
+                  >
+                    {adminText(locale, 'exhibitorCompanyTitle')}
+                  </p>
+                  <label style={labelStyle}>
+                    {adminText(locale, 'exhibitorCompanyOverviewLabel')}
+                    <textarea
+                      style={{ ...inputStyle, minHeight: 72 }}
+                      value={editForm.company.overview}
+                      maxLength={1000}
+                      onChange={(e) =>
+                        setEditForm({
+                          ...editForm,
+                          company: {
+                            ...editForm.company,
+                            overview: e.target.value,
+                          },
+                        })
+                      }
+                    />
+                  </label>
+                  <label style={labelStyle}>
+                    {adminText(locale, 'exhibitorCompanyAddressLabel')}
+                    <input
+                      style={inputStyle}
+                      value={editForm.company.address}
+                      maxLength={200}
+                      onChange={(e) =>
+                        setEditForm({
+                          ...editForm,
+                          company: {
+                            ...editForm.company,
+                            address: e.target.value,
+                          },
+                        })
+                      }
+                    />
+                  </label>
+                  <label style={labelStyle}>
+                    {adminText(locale, 'exhibitorCompanyUrlLabel')}
+                    <input
+                      style={inputStyle}
+                      value={editForm.company.url}
+                      placeholder="https://…"
+                      inputMode="url"
+                      onChange={(e) =>
+                        setEditForm({
+                          ...editForm,
+                          company: {
+                            ...editForm.company,
+                            url: e.target.value,
+                          },
+                        })
+                      }
+                    />
+                  </label>
+                  <label style={labelStyle}>
+                    {adminText(locale, 'exhibitorCompanyEmailLabel')}
+                    <input
+                      style={inputStyle}
+                      type="email"
+                      value={editForm.company.email}
+                      onChange={(e) =>
+                        setEditForm({
+                          ...editForm,
+                          company: {
+                            ...editForm.company,
+                            email: e.target.value,
+                          },
+                        })
+                      }
+                    />
+                  </label>
+                  <label style={labelStyle}>
+                    {adminText(locale, 'exhibitorCompanyPhoneLabel')}
+                    <input
+                      style={inputStyle}
+                      value={editForm.company.phone}
+                      inputMode="tel"
+                      onChange={(e) =>
+                        setEditForm({
+                          ...editForm,
+                          company: {
+                            ...editForm.company,
+                            phone: e.target.value,
+                          },
+                        })
+                      }
+                    />
+                  </label>
+                </div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <button
+                    onClick={() => void handleSaveAdvertiser(advertiser)}
+                    disabled={
+                      editSaving ||
+                      !editForm.name.trim() ||
+                      !editForm.email.trim()
+                    }
+                    style={{
+                      ...primaryButtonStyle,
+                      padding: '9px 18px',
+                      fontSize: 13.5,
+                    }}
+                  >
+                    <span style={adminButtonContentStyle}>
+                      {editSaving && <ButtonSpinner />}
+                      {adminText(locale, 'saveButton')}
+                    </span>
+                  </button>
+                  <button
+                    onClick={() => setEditingAdvertiserId(null)}
+                    disabled={editSaving}
+                    style={{
+                      padding: '9px 18px',
+                      fontSize: 13.5,
+                      fontWeight: 600,
+                      borderRadius: 12,
+                      border: '1px solid #D9D4EC',
+                      backgroundColor: '#ffffff',
+                      color: VIOLET,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {adminText(locale, 'cancelButton')}
+                  </button>
+                </div>
+                {editError && <p style={adminErrorTextStyle}>{editError}</p>}
+              </div>
+            )}
           </article>
+          </Fragment>
         ))}
         {advertisers.length > ADVERTISER_PREVIEW_COUNT && (
           <button
@@ -911,7 +1434,7 @@ export default function EventAdsAdminPage() {
           />
         </label>
         <label style={labelStyle}>
-          {adminText(locale, 'exhibitorEmailLabel')}
+          {adminText(locale, 'advertiserEmailLabel')}
           <input
             style={inputStyle}
             type="email"
