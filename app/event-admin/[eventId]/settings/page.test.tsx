@@ -350,6 +350,41 @@ describe('イベント設定のオプションセクション', () => {
     expect(text).not.toContain('広告オプションが未契約のため');
     act(() => root.unmount());
   });
+
+  it('広告・おみくじ・ガチャは独立した見出しのセクションに分かれ、広告スイッチは状態文字で読める', async () => {
+    optionsPayload = {
+      billingOptionEnabled: true,
+      adsOptionEnabled: true,
+      billingPaymentLink: null,
+      adsPaymentLink: null,
+    };
+    const { container, root } = await renderPage();
+    const headings = [...container.querySelectorAll('h2')].map(
+      (h) => h.textContent,
+    );
+    expect(headings).toContain('広告設定');
+    expect(headings).toContain('おみくじ設定');
+    expect(headings).toContain('ガチャ設定');
+    expect(headings).not.toContain('おみくじ・ガチャ');
+    // 保存済み状態（adsEnabled: false）がスイッチと「オフ」文字で読める
+    const switches = [
+      ...container.querySelectorAll('button[role="switch"]'),
+    ] as HTMLButtonElement[];
+    expect(switches.length).toBe(2);
+    for (const sw of switches) {
+      expect(sw.getAttribute('aria-checked')).toBe('false');
+    }
+    expect(container.textContent).toContain('オフ');
+    // 押すと両方のスイッチがオン表示にそろう（状態は1つ）
+    await act(async () => {
+      switches[0].click();
+    });
+    for (const sw of switches) {
+      expect(sw.getAttribute('aria-checked')).toBe('true');
+    }
+    expect(container.textContent).toContain('オン');
+    act(() => root.unmount());
+  });
 });
 
 describe('イベント設定のホーム画面アイコンセクション', () => {

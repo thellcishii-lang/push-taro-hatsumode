@@ -152,6 +152,82 @@ const optionBadgeStyle = (contracted: boolean): React.CSSProperties => ({
 /** 申込対象のオプション種別（サーバー側 lib/option-apply の OptionApplyKind と同じ値）。 */
 type OptionApplyKind = 'billing' | 'ads';
 
+/**
+ * 広告のオン/オフ切り替え。小さいチェックボックスだけでは保存後に
+ * オンだかオフだか分からないという指摘（2026-12-11）を受け、スイッチの
+ * 形と「オン／オフ」の文字・色で現在の状態をそのまま読めるようにする。
+ * オプション欄と広告設定欄の両方で同じ部品を使う（状態は1つ）。
+ */
+function AdsEnabledToggle({
+  checked,
+  onChange,
+  label,
+  onText,
+  offText,
+}: {
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  label: string;
+  onText: string;
+  offText: string;
+}) {
+  return (
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 12,
+        flexWrap: 'wrap',
+      }}
+    >
+      <span style={{ fontSize: 13, fontWeight: 600 }}>{label}</span>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-label={label}
+        onClick={() => onChange(!checked)}
+        style={{
+          width: 56,
+          height: 32,
+          borderRadius: 999,
+          border: 'none',
+          backgroundColor: checked ? '#16a34a' : '#cbd5e1',
+          position: 'relative',
+          cursor: 'pointer',
+          flexShrink: 0,
+          padding: 0,
+        }}
+      >
+        <span
+          style={{
+            position: 'absolute',
+            top: 4,
+            left: checked ? 28 : 4,
+            width: 24,
+            height: 24,
+            borderRadius: '50%',
+            backgroundColor: '#ffffff',
+            transition: 'left 0.15s',
+          }}
+        />
+      </button>
+      <span
+        style={{
+          fontSize: 13,
+          fontWeight: 800,
+          padding: '3px 12px',
+          borderRadius: 999,
+          color: checked ? '#15803d' : '#64748b',
+          backgroundColor: checked ? '#dcfce7' : '#e2e8f0',
+        }}
+      >
+        {checked ? onText : offText}
+      </span>
+    </div>
+  );
+}
+
 export default function EventSettingsAdminPage() {
   const params = useParams<{ eventId: string }>();
   const eventId = params.eventId;
@@ -586,7 +662,9 @@ export default function EventSettingsAdminPage() {
         method: 'PATCH',
         body: JSON.stringify({ adsEnabled, adsSlots: slots, adsPrice: price }),
       });
-      setAdsMessage(adminText(locale, 'adsSettingsSaved'));
+      setAdsMessage(
+        adminText(locale, adsEnabled ? 'adsSettingsSavedOn' : 'adsSettingsSavedOff'),
+      );
     } catch (e) {
       setAdsMessage(
         e instanceof Error ? e.message : adminText(locale, 'funSettingsSaveFailed'),
@@ -902,9 +980,9 @@ export default function EventSettingsAdminPage() {
       </section>
 
       <section style={{ marginTop: 32 }}>
-        <h2 style={sectionTitleStyle}>{adminText(locale, 'funSettingsTitle')}</h2>
+        <h2 style={sectionTitleStyle}>{adminText(locale, 'omikujiSettingsTitle')}</h2>
         <p style={{ fontSize: 12.5, color: '#64748b', marginTop: 5 }}>
-          {adminText(locale, 'funSettingsNote')}
+          {adminText(locale, 'omikujiSettingsNote')}
         </p>
         <div style={{ ...cardStyle, marginTop: 12, padding: 24 }}>
           <div style={{ marginBottom: 16 }}>
@@ -933,6 +1011,26 @@ export default function EventSettingsAdminPage() {
               {adminText(locale, 'newYearPushEnabledNote')}
             </span>
           </div>
+          <button
+            onClick={() => void handleSaveFunSettings()}
+            disabled={funSaving}
+            style={{ ...primaryButtonStyle, marginTop: 8 }}
+          >
+            <span style={adminButtonContentStyle}>
+              {funSaving && <ButtonSpinner />}
+              {adminText(locale, 'funSettingsSaveButton')}
+            </span>
+          </button>
+          {funMessage && <p style={adminFeedbackStyle}>{funMessage}</p>}
+        </div>
+      </section>
+
+      <section style={{ marginTop: 32 }}>
+        <h2 style={sectionTitleStyle}>{adminText(locale, 'gachaSettingsTitle')}</h2>
+        <p style={{ fontSize: 12.5, color: '#64748b', marginTop: 5 }}>
+          {adminText(locale, 'gachaSettingsNote')}
+        </p>
+        <div style={{ ...cardStyle, marginTop: 12, padding: 24 }}>
           <div style={{ marginBottom: 16 }}>
             <label style={{ display: 'block', fontSize: 13, fontWeight: 600 }}>
               <input
@@ -1128,14 +1226,13 @@ export default function EventSettingsAdminPage() {
             )}
             {optionStatus?.adsOptionEnabled && (
               <div style={{ marginTop: 12 }}>
-                <label style={{ display: 'block', fontSize: 13, fontWeight: 600 }}>
-                  <input
-                    type="checkbox"
-                    checked={adsEnabled}
-                    onChange={(e) => setAdsEnabled(e.target.checked)}
-                  />{' '}
-                  {adminText(locale, 'adsEnabledLabel')}
-                </label>
+                <AdsEnabledToggle
+                  checked={adsEnabled}
+                  onChange={setAdsEnabled}
+                  label={adminText(locale, 'adsEnabledLabel')}
+                  onText={adminText(locale, 'adsStatusOn')}
+                  offText={adminText(locale, 'adsStatusOff')}
+                />
                 <button
                   onClick={() => void handleSaveAdsSettings()}
                   disabled={adsSaving}
@@ -1268,14 +1365,13 @@ export default function EventSettingsAdminPage() {
             </p>
           )}
           <div style={{ marginBottom: 16 }}>
-            <label style={{ display: 'block', fontSize: 13, fontWeight: 600 }}>
-              <input
-                type="checkbox"
-                checked={adsEnabled}
-                onChange={(e) => setAdsEnabled(e.target.checked)}
-              />{' '}
-              {adminText(locale, 'adsEnabledLabel')}
-            </label>
+            <AdsEnabledToggle
+              checked={adsEnabled}
+              onChange={setAdsEnabled}
+              label={adminText(locale, 'adsEnabledLabel')}
+              onText={adminText(locale, 'adsStatusOn')}
+              offText={adminText(locale, 'adsStatusOff')}
+            />
           </div>
           <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 16 }}>
             {adminText(locale, 'adsSlotsLabel')}
