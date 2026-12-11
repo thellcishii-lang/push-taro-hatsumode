@@ -5096,10 +5096,10 @@ export const ADMIN_TEXT = {
     ko: '쿠폰 한도 추가 구매',
   },
   couponOptionBody: {
-    ja: 'このイベントのクーポン上限は現在 {cap} 件です。必要な場合は、本家サイトで +100件（¥10,000）ずつ追加購入できます（上限500件）。',
-    en: 'This event currently allows up to {cap} coupons. If you need more, you can buy +100 slots (¥10,000) at a time on push-taro.com (max 500).',
-    zh: '该活动目前的优惠券上限为 {cap} 张。如有需要，可在 push-taro.com 以 +100张（¥10,000）为单位追加购买（上限500张）。',
-    ko: '이 이벤트의 쿠폰 상한은 현재 {cap}개입니다. 필요한 경우 push-taro.com에서 +100개(¥10,000) 단위로 추가 구매할 수 있습니다(상한 500개).',
+    ja: 'このイベントのクーポン上限は現在 {cap} 件です。必要な場合は、+100件（¥10,000）ずつ追加購入できます（上限500件）。',
+    en: 'This event currently allows up to {cap} coupons. If you need more, you can buy +100 slots (¥10,000) at a time (max 500).',
+    zh: '该活动目前的优惠券上限为 {cap} 张。如有需要，可以 +100张（¥10,000）为单位追加购买（上限500张）。',
+    ko: '이 이벤트의 쿠폰 상한은 현재 {cap}개입니다. 필요한 경우 +100개(¥10,000) 단위로 추가 구매할 수 있습니다(상한 500개).',
   },
   couponOptionButton: {
     ja: 'クーポン枠を追加購入（+100件 / ¥10,000）',
