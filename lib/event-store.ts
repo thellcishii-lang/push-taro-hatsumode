@@ -19,6 +19,7 @@ import {
   EVENT_SUBCOLLECTIONS,
   DEFAULT_AD_SLOTS,
   isValidAdsSlots,
+  normalizeAdsApplicationEnabled,
   normalizeAdsEnabled,
   normalizeAdsPrice,
   normalizeAdsSlots,
@@ -27,6 +28,7 @@ import {
   normalizeCouponSettings,
   normalizeEventLinks,
   normalizeGachaPrizes,
+  parseAdsApplicationEnabled,
   parseAdsEnabled,
   parseAdsPrice,
   parseAdsSlots,
@@ -86,6 +88,7 @@ function toEventConfig(id: string, data: FirebaseFirestore.DocumentData): EventC
     adsEnabled: parseAdsEnabled(data.adsEnabled),
     adsSlots: parseAdsSlots(data.adsSlots),
     adsPrice: parseAdsPrice(data.adsPrice),
+    adsApplicationEnabled: parseAdsApplicationEnabled(data.adsApplicationEnabled),
     // ホーム画面アイコンは未設定が既定。導入前のイベントには項目自体が無い
     appIconUrl: parseAppIconUrl(data.appIconUrl),
     // 表示名は未設定が既定。導入前のイベントには項目自体が無い
@@ -152,6 +155,9 @@ export async function createEvent(input: CreateEventInput): Promise<EventConfig>
   const adsEnabled = normalizeAdsEnabled(input.adsEnabled);
   const adsSlots = normalizeAdsSlots(input.adsSlots);
   const adsPrice = normalizeAdsPrice(input.adsPrice);
+  const adsApplicationEnabled = normalizeAdsApplicationEnabled(
+    input.adsApplicationEnabled,
+  );
   // ホーム画面アイコンは検証してから正規化した形で保存する
   const appIconUrl = normalizeAppIconUrl(input.appIconUrl);
   // 表示名は検証してから正規化した形で保存する
@@ -185,6 +191,7 @@ export async function createEvent(input: CreateEventInput): Promise<EventConfig>
     adsEnabled,
     adsSlots,
     adsPrice,
+    adsApplicationEnabled,
     appIconUrl,
     bandDisplayName,
     siteEnabled,
@@ -364,6 +371,7 @@ export type UpdateEventInput = Partial<
     | 'adsEnabled'
     | 'adsSlots'
     | 'adsPrice'
+    | 'adsApplicationEnabled'
     | 'appIconUrl'
     | 'bandDisplayName'
     | 'siteEnabled'
@@ -447,6 +455,10 @@ export async function updateEvent(
       : undefined;
   const adsPrice =
     patch.adsPrice !== undefined ? normalizeAdsPrice(patch.adsPrice) : undefined;
+  const adsApplicationEnabled =
+    patch.adsApplicationEnabled !== undefined
+      ? normalizeAdsApplicationEnabled(patch.adsApplicationEnabled)
+      : undefined;
   // ホーム画面アイコンは検証してから正規化した形で保存する
   const appIconUrl =
     patch.appIconUrl !== undefined
@@ -500,6 +512,7 @@ export async function updateEvent(
       ...(adsEnabled !== undefined ? { adsEnabled } : {}),
       ...(adsSlots !== undefined ? { adsSlots } : {}),
       ...(adsPrice !== undefined ? { adsPrice } : {}),
+      ...(adsApplicationEnabled !== undefined ? { adsApplicationEnabled } : {}),
       ...(appIconUrl !== undefined ? { appIconUrl } : {}),
       ...(bandDisplayName !== undefined ? { bandDisplayName } : {}),
       ...(siteEnabled !== undefined ? { siteEnabled } : {}),

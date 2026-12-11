@@ -8,6 +8,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   requireAiEditKey: vi.fn(),
   listAdsForAdmin: vi.fn(),
+  listAdvertisersForAdmin: vi.fn(),
+  listAdsApplications: vi.fn(),
   isAdsOptionEnabledForEvent: vi.fn(),
 }));
 
@@ -16,7 +18,11 @@ vi.mock('@/lib/event-auth', () => ({
 }));
 vi.mock('@/lib/event-ads', () => ({
   listAdsForAdmin: mocks.listAdsForAdmin,
+  listAdvertisersForAdmin: mocks.listAdvertisersForAdmin,
   isAdsOptionEnabledForEvent: mocks.isAdsOptionEnabledForEvent,
+}));
+vi.mock('@/lib/ads-applications', () => ({
+  listAdsApplications: mocks.listAdsApplications,
 }));
 
 import { GET } from './route';
@@ -67,9 +73,12 @@ beforeEach(() => {
       adsEnabled: true,
       adsSlots: 3,
       adsPrice: 10000,
+      adsApplicationEnabled: true,
     },
   });
   mocks.listAdsForAdmin.mockResolvedValue([AD_ENTRY]);
+  mocks.listAdvertisersForAdmin.mockResolvedValue([]);
+  mocks.listAdsApplications.mockResolvedValue([]);
   mocks.isAdsOptionEnabledForEvent.mockResolvedValue(true);
 });
 
@@ -94,6 +103,9 @@ describe('GET /api/ai/v1/events/[eventId]/ads', () => {
     expect(body.adsSlots).toBe(3);
     expect(body.adsPrice).toBe(10000);
     expect(body.adsOptionEnabled).toBe(true);
+    expect(body.advertisers).toEqual([]);
+    expect(body.applications).toEqual([]);
+    expect(body.adsApplicationEnabled).toBe(true);
     expect(mocks.listAdsForAdmin).toHaveBeenCalledWith(EVENT_ID);
   });
 });

@@ -63,6 +63,7 @@ const EDITABLE_FIELDS: Array<keyof UpdateEventInput> = [
   'adsEnabled',
   'adsSlots',
   'adsPrice',
+  'adsApplicationEnabled',
   'appIconUrl',
   'bandDisplayName',
   'couponSettings',

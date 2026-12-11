@@ -6,7 +6,12 @@
 // 広告オプションの状態も、管理画面と同じく一緒に返す。
 import { NextResponse } from 'next/server';
 import { requireAiEditKey } from '@/lib/event-auth';
-import { isAdsOptionEnabledForEvent, listAdsForAdmin } from '@/lib/event-ads';
+import {
+  isAdsOptionEnabledForEvent,
+  listAdsForAdmin,
+  listAdvertisersForAdmin,
+} from '@/lib/event-ads';
+import { listAdsApplications } from '@/lib/ads-applications';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,9 +23,16 @@ export async function GET(
   const guard = await requireAiEditKey(request, eventId);
   if ('error' in guard) return guard.error;
 
-  const ads = await listAdsForAdmin(eventId);
+  const [ads, advertisers, applications] = await Promise.all([
+    listAdsForAdmin(eventId),
+    listAdvertisersForAdmin(eventId),
+    listAdsApplications(eventId),
+  ]);
   return NextResponse.json({
     ads,
+    advertisers,
+    applications,
+    adsApplicationEnabled: guard.event.adsApplicationEnabled,
     // 広告の設定も一緒に返す（管理画面と同じ）
     adsEnabled: guard.event.adsEnabled,
     adsSlots: guard.event.adsSlots,

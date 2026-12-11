@@ -185,7 +185,6 @@ export default function EventCouponAdminPage() {
   const [eventName, setEventName] = useState('');
   const [exhibitorName, setExhibitorName] = useState('');
   const [exhibitorEmail, setExhibitorEmail] = useState('');
-  const [exhibitorKind, setExhibitorKind] = useState<'shop' | 'advertiser'>('shop');
   const [couponForm, setCouponForm] = useState({
     exhibitorId: '',
     title: '',
@@ -334,13 +333,12 @@ export default function EventCouponAdminPage() {
         body: JSON.stringify({
           name: exhibitorName,
           email: exhibitorEmail,
-          kind: exhibitorKind,
+          kind: 'shop',
           imageUrl: exhibitorImageUrl ?? undefined,
         }),
       });
       setExhibitorName('');
       setExhibitorEmail('');
-      setExhibitorKind('shop');
       setExhibitorImageUrl(null);
       if (result?.mailSent === false) {
         // 登録は成立しているがパスワードメールが送れていない。「送信しました」
@@ -680,13 +678,15 @@ export default function EventCouponAdminPage() {
   // 出店者一覧の表示対象。検索中は一致したものをすべて出し、未検索時は
   // 先頭 EXHIBITOR_PREVIEW_COUNT 社だけを既定表示（残りはアコーディオン）。
   const exhibitorQuery = exhibitorSearch.trim().toLowerCase();
+  // 広告主は広告管理で扱うため、この一覧にはお店だけを出す。
+  const shops = exhibitors.filter((exhibitor) => exhibitor.kind !== 'advertiser');
   const matchedExhibitors = exhibitorQuery
-    ? exhibitors.filter(
+    ? shops.filter(
         (exhibitor) =>
           exhibitor.name.toLowerCase().includes(exhibitorQuery) ||
           (exhibitor.email ?? '').toLowerCase().includes(exhibitorQuery),
       )
-    : exhibitors;
+    : shops;
   const visibleExhibitors =
     exhibitorQuery || exhibitorsExpanded
       ? matchedExhibitors
@@ -765,9 +765,9 @@ export default function EventCouponAdminPage() {
 
       <section style={{ marginTop: 22 }}>
         <h2 style={sectionTitleStyle}>
-          {adminText(locale, 'exhibitorManagementTitle', { count: String(exhibitors.length) })}
+          {adminText(locale, 'exhibitorManagementTitle', { count: String(shops.length) })}
         </h2>
-        {exhibitors.length > 0 && (
+        {shops.length > 0 && (
           <>
             <p style={{ fontSize: 12.5, color: '#64748b', marginTop: 5 }}>
               {adminText(locale, 'exhibitorFilterHint')}
@@ -1232,17 +1232,6 @@ export default function EventCouponAdminPage() {
           <label style={labelStyle}>
             {adminText(locale, 'exhibitorEmailLabel')}
             <input style={inputStyle} type="email" value={exhibitorEmail} onChange={(e) => setExhibitorEmail(e.target.value)} />
-          </label>
-          <label style={labelStyle}>
-            {adminText(locale, 'exhibitorKindLabel')}
-            <select
-              style={inputStyle}
-              value={exhibitorKind}
-              onChange={(e) => setExhibitorKind(e.target.value as 'shop' | 'advertiser')}
-            >
-              <option value="shop">{adminText(locale, 'adsKindShop')}</option>
-              <option value="advertiser">{adminText(locale, 'adsKindAdvertiser')}</option>
-            </select>
           </label>
           <p style={{ fontSize: 12, color: '#64748b', marginBottom: 8 }}>
             {adminText(locale, 'exhibitorEmailNote')}

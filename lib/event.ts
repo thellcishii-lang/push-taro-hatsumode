@@ -141,6 +141,13 @@ export interface EventConfig {
    */
   adsPrice: number | null;
   /**
+   * 特設サイトに広告主応募フォーム（「広告掲載について」ボタン）を
+   * 出すかどうか。主催者が広告管理画面で切り替える。既定オフ。
+   * 導入前に作られたイベントには項目自体が無いため、読み取り時は
+   * オフに倒す。
+   */
+  adsApplicationEnabled: boolean;
+  /**
    * ホーム画面アイコンの画像 URL（主催者が設定画面で設定する）。
    * 参拝者がこのイベントのページをスマホのホーム画面に追加したときに
    * 出るアイコン。未設定は null で、その場合は全イベント共通の既定
@@ -262,6 +269,7 @@ export interface CreateEventInput {
   adsEnabled?: boolean;
   adsSlots?: number;
   adsPrice?: number | null;
+  adsApplicationEnabled?: boolean;
   appIconUrl?: string | null;
   bandDisplayName?: string | null;
   siteEnabled?: boolean;
@@ -450,6 +458,23 @@ export function normalizeAdsEnabled(input: unknown): boolean {
   if (input === undefined || input === null) return false;
   if (typeof input !== 'boolean') {
     throw new Error('広告の設定形式が不正です');
+  }
+  return input;
+}
+
+/** 広告主応募フォーム ON/OFF を防御的に読む（読み取り用）。true のみ有効。 */
+export function parseAdsApplicationEnabled(value: unknown): boolean {
+  return value === true;
+}
+
+/**
+ * 広告主応募フォーム ON/OFF の入力を検証して正規化する（書き込み用）。
+ * 未指定はオフ。それ以外の型は throw。
+ */
+export function normalizeAdsApplicationEnabled(input: unknown): boolean {
+  if (input === undefined || input === null) return false;
+  if (typeof input !== 'boolean') {
+    throw new Error('広告主応募フォームの設定形式が不正です');
   }
   return input;
 }
