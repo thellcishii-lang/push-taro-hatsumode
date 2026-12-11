@@ -11,10 +11,12 @@ import { NextResponse } from 'next/server';
 import { db } from '@/lib/firebase-admin';
 import { requireAiEditKey } from '@/lib/event-auth';
 import { listExhibitors } from '@/lib/event-coupon';
+import { listAdPlacements } from '@/lib/event-ads';
 import {
   findEnabledBillingOrganizer,
   listBillingPayments,
   listShopBillings,
+  manualAdPaymentRecords,
   summarizeBillingPayments,
   summarizePaymentsByMonth,
 } from '@/lib/event-billing';
@@ -34,14 +36,21 @@ export async function GET(
     return NextResponse.json({ error: '見つかりません' }, { status: 404 });
   }
 
-  const [exhibitors, billings, recentPayments, allPayments] = await Promise.all([
-    listExhibitors(eventId),
-    listShopBillings(db, eventId),
-    listBillingPayments(db, eventId, 50),
-    listBillingPayments(db, eventId, 1000),
-  ]);
-  const summary = summarizePaymentsByMonth(allPayments, new Date());
-  const aggregate = summarizeBillingPayments(allPayments, exhibitors);
+  const [exhibitors, billings, recentPayments, allPayments, placements] =
+    await Promise.all([
+      listExhibitors(eventId),
+      listShopBillings(db, eventId),
+      listBillingPayments(db, eventId, 50),
+      listBillingPayments(db, eventId, 1000),
+      listAdPlacements(eventId),
+    ]);
+  // 広告の手動入金確認も集計に入れる（Stripe 分は二重計上しない）。
+  const paymentsWithManualAds = [
+    ...allPayments,
+    ...manualAdPaymentRecords([...placements.values()], allPayments),
+  ];
+  const summary = summarizePaymentsByMonth(paymentsWithManualAds, new Date());
+  const aggregate = summarizeBillingPayments(paymentsWithManualAds, exhibitors);
 
   return NextResponse.json({
     exhibitors: exhibitors.map((exhibitor) => ({

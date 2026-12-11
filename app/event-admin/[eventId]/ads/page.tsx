@@ -80,6 +80,7 @@ interface AdminAdvertiserItem {
   email: string | null;
   adStatus: 'none' | 'pending' | 'live';
   loginEnabled: boolean;
+  placement: AdPlacement | null;
 }
 
 interface AdminAdsApplicationItem {
@@ -454,7 +455,7 @@ export default function EventAdsAdminPage() {
   };
 
   const handlePayment = async (
-    item: AdminAdItem,
+    item: { exhibitorId: string },
     action: 'paid' | 'unpaid' | 'canceled',
   ) => {
     setActingId(item.exhibitorId);
@@ -508,7 +509,7 @@ export default function EventAdsAdminPage() {
   const pendingItems = ads.filter((item) => item.ad.pending);
   const liveItems = ads.filter((item) => item.ad.live);
 
-  const paymentBlock = (item: AdminAdItem) => {
+  const paymentBlock = (item: { exhibitorId: string; placement: AdPlacement | null }) => {
     if (!paidRequired) return null;
     const status = item.placement?.status ?? 'unpaid';
     const acting = actingId === item.exhibitorId;
@@ -746,6 +747,7 @@ export default function EventAdsAdminPage() {
                 <span style={{ fontSize: 12.5, color: '#64748b' }}>{advertiser.email}</span>
               )}
             </div>
+            {paymentBlock(advertiser)}
           </article>
         ))
       )}

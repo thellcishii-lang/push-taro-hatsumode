@@ -25,8 +25,11 @@ import Stripe from 'stripe';
 import type { Firestore } from 'firebase-admin/firestore';
 import { jstDateString } from './event';
 import { getOrganizer, findOrganizerByOwnerUid, type Organizer } from './organizers';
-import { listEventsByOwner } from './event-store';
-import { setExhibitorBillingSuspended } from './event-coupon';
+import { getEvent, listEventsByOwner } from './event-store';
+import {
+  setExhibitorBillingSuspended,
+  setExhibitorCouponPaid,
+} from './event-coupon';
 import { resolveAppOrigin } from './app-origin';
 
 export const SHOP_BILLINGS_COLLECTION = 'shopBillings';
@@ -80,6 +83,64 @@ export interface BillingPaymentRecord {
   occurredAt: string;
   stripeEventId: string;
   stripeInvoiceId: string | null;
+  /**
+   * 記録の出所。省略時は Stripe の支払い記録。'manual-ad' は広告の
+   * 手動入金確認から集計・CSV 用に合成した行（Firestore には無い）。
+   */
+  source?: 'stripe' | 'manual-ad';
+}
+
+/** 広告の入金記録（adPlacements）のうち集計に使う形。 */
+export interface ManualAdPlacementLike {
+  exhibitorId: string;
+  status: string;
+  monthlyAmount: number;
+  paidAt: string | null;
+  paymentSource: 'manual' | 'stripe' | null;
+}
+
+/**
+ * 広告の手動入金確認を、集計・CSV に足す支払い記録へ変換する（純粋関数）。
+ * - 数えるのは paidAt があり金額が正で、未入金に戻されていないもの。
+ *   掲載終了（canceled）でも入金自体はあったので数える。
+ * - Stripe 経路（paymentSource 'stripe'）は店舗課金の支払い記録側で
+ *   数えるため、ここでは足さない（二重計上防止）。
+ * - 経路不明の旧レコードは、同じ出店者・同じ金額の Stripe 支払い記録が
+ *   既にあれば応募時の Stripe 支払いとみなして足さない。
+ */
+export function manualAdPaymentRecords(
+  placements: ManualAdPlacementLike[],
+  existingPayments: BillingPaymentRecord[],
+): BillingPaymentRecord[] {
+  const stripePaidKeys = new Set(
+    existingPayments
+      .filter((payment) => payment.status === 'paid')
+      .map((payment) => `${payment.exhibitorId}|${payment.amount}`),
+  );
+  const records: BillingPaymentRecord[] = [];
+  for (const placement of placements) {
+    if (!placement.paidAt || placement.monthlyAmount <= 0) continue;
+    if (placement.status === 'unpaid') continue;
+    if (placement.paymentSource === 'stripe') continue;
+    if (
+      placement.paymentSource === null &&
+      stripePaidKeys.has(`${placement.exhibitorId}|${placement.monthlyAmount}`)
+    ) {
+      continue;
+    }
+    records.push({
+      id: `manual-ad:${placement.exhibitorId}:${placement.paidAt}`,
+      exhibitorId: placement.exhibitorId,
+      amount: placement.monthlyAmount,
+      status: 'paid',
+      paidAt: placement.paidAt,
+      occurredAt: placement.paidAt,
+      stripeEventId: '',
+      stripeInvoiceId: null,
+      source: 'manual-ad',
+    });
+  }
+  return records;
 }
 
 /** サーバー専用ドキュメントに保持する Stripe 設定（値は外に出さない）。 */
@@ -829,7 +890,11 @@ export function buildBillingPaymentsCsv(
     const row = [
       formatJstDateTime(payment.paidAt ?? payment.occurredAt),
       exhibitor?.name ?? payment.exhibitorId,
-      billing ? BILLING_TYPE_LABELS[billing.billingType] : '',
+      payment.source === 'manual-ad'
+        ? '広告（手動入金）'
+        : billing
+          ? BILLING_TYPE_LABELS[billing.billingType]
+          : '',
       String(payment.amount),
       payment.status === 'paid' ? '支払い済み' : '失敗',
       payment.stripeInvoiceId ?? '',
@@ -1438,6 +1503,17 @@ export async function applyStripeWebhookEffect(
   });
   if (suspend !== null) {
     await setExhibitorBillingSuspended(eventId, exhibitorId, suspend);
+  }
+  // クーポン投稿方式が「課金」のイベントでは、Stripe 入金で
+  // クーポン課金フラグを自動で立て、未払い確定・返金では下げる
+  // （グレーアウト表示と認証可否が入金に追随する）。
+  const eventConfig = await getEvent(eventId);
+  if (eventConfig?.couponSettings?.mode === 'paid') {
+    if (effect.payment?.status === 'paid') {
+      await setExhibitorCouponPaid(eventId, exhibitorId, true);
+    } else if (suspend === true) {
+      await setExhibitorCouponPaid(eventId, exhibitorId, false);
+    }
   }
   return { applied: true, duplicate: false };
 }

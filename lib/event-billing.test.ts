@@ -14,6 +14,7 @@ import {
   formatJstDateTime,
   isValidStripeSecretKey,
   isValidStripeWebhookSecret,
+  manualAdPaymentRecords,
   monthKeyJst,
   parseBillingAmount,
   parseBillingSettingsInput,
@@ -680,6 +681,72 @@ describe('summarizeBillingPayments', () => {
     );
     expect(summary.daily).toEqual([]);
     expect(summary.totalPaidCount).toBe(0);
+  });
+});
+
+describe('manualAdPaymentRecords（広告の手動入金確認）', () => {
+  const placement = (overrides = {}) => ({
+    exhibitorId: 'ad-1',
+    status: 'active',
+    monthlyAmount: 15000,
+    paidAt: '2026-12-05T01:00:00.000Z',
+    paymentSource: 'manual' as const,
+    ...overrides,
+  });
+
+  it('手動入金確認を支払い記録に変換し、集計に入る', () => {
+    const records = manualAdPaymentRecords([placement()], []);
+    expect(records).toHaveLength(1);
+    expect(records[0]).toMatchObject({
+      exhibitorId: 'ad-1',
+      amount: 15000,
+      status: 'paid',
+      source: 'manual-ad',
+    });
+    const summary = summarizeBillingPayments(records, [
+      { id: 'ad-1', name: '広告主A' },
+    ]);
+    expect(summary.totalPaidCount).toBe(1);
+    expect(summary.totalPaidAmount).toBe(15000);
+    expect(summary.shopMonthly[0].shopName).toBe('広告主A');
+  });
+
+  it('掲載終了（canceled）でも入金は数え、未入金に戻したら数えない', () => {
+    expect(
+      manualAdPaymentRecords([placement({ status: 'canceled' })], []),
+    ).toHaveLength(1);
+    expect(
+      manualAdPaymentRecords(
+        [placement({ status: 'unpaid', paidAt: null })],
+        [],
+      ),
+    ).toEqual([]);
+  });
+
+  it('Stripe 経路は足さない（二重計上防止）', () => {
+    expect(
+      manualAdPaymentRecords([placement({ paymentSource: 'stripe' })], []),
+    ).toEqual([]);
+  });
+
+  it('経路不明の旧レコードは同額の Stripe 記録があれば足さない', () => {
+    const legacy = placement({ paymentSource: null });
+    expect(manualAdPaymentRecords([legacy], [])).toHaveLength(1);
+    expect(
+      manualAdPaymentRecords(
+        [legacy],
+        [paymentRecord({ exhibitorId: 'ad-1', amount: 15000 })],
+      ),
+    ).toEqual([]);
+  });
+
+  it('明細CSVでは種別が「広告（手動入金）」になる', () => {
+    const csv = buildBillingPaymentsCsv(
+      manualAdPaymentRecords([placement()], []),
+      [{ id: 'ad-1', name: '広告主A' }],
+      [],
+    );
+    expect(csv).toContain('広告主A,広告（手動入金）,15000,支払い済み');
   });
 });
 

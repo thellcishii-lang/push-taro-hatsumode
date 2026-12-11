@@ -1156,11 +1156,13 @@ export default function ExhibitorRedeemPage() {
             <p style={{ fontSize: 13.5, color: '#64748b', marginTop: 12 }}>
               {redeemText(locale, 'couponsDisabledNotice')}
             </p>
-          ) : couponSettings?.mode === 'paid' && !couponPaid ? (
-            <p style={{ fontSize: 13.5, color: '#64748b', marginTop: 12 }}>
-              {redeemText(locale, 'couponNotPaidNotice')}
-            </p>
           ) : (
+            <>
+            {couponSettings?.mode === 'paid' && !couponPaid && (
+              <p style={{ fontSize: 13.5, color: '#64748b', marginTop: 12 }}>
+                {redeemText(locale, 'couponNotPaidNotice')}
+              </p>
+            )}
             <section style={{ ...cardStyle, padding: 16, marginTop: 12 }}>
               <div style={{ fontSize: 15, fontWeight: 800 }}>
                 {redeemText(locale, 'couponCreateTitle')}
@@ -1217,6 +1219,7 @@ export default function ExhibitorRedeemPage() {
                   : redeemText(locale, 'couponCreateButton')}
               </button>
             </section>
+            </>
           )}
           {coupons.map((coupon) => {
             const claimed = coupon.claimedCount ?? 0;

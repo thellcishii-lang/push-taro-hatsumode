@@ -431,7 +431,9 @@ return { success: result.success};
 setLoginEnabled: (eventId, exhibitorId, enabled) =>
 setExhibitorLoginEnabled({ eventId, exhibitorId, enabled}),
 markAdPaid: async (eventId, exhibitorId) => {
-await setAdPayment(eventId, exhibitorId, 'paid', '広告主応募のStripe支払い');
+await setAdPayment(eventId, exhibitorId, 'paid', '広告主応募のStripe支払い', {
+        source: 'stripe',
+      });
 },
 };
 

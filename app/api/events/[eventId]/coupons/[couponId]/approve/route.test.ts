@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   requireEventOwner: vi.fn(),
   getCoupon: vi.fn(),
+  getExhibitor: vi.fn(),
   updateCoupon: vi.fn(),
 }));
 
@@ -17,6 +18,11 @@ vi.mock('@/lib/event-auth', () => ({
 }));
 vi.mock('@/lib/event-coupon', () => ({
   getCoupon: mocks.getCoupon,
+  getExhibitor: mocks.getExhibitor,
+  isCouponPostingUnpaid: (
+    settings: { mode: string },
+    exhibitor: { couponPaid?: boolean },
+  ) => settings.mode === 'paid' && !exhibitor.couponPaid,
   updateCoupon: mocks.updateCoupon,
 }));
 
@@ -57,6 +63,7 @@ beforeEach(() => {
     event: { id: EVENT_ID, ownerUid: 'owner-1' },
   });
   mocks.getCoupon.mockResolvedValue(PENDING_COUPON);
+  mocks.getExhibitor.mockResolvedValue({ id: 'exhibitor-1', couponPaid: true });
   mocks.updateCoupon.mockImplementation(
     async (_eventId: string, _couponId: string, input: object) => ({
       ...PENDING_COUPON,
@@ -74,6 +81,24 @@ describe('POST /api/events/[eventId]/coupons/[couponId]/approve', () => {
     });
     const body = await response.json();
     expect(body.coupon.pendingApproval).toBe(false);
+  });
+
+  it('課金（paid）で未入金の店舗は認証できない（409）', async () => {
+    mocks.requireEventOwner.mockResolvedValue({
+      uid: 'owner-1',
+      event: {
+        id: EVENT_ID,
+        ownerUid: 'owner-1',
+        couponSettings: { enabled: true, mode: 'paid' },
+      },
+    });
+    mocks.getExhibitor.mockResolvedValue({
+      id: 'exhibitor-1',
+      couponPaid: false,
+    });
+    const response = await POST(postRequest(), params());
+    expect(response.status).toBe(409);
+    expect(mocks.updateCoupon).not.toHaveBeenCalled();
   });
 
   it('認証待ちでないクーポンは 409', async () => {

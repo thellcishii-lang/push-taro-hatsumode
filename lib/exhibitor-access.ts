@@ -28,6 +28,7 @@ import {
 EVENT_EXHIBITORS_COLLECTION,
 createExhibitor,
 listCoupons,
+parseExhibitorKind,
 type EventExhibitor,
 type ExhibitorKind,
 } from './event-coupon';
@@ -201,6 +202,8 @@ accessCodeHash: string | null;
 * 項目が無い既存ドキュメントは true（従来どおり）。
 */
 loginEnabled: boolean;
+/** アカウントの種類。メール文面の表記（出店者／広告主）の出し分け用。 */
+kind?: ExhibitorKind;
 }
 
 /** このモジュールが使う保存層の最小インターフェース（テストで差し替え可能にする）。 */
@@ -274,6 +277,7 @@ typeof data.accessCode === 'string' && data.accessCode
 ? data.accessCode
 : null,
 loginEnabled: data.loginEnabled !== false,
+kind: parseExhibitorKind(data.kind),
 };
 }
 
@@ -371,17 +375,23 @@ eventName?: string | null;
 code: string;
 loginUrl: string;
 reissued: boolean;
+kind?: ExhibitorKind;
 }): string {
+const advertiser = input.kind === 'advertiser';
+const roleLabel = advertiser ? '広告主' : '出店者';
 const eventPart = input.eventName
 ? `イベント「${escapeHtml(input.eventName)}」`
 : 'Push-taro 初詣 のイベント';
 const lead = input.reissued
-? `<p>${eventPart}の消込ログイン用パスワードを再発行しました。今までのパスワードは使えなくなります。</p>`
-: `<p>Push-taro 初詣 の主催者により、${eventPart}の出店者として登録されました。</p>`;
+? `<p>${eventPart}の${roleLabel}ログイン用パスワードを再発行しました。今までのパスワードは使えなくなります。</p>`
+: `<p>Push-taro 初詣 の主催者により、${eventPart}の${roleLabel}として登録されました。</p>`;
+const usage = advertiser
+? '広告の掲載・編集に使う、広告主ログインのパスワード（このイベント専用）をお知らせします。'
+: 'クーポンの消し込みに使う、出店者ログインのパスワード（このイベント専用）をお知らせします。';
 return `
 <p>${escapeHtml(input.exhibitorName)} 様</p>
 ${lead}
-<p>クーポンの消し込みに使う、出店者ログインのパスワード（このイベント専用）をお知らせします。</p>
+<p>${usage}</p>
 <p>ログインIDは ご登録のメールアドレスです</p>
 <p>パスワード: <strong>${escapeHtml(input.code)}</strong></p>
 <p>ログインURL: ${escapeHtml(input.loginUrl)}</p>
@@ -397,15 +407,20 @@ exhibitorName: string;
 eventName?: string | null;
 eventId: string;
 code: string;
+kind?: ExhibitorKind;
 }): { subject: string; html: string} {
 return {
-subject: '出店者ログイン用パスワードのお知らせ',
+subject:
+input.kind === 'advertiser'
+? '広告主ログイン用パスワードのお知らせ'
+: '出店者ログイン用パスワードのお知らせ',
 html: buildPasswordEmailHtml({
 exhibitorName: input.exhibitorName,
 eventName: input.eventName,
 code: input.code,
 loginUrl: exhibitorRedeemUrl(input.eventId),
 reissued: false,
+kind: input.kind,
 }),
 };
 }
@@ -416,15 +431,20 @@ exhibitorName: string;
 eventName?: string | null;
 eventId: string;
 code: string;
+kind?: ExhibitorKind;
 }): { subject: string; html: string} {
 return {
-subject: '出店者ログイン用パスワード再発行のお知らせ',
+subject:
+input.kind === 'advertiser'
+? '広告主ログイン用パスワード再発行のお知らせ'
+: '出店者ログイン用パスワード再発行のお知らせ',
 html: buildPasswordEmailHtml({
 exhibitorName: input.exhibitorName,
 eventName: input.eventName,
 code: input.code,
 loginUrl: exhibitorRedeemUrl(input.eventId),
 reissued: true,
+kind: input.kind,
 }),
 };
 }
@@ -513,6 +533,7 @@ exhibitorName: name,
 eventName: input.eventName,
 eventId: input.eventId,
 code,
+kind: input.kind,
 });
 let mailSent = false;
 if (input.sendPasswordEmail !== false) {
@@ -679,6 +700,7 @@ exhibitorName: exhibitor.name,
 eventName: input.eventName,
 eventId: input.eventId,
 code,
+kind: exhibitor.kind,
 });
 let mailSent = false;
 try {

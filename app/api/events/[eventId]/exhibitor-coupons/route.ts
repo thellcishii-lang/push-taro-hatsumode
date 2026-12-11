@@ -109,10 +109,7 @@ export async function POST(
   if (!decision.allowed) {
     return NextResponse.json(
       {
-        error:
-          decision.reason === 'coupons-disabled'
-            ? 'このイベントではクーポンの投稿を受け付けていません'
-            : 'クーポンの投稿は、クーポン課金の対象のお店だけができます',
+        error: 'このイベントではクーポンの投稿を受け付けていません',
       },
       { status: 403 },
     );

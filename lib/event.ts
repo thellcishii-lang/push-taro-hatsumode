@@ -551,8 +551,8 @@ export function normalizeAdsPrice(input: unknown): number | null {
  * お店（出店者）からのクーポン投稿の方式。
  * - 'immediate': 認証オフ。お店が出したらそのまま公開される。
  * - 'approval': 認証オン。主催者が認証するまで公開されない（認証待ち）。
- * - 'paid': 課金。クーポン課金の対象になっているお店だけが出せて、
- *   投稿には主催者の認証も要る（認証待ちになる）。
+ * - 'paid': 課金。未入金のお店も作れるが、入金確認と主催者の認証が
+ *   済むまで公開されない（認証待ちになる）。
  */
 export type CouponPostingMode = 'immediate' | 'approval' | 'paid';
 

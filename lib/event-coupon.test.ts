@@ -198,6 +198,21 @@ describe('visibleCatalogCoupons（課金停止中の出店者をカタログか�
     const result = visibleCatalogCoupons([couponA], []);
     expect(result.map((c) => c.id)).toEqual(['coupon-a']);
   });
+
+  it('課金（paid）で未入金の店舗のクーポンは認証済みでも出ない', () => {
+    const result = visibleCatalogCoupons(
+      [couponA],
+      [{ id: 'exhibitor-a', billingSuspended: false, couponPaid: false }],
+      { enabled: true, mode: 'paid' },
+    );
+    expect(result).toEqual([]);
+    const paid = visibleCatalogCoupons(
+      [couponA],
+      [{ id: 'exhibitor-a', billingSuspended: false, couponPaid: true }],
+      { enabled: true, mode: 'paid' },
+    );
+    expect(paid.map((c) => c.id)).toEqual(['coupon-a']);
+  });
 });
 
 describe('ID生成', () => {
@@ -636,13 +651,13 @@ describe('evaluateShopCouponSubmission（お店の投稿可否と認証待ち判
     ).toEqual({ allowed: true, pendingApproval: true });
   });
 
-  it('課金（paid）は対象のお店だけが出せて、認証待ちになる', () => {
+  it('課金（paid）は未入金でも作れて、認証待ちになる', () => {
     expect(
       evaluateShopCouponSubmission({ enabled: true, mode: 'paid' }, paidShop),
     ).toEqual({ allowed: true, pendingApproval: true });
     expect(
       evaluateShopCouponSubmission({ enabled: true, mode: 'paid' }, unpaidShop),
-    ).toEqual({ allowed: false, reason: 'coupon-not-paid' });
+    ).toEqual({ allowed: true, pendingApproval: true });
   });
 });
 

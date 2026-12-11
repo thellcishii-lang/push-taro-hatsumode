@@ -64,6 +64,8 @@ interface Exhibitor {
   introSections?: ExhibitorIntroSection[];
   /** 広告主の会社情報。 */
   company?: ExhibitorCompany;
+  /** クーポン課金の対象かどうか（投稿方式「課金」の入金状態）。 */
+  couponPaid?: boolean;
 }
 
 interface Coupon {
@@ -663,6 +665,26 @@ export default function EventCouponAdminPage() {
     }
   };
 
+  // クーポン課金の手動入金確認（課金管理画面の切り替えと同じ正本）。
+  const handleManualCouponPaid = async (coupon: Coupon) => {
+    setBusy(true);
+    setQueueMessage('');
+    try {
+      await callApi(
+        `/api/events/${eventId}/exhibitors/${coupon.exhibitorId}/coupon-paid`,
+        { method: 'POST', body: JSON.stringify({ paid: true }) },
+      );
+      setQueueMessage(adminText(locale, 'couponManualPaidDone'));
+      await loadAll();
+    } catch (e) {
+      setQueueMessage(
+        e instanceof Error ? e.message : adminText(locale, 'apiError', { status: '' }),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
   // 出店者行のタップで、その出店者のクーポンだけに絞り込む（同じ行をもう一度
   // タップすると解除）。絞り込んだらクーポン一覧の先頭までスクロールする。
   const handleSelectExhibitor = (exhibitor: Exhibitor) => {
@@ -701,6 +723,12 @@ export default function EventCouponAdminPage() {
     : coupons;
   // 認証待ちのクーポン（お店の投稿で、まだ公開されていないもの）。
   const pendingCoupons = coupons.filter((coupon) => coupon.pendingApproval);
+  // 投稿方式「課金」で未入金の店舗のクーポンはグレーアウトし、
+  // 入金（Stripe 自動／手動確認）までは認証できない。
+  const exhibitorById = new Map(exhibitors.map((e) => [e.id, e]));
+  const isUnpaidCoupon = (coupon: Coupon) =>
+    couponSettings.mode === 'paid' &&
+    exhibitorById.get(coupon.exhibitorId)?.couponPaid !== true;
 
   if (!authReady) return <main style={containerStyle}>{uiText(locale, 'loading')}</main>;
 
@@ -1376,6 +1404,9 @@ export default function EventCouponAdminPage() {
                 marginTop: 14,
                 borderTop: '1px solid #F0EDF8',
                 paddingTop: 14,
+                ...(isUnpaidCoupon(coupon)
+                  ? { opacity: 0.55, filter: 'grayscale(1)' }
+                  : null),
               }}
             >
               {coupon.imageUrl && (
@@ -1395,6 +1426,38 @@ export default function EventCouponAdminPage() {
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontWeight: 700, fontSize: 14.5 }}>
                   {coupon.title}
+                  <span
+                    style={{
+                      display: 'inline-block',
+                      marginLeft: 8,
+                      padding: '2px 10px',
+                      fontSize: 11.5,
+                      fontWeight: 700,
+                      borderRadius: 999,
+                      backgroundColor: '#FEF3C7',
+                      color: '#b45309',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {adminText(locale, 'couponPendingBadge')}
+                  </span>
+                  {isUnpaidCoupon(coupon) && (
+                    <span
+                      style={{
+                        display: 'inline-block',
+                        marginLeft: 6,
+                        padding: '2px 10px',
+                        fontSize: 11.5,
+                        fontWeight: 700,
+                        borderRadius: 999,
+                        backgroundColor: '#E8EAF1',
+                        color: '#5B6472',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {adminText(locale, 'couponUnpaidBadge')}
+                    </span>
+                  )}
                 </div>
                 <div style={{ fontSize: 12.5, color: '#475569' }}>
                   {coupon.exhibitorName}
@@ -1413,13 +1476,32 @@ export default function EventCouponAdminPage() {
                   flexWrap: 'wrap',
                 }}
               >
+                {isUnpaidCoupon(coupon) && (
+                  <button
+                    onClick={() => void handleManualCouponPaid(coupon)}
+                    disabled={busy}
+                    style={{
+                      padding: '8px 16px',
+                      fontSize: 13.5,
+                      fontWeight: 700,
+                      borderRadius: 12,
+                      border: '1px solid #16a34a',
+                      backgroundColor: '#ffffff',
+                      color: '#15803d',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {adminText(locale, 'couponManualPaidButton')}
+                  </button>
+                )}
                 <button
                   onClick={() => void handleApproveCoupon(coupon)}
-                  disabled={busy}
+                  disabled={busy || isUnpaidCoupon(coupon)}
                   style={{
                     ...primaryButtonStyle,
                     padding: '8px 16px',
                     fontSize: 13.5,
+                    opacity: isUnpaidCoupon(coupon) ? 0.5 : 1,
                   }}
                 >
                   {adminText(locale, 'couponApproveButton')}
@@ -1542,6 +1624,9 @@ export default function EventCouponAdminPage() {
               ...(highlight?.kind === 'coupon' && highlight.id === coupon.id
                 ? { backgroundColor: '#F3EFFF', borderColor: VIOLET }
                 : null),
+              ...(isUnpaidCoupon(coupon)
+                ? { opacity: 0.55, filter: 'grayscale(1)' }
+                : null),
             }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
@@ -1560,6 +1645,22 @@ export default function EventCouponAdminPage() {
                   }}
                 >
                   {adminText(locale, 'couponPendingBadge')}
+                </span>
+              )}
+              {isUnpaidCoupon(coupon) && (
+                <span
+                  style={{
+                    display: 'inline-block',
+                    padding: '3px 12px',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    borderRadius: 999,
+                    backgroundColor: '#E8EAF1',
+                    color: '#5B6472',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {adminText(locale, 'couponUnpaidBadge')}
                 </span>
               )}
               {!coupon.active && (
@@ -1585,6 +1686,42 @@ export default function EventCouponAdminPage() {
                 adminText(locale, 'keywordsSuffix', { keywords: coupon.keywords.join('、') })}
             </div>
             {coupon.description && <p style={{ fontSize: 13, marginTop: 2 }}>{coupon.description}</p>}
+            {(coupon.pendingApproval || isUnpaidCoupon(coupon)) && (
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+                {isUnpaidCoupon(coupon) && (
+                  <button
+                    onClick={() => void handleManualCouponPaid(coupon)}
+                    disabled={busy}
+                    style={{
+                      padding: '8px 16px',
+                      fontSize: 13.5,
+                      fontWeight: 700,
+                      borderRadius: 12,
+                      border: '1px solid #16a34a',
+                      backgroundColor: '#ffffff',
+                      color: '#15803d',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {adminText(locale, 'couponManualPaidButton')}
+                  </button>
+                )}
+                {coupon.pendingApproval && (
+                  <button
+                    onClick={() => void handleApproveCoupon(coupon)}
+                    disabled={busy || isUnpaidCoupon(coupon)}
+                    style={{
+                      ...primaryButtonStyle,
+                      padding: '8px 16px',
+                      fontSize: 13.5,
+                      opacity: isUnpaidCoupon(coupon) ? 0.5 : 1,
+                    }}
+                  >
+                    {adminText(locale, 'couponApproveButton')}
+                  </button>
+                )}
+              </div>
+            )}
             <div style={{ marginTop: 10 }}>
               <CouponImagePicker
                 imageUrl={coupon.imageUrl ?? null}

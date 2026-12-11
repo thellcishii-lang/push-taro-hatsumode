@@ -17,6 +17,9 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@/lib/firebase-admin', () => ({ db: {} }));
+vi.mock('@/lib/event-ads', () => ({
+  listAdPlacements: vi.fn(async () => new Map()),
+}));
 vi.mock('@/lib/event-auth', () => ({
   requireAiEditKey: mocks.requireAiEditKey,
 }));
@@ -29,6 +32,7 @@ vi.mock('@/lib/event-billing', () => ({
   listBillingPayments: mocks.listBillingPayments,
   summarizePaymentsByMonth: mocks.summarizePaymentsByMonth,
   summarizeBillingPayments: mocks.summarizeBillingPayments,
+  manualAdPaymentRecords: vi.fn(() => []),
 }));
 
 import { GET } from './route';

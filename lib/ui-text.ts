@@ -1906,10 +1906,10 @@ export const REDEEM_TEXT = {
     ko: '이 이벤트에서는 쿠폰 제출을 받지 않습니다.',
   },
   couponNotPaidNotice: {
-    ja: 'クーポンの投稿は、クーポン課金の対象のお店だけができます',
-    en: 'Only shops enrolled in coupon billing can submit coupons.',
-    zh: '只有参加优惠券收费的店铺才能提交优惠券。',
-    ko: '쿠폰 제출은 쿠폰 과금 대상 점포만 할 수 있습니다.',
+    ja: 'クーポンは作れますが、公開は入金確認と主催者の認証のあとになります',
+    en: 'You can create coupons; they publish after payment is confirmed and the organizer approves.',
+    zh: '可以创建优惠券；确认付款并经主办方审核后才会公开。',
+    ko: '쿠폰을 만들 수 있으며, 입금 확인과 주최자 승인 후 공개됩니다.',
   },
   couponEditButton: {
     ja: '編集',
@@ -4136,7 +4136,7 @@ export const ADMIN_TEXT = {
     ko: '주최자 승인 후 공개',
   },
   couponModePaid: {
-    ja: '課金（クーポン課金の対象のお店だけ・認証あり）',
+    ja: '課金（入金確認＋認証で公開）',
     en: 'Paid (only shops enrolled in coupon billing, with approval)',
     zh: '收费（仅限参加优惠券收费的店铺，需审核）',
     ko: '과금(쿠폰 과금 대상 점포만, 승인 필요)',
@@ -4160,7 +4160,7 @@ export const ADMIN_TEXT = {
     ko: '승인 대기 중인 쿠폰이 없습니다.',
   },
   couponPendingBadge: {
-    ja: '認証待ち',
+    ja: '未認証',
     en: 'Awaiting approval',
     zh: '等待审核',
     ko: '승인 대기',
@@ -4194,6 +4194,24 @@ export const ADMIN_TEXT = {
     en: 'Rejected.',
     zh: '已驳回。',
     ko: '반려했습니다.',
+  },
+  couponUnpaidBadge: {
+    ja: '未入金',
+    en: 'Unpaid',
+    zh: '未付款',
+    ko: '미입금',
+  },
+  couponManualPaidButton: {
+    ja: '手動で入金確認',
+    en: 'Confirm payment manually',
+    zh: '手动确认付款',
+    ko: '수동으로 입금 확인',
+  },
+  couponManualPaidDone: {
+    ja: '入金確認しました。認証すると公開されます',
+    en: 'Payment confirmed. Approve to publish.',
+    zh: '已确认付款。审核后将公开。',
+    ko: '입금을 확인했습니다. 승인하면 공개됩니다.',
   },
   billingCouponPaidLabel: {
     ja: 'クーポン課金',

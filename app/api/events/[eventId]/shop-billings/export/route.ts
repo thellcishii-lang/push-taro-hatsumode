@@ -8,11 +8,13 @@ import { NextResponse } from 'next/server';
 import { db } from '@/lib/firebase-admin';
 import { requireEventOwner } from '@/lib/event-auth';
 import { listExhibitors } from '@/lib/event-coupon';
+import { listAdPlacements } from '@/lib/event-ads';
 import {
   buildBillingPaymentsCsv,
   findEnabledBillingOrganizer,
   listBillingPayments,
   listShopBillings,
+  manualAdPaymentRecords,
 } from '@/lib/event-billing';
 
 export const dynamic = 'force-dynamic';
@@ -33,12 +35,18 @@ export async function GET(
     return NextResponse.json({ error: '見つかりません' }, { status: 404 });
   }
 
-  const [exhibitors, billings, payments] = await Promise.all([
+  const [exhibitors, billings, payments, placements] = await Promise.all([
     listExhibitors(eventId),
     listShopBillings(db, eventId),
     listBillingPayments(db, eventId, EXPORT_LIMIT),
+    listAdPlacements(eventId),
   ]);
-  const csv = buildBillingPaymentsCsv(payments, exhibitors, billings);
+  // 広告の手動入金確認も明細に入れる（種別「広告（手動入金）」）。
+  const csv = buildBillingPaymentsCsv(
+    [...payments, ...manualAdPaymentRecords([...placements.values()], payments)],
+    exhibitors,
+    billings,
+  );
 
   return new NextResponse(csv, {
     headers: {

@@ -563,6 +563,12 @@ export interface AdPlacement {
   paidAt: string | null;
   /** 入金確認のメモ（任意・主催者の記録用） */
   paidNote: string | null;
+  /**
+   * 入金の経路。'manual' = 主催者の手動入金確認、'stripe' = Stripe
+   * 支払い完了（広告主応募）。課金集計で手動分だけを足し、Stripe 分は
+   * 店舗課金の支払い記録側で数える（二重計上防止）。旧レコードは null。
+   */
+  paymentSource: 'manual' | 'stripe' | null;
   updatedAt: string;
 }
 
@@ -586,6 +592,10 @@ function toAdPlacement(
     paidAt: typeof data.paidAt === 'string' && data.paidAt ? data.paidAt : null,
     paidNote:
       typeof data.paidNote === 'string' && data.paidNote ? data.paidNote : null,
+    paymentSource:
+      data.paymentSource === 'manual' || data.paymentSource === 'stripe'
+        ? data.paymentSource
+        : null,
     updatedAt:
       typeof data.updatedAt === 'string'
         ? data.updatedAt
@@ -636,6 +646,7 @@ export async function setAdPayment(
   exhibitorId: string,
   action: AdPaymentAction,
   note?: string | null,
+  options?: { source?: 'manual' | 'stripe' },
 ): Promise<SetAdPaymentResult> {
   const exhibitorSnap = await exhibitorRef(eventId, exhibitorId).get();
   if (!exhibitorSnap.exists) {
@@ -649,10 +660,12 @@ export async function setAdPayment(
     fields.monthlyAmount = event?.adsPrice ?? 0;
     fields.paidAt = nowIso;
     fields.paidNote = note?.trim() ? note.trim().slice(0, 200) : null;
+    fields.paymentSource = options?.source ?? 'manual';
   } else if (action === 'unpaid') {
     fields.status = 'unpaid';
     fields.paidAt = null;
     fields.paidNote = null;
+    fields.paymentSource = null;
   } else {
     fields.status = 'canceled';
   }
@@ -936,6 +949,8 @@ export interface AdminAdvertiserEntry {
   adStatus: ShopAdStatus;
   /** ログインできるかどうか（広告主応募の支払い待ちは false） */
   loginEnabled: boolean;
+  /** 入金記録（広告未申請でも手動入金確認ができるよう一覧に含める） */
+  placement: AdPlacement | null;
 }
 
 /**
@@ -945,11 +960,14 @@ export interface AdminAdvertiserEntry {
 export async function listAdvertisersForAdmin(
   eventId: string,
 ): Promise<AdminAdvertiserEntry[]> {
-  const snap = await db
-    .collection('events')
-    .doc(eventId)
-    .collection(EVENT_EXHIBITORS_COLLECTION)
-    .get();
+  const [snap, placements] = await Promise.all([
+    db
+      .collection('events')
+      .doc(eventId)
+      .collection(EVENT_EXHIBITORS_COLLECTION)
+      .get(),
+    listAdPlacements(eventId),
+  ]);
   const entries: AdminAdvertiserEntry[] = [];
   for (const doc of snap.docs) {
     if (parseExhibitorKind(doc.data().kind) !== 'advertiser') continue;
@@ -962,6 +980,7 @@ export async function listAdvertisersForAdmin(
           : null,
       adStatus: adStatusOf(parseShopAd(doc.data().ad)),
       loginEnabled: doc.data().loginEnabled !== false,
+      placement: placements.get(doc.id) ?? null,
     });
   }
   return entries.sort((a, b) => a.name.localeCompare(b.name, 'ja'));
