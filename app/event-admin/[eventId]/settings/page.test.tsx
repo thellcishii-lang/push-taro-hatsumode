@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
-// イベント設定画面の「オプション」セクションの描画テスト。
-// 契約状況（未契約／契約中）と申込リンクの設定有無で、バッジ・申込ボタン・
-// 受付準備中・広告のオン/オフ切り替えが正しく出し分けられることを守る。
+// 参拝者画面設定の描画テスト。
+// オプション欄と広告設定はここには置かない（2026-12-11、広告は広告管理、
+// 集金は課金管理へ移設）こと、おみくじ設定とガチャ設定は分けたままで
+// 保存ボタンは両方「設定を保存」であることを守る。オプション申込の流れは
+// components/OptionApplyBlock.test.tsx が守る。
 import { describe, it, vi, beforeEach, afterEach, expect } from 'vitest';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -67,10 +69,6 @@ function errorResponse(status: number, data: unknown) {
   } as Response;
 }
 
-let optionsPayload: Record<string, unknown> | null = null;
-/** 申込API（POST /options/apply）の戻り。null なら成功扱い。 */
-let applyFailure: { status: number; error: string } | null = null;
-let applyCalls: Array<Record<string, unknown>> = [];
 /** イベントのホーム画面アイコン URL（未設定は null）。 */
 let eventAppIconUrl: string | null = null;
 /** イベントの参拝者トップ表示名（未設定は null）。 */
@@ -79,26 +77,12 @@ let eventBandDisplayName: string | null = null;
 let patchCalls: Array<Record<string, unknown>> = [];
 
 beforeEach(() => {
-  optionsPayload = null;
-  applyFailure = null;
-  applyCalls = [];
   eventAppIconUrl = null;
   eventBandDisplayName = null;
   patchCalls = [];
   vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
     const p = String(path);
     if (p.endsWith('/info-pdfs')) return jsonResponse({ pdfs: [] });
-    if (p.endsWith('/options/apply')) {
-      applyCalls.push(JSON.parse(String(init?.body ?? '{}')));
-      if (applyFailure) {
-        return errorResponse(applyFailure.status, { error: applyFailure.error });
-      }
-      return jsonResponse({
-        success: true,
-        intentId: 'intent-1',
-        paymentUrl: 'https://square.link/pay?mock=1',
-      });
-    }
     if (p.match(/\/api\/events\/[^/]+$/)) {
       if (init?.method === 'PATCH') {
         patchCalls.push(JSON.parse(String(init?.body ?? '{}')));
@@ -118,7 +102,6 @@ beforeEach(() => {
           adsSlots: 5,
           adsPrice: null,
         },
-        ...(optionsPayload ? { options: optionsPayload } : {}),
       });
     }
     return jsonResponse({});
@@ -143,246 +126,62 @@ async function renderPage() {
   return { container, root };
 }
 
-describe('イベント設定のオプションセクション', () => {
-  it('未契約・リンク未設定なら両オプションとも未契約バッジと受付準備中', async () => {
-    optionsPayload = {
-      billingOptionEnabled: false,
-      adsOptionEnabled: false,
-      billingPaymentLink: null,
-      adsPaymentLink: null,
-    };
+describe('参拝者画面設定のセクション構成', () => {
+  it('オプション欄と広告設定は出ない（広告管理・課金管理へ移設）', async () => {
     const { container, root } = await renderPage();
     const text = container.textContent ?? '';
-    expect(text).toContain('集金オプション（出店者課金）');
-    expect(text).toContain('広告オプション');
-    const badges = [...container.querySelectorAll('span')].filter(
-      (s) => s.textContent === '未契約',
+    const headings = [...container.querySelectorAll('h2')].map(
+      (h) => h.textContent,
     );
-    expect(badges.length).toBe(2);
-    expect(text.match(/受付準備中/g)?.length).toBe(2);
-    // 申込リンクは出ない
-    const applyLinks = [...container.querySelectorAll('a')].filter(
-      (a) => a.textContent === '申し込む',
-    );
-    expect(applyLinks.length).toBe(0);
-    // 広告設定には未契約の注意書きが出る
-    expect(text).toContain('広告オプションが未契約のため');
+    expect(headings).not.toContain('オプション');
+    expect(headings).not.toContain('広告設定');
+    expect(text).not.toContain('課金オプション（出店者課金）');
+    expect(text).not.toContain('広告オプション');
+    expect(text).not.toContain('申し込む');
+    expect(text).not.toContain('広告を受け付ける');
+    expect(
+      container.querySelectorAll('button[role="switch"]').length,
+    ).toBe(0);
     act(() => root.unmount());
   });
 
-  it('未契約・リンク設定済みなら申込ボタンが出る（生リンクのアンカーは出ない）', async () => {
-    optionsPayload = {
-      billingOptionEnabled: false,
-      adsOptionEnabled: false,
-      billingPaymentLink: 'https://square.link/billing',
-      adsPaymentLink: 'https://square.link/ads',
-    };
-    const { container, root } = await renderPage();
-    const applyButtons = [...container.querySelectorAll('button')].filter(
-      (b) => b.textContent === '申し込む',
-    );
-    expect(applyButtons.length).toBe(2);
-    // 決済リンクそのものは画面に埋め込まない（申込API経由で開く）
-    const rawLinks = [...container.querySelectorAll('a')].filter((a) =>
-      (a.getAttribute('href') ?? '').includes('square.link'),
-    );
-    expect(rawLinks.length).toBe(0);
-    expect(container.textContent).not.toContain('受付準備中');
-    act(() => root.unmount());
-  });
-
-  it('申込ボタンを押すと確認画面が出て、確認してから申込APIを呼び、決済URLへ遷移させる', async () => {
-    optionsPayload = {
-      billingOptionEnabled: false,
-      adsOptionEnabled: false,
-      billingPaymentLink: 'https://square.link/billing',
-      adsPaymentLink: 'https://square.link/ads',
-    };
-    const fakeWin = { location: { href: '' }, close: vi.fn(), opener: null as unknown };
-    const openSpy = vi
-      .spyOn(window, 'open')
-      .mockReturnValue(fakeWin as unknown as Window);
-    const { container, root } = await renderPage();
-    const applyButtons = [...container.querySelectorAll('button')].filter(
-      (b) => b.textContent === '申し込む',
-    );
-    await act(async () => {
-      applyButtons[0].click();
-    });
-    // まず確認画面が出るだけで、申込APIも空タブもまだ動かない
-    const dialog = container.querySelector('[role="dialog"]');
-    expect(dialog, '申込確認画面が出る').toBeTruthy();
-    expect(dialog!.textContent).toContain('申し込みの確認');
-    expect(dialog!.textContent).toContain('集金オプション（出店者課金）');
-    expect(dialog!.textContent).toContain('¥17,380（税込）');
-    // 条件（期間・返金・同意みなし）も確認画面に出る。広告の継続課金は出ない
-    expect(dialog!.textContent).toContain('現在の初詣契約期間');
-    expect(dialog!.textContent).toContain('申込後の返金はできません');
-    expect(dialog!.textContent).toContain('条件に同意したものとみなします');
-    expect(dialog!.textContent).not.toContain('月額¥15,800');
-    expect(applyCalls).toEqual([]);
-    expect(openSpy).not.toHaveBeenCalled();
-    const confirmButton = [...dialog!.querySelectorAll('button')].find(
-      (b) => b.textContent === '申し込む',
-    );
-    expect(confirmButton, '確認画面の申し込むボタンがある').toBeTruthy();
-    await act(async () => {
-      confirmButton!.click();
-    });
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 50));
-    });
-    // 確認画面は閉じ、申込は1回だけ
-    expect(container.querySelector('[role="dialog"]')).toBeNull();
-    // ポップアップブロック回避: クリックと同期して空タブを開く
-    expect(openSpy).toHaveBeenCalledWith('', '_blank');
-    // 集金オプションの申込APIが呼ばれ、返った決済URLをそのタブで開く
-    expect(applyCalls).toEqual([{ kind: 'billing' }]);
-    expect(fakeWin.location.href).toBe('https://square.link/pay?mock=1');
-    expect(fakeWin.close).not.toHaveBeenCalled();
-    openSpy.mockRestore();
-    act(() => root.unmount());
-  });
-
-  it('申込APIが失敗したら空タブを閉じてエラーを表示する', async () => {
-    optionsPayload = {
-      billingOptionEnabled: false,
-      adsOptionEnabled: false,
-      billingPaymentLink: 'https://square.link/billing',
-      adsPaymentLink: 'https://square.link/ads',
-    };
-    applyFailure = {
-      status: 503,
-      error: '現在、課金オプションの受付を準備中です。恐れ入りますが、しばらくお待ちください。',
-    };
-    const fakeWin = { location: { href: '' }, close: vi.fn(), opener: null as unknown };
-    const openSpy = vi
-      .spyOn(window, 'open')
-      .mockReturnValue(fakeWin as unknown as Window);
-    const { container, root } = await renderPage();
-    const applyButtons = [...container.querySelectorAll('button')].filter(
-      (b) => b.textContent === '申し込む',
-    );
-    await act(async () => {
-      applyButtons[0].click();
-    });
-    const dialog = container.querySelector('[role="dialog"]');
-    expect(dialog, '申込確認画面が出る').toBeTruthy();
-    const confirmButton = [...dialog!.querySelectorAll('button')].find(
-      (b) => b.textContent === '申し込む',
-    );
-    await act(async () => {
-      confirmButton!.click();
-    });
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 50));
-    });
-    expect(fakeWin.close).toHaveBeenCalled();
-    expect(fakeWin.location.href).toBe('');
-    expect(container.textContent).toContain('受付を準備中です');
-    openSpy.mockRestore();
-    act(() => root.unmount());
-  });
-
-  it('確認画面でキャンセルすると申込APIを呼ばず、確認画面が閉じる', async () => {
-    optionsPayload = {
-      billingOptionEnabled: false,
-      adsOptionEnabled: false,
-      billingPaymentLink: 'https://square.link/billing',
-      adsPaymentLink: 'https://square.link/ads',
-    };
-    const openSpy = vi.spyOn(window, 'open').mockReturnValue(null);
-    const { container, root } = await renderPage();
-    const applyButtons = [...container.querySelectorAll('button')].filter(
-      (b) => b.textContent === '申し込む',
-    );
-    // 広告オプション側（2つ目）で確認画面を開く
-    await act(async () => {
-      applyButtons[1].click();
-    });
-    const dialog = container.querySelector('[role="dialog"]');
-    expect(dialog, '申込確認画面が出る').toBeTruthy();
-    expect(dialog!.textContent).toContain('広告オプション');
-    expect(dialog!.textContent).toContain('¥17,380（税込）');
-    // 広告は1月30日を過ぎた継続で月額がかかる条件も申し込み前に出る
-    expect(dialog!.textContent).toContain('1月30日を過ぎて継続する場合');
-    expect(dialog!.textContent).toContain('月額¥15,800（税別）');
-    expect(dialog!.textContent).toContain('申込後の返金はできません');
-    const cancelButton = [...dialog!.querySelectorAll('button')].find(
-      (b) => b.textContent === 'キャンセル',
-    );
-    expect(cancelButton, 'キャンセルボタンがある').toBeTruthy();
-    await act(async () => {
-      cancelButton!.click();
-    });
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 50));
-    });
-    expect(container.querySelector('[role="dialog"]')).toBeNull();
-    // キャンセルでは申込も空タブも一切起きない
-    expect(applyCalls).toEqual([]);
-    expect(openSpy).not.toHaveBeenCalled();
-    openSpy.mockRestore();
-    act(() => root.unmount());
-  });
-
-  it('契約中なら集金は課金画面への導線、広告はオン/オフ切り替えが出る', async () => {
-    optionsPayload = {
-      billingOptionEnabled: true,
-      adsOptionEnabled: true,
-      billingPaymentLink: null,
-      adsPaymentLink: null,
-    };
-    const { container, root } = await renderPage();
-    const text = container.textContent ?? '';
-    expect(text.match(/契約中/g)?.length).toBe(2);
-    expect(text).not.toContain('未契約');
-    expect(text).toContain('出店者課金が使えます。');
-    const billingLink = [...container.querySelectorAll('a')].find(
-      (a) => a.getAttribute('href') === '/event-admin/event-1/billing',
-    );
-    expect(billingLink).toBeDefined();
-    // 広告のオン/オフ（チェックボックス）と保存ボタンが出る
-    const checkboxes = [...container.querySelectorAll('input[type="checkbox"]')];
-    expect(checkboxes.length).toBeGreaterThanOrEqual(2);
-    expect(text).toContain('広告のオン/オフを保存');
-    // 未契約の注意書きは出ない
-    expect(text).not.toContain('広告オプションが未契約のため');
-    act(() => root.unmount());
-  });
-
-  it('広告・おみくじ・ガチャは独立した見出しのセクションに分かれ、広告スイッチは状態文字で読める', async () => {
-    optionsPayload = {
-      billingOptionEnabled: true,
-      adsOptionEnabled: true,
-      billingPaymentLink: null,
-      adsPaymentLink: null,
-    };
+  it('おみくじ設定とガチャ設定は分かれていて、保存ボタンは両方「設定を保存」', async () => {
     const { container, root } = await renderPage();
     const headings = [...container.querySelectorAll('h2')].map(
       (h) => h.textContent,
     );
-    expect(headings).toContain('広告設定');
     expect(headings).toContain('おみくじ設定');
     expect(headings).toContain('ガチャ設定');
-    expect(headings).not.toContain('おみくじ・ガチャ');
-    // 保存済み状態（adsEnabled: false）がスイッチと「オフ」文字で読める
-    const switches = [
-      ...container.querySelectorAll('button[role="switch"]'),
-    ] as HTMLButtonElement[];
-    expect(switches.length).toBe(2);
-    for (const sw of switches) {
-      expect(sw.getAttribute('aria-checked')).toBe('false');
-    }
-    expect(container.textContent).toContain('オフ');
-    // 押すと両方のスイッチがオン表示にそろう（状態は1つ）
+    const text = container.textContent ?? '';
+    expect(text).toContain('おみくじを使う');
+    expect(text).toContain('ガチャを使う');
+    expect(text).not.toContain('おみくじ・ガチャ設定を保存');
+    const saveButtons = [...container.querySelectorAll('button')].filter(
+      (b) => b.textContent === '設定を保存',
+    );
+    expect(saveButtons.length).toBe(2);
+    act(() => root.unmount());
+  });
+
+  it('保存ボタンでおみくじ・年始プッシュ・ガチャをまとめて保存する', async () => {
+    const { container, root } = await renderPage();
+    const saveButton = [...container.querySelectorAll('button')].find(
+      (b) => b.textContent === '設定を保存',
+    );
+    expect(saveButton).toBeTruthy();
     await act(async () => {
-      switches[0].click();
+      saveButton!.click();
     });
-    for (const sw of switches) {
-      expect(sw.getAttribute('aria-checked')).toBe('true');
-    }
-    expect(container.textContent).toContain('オン');
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    expect(patchCalls).toContainEqual({
+      omikujiEnabled: true,
+      newYearPushEnabled: true,
+      gachaEnabled: false,
+      gachaPrizes: [],
+    });
+    expect(container.textContent).toContain('おみくじ・ガチャ設定を保存しました');
     act(() => root.unmount());
   });
 });

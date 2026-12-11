@@ -24,7 +24,7 @@ export const OPTION_OPERATOR_EMAIL = MAIL_CONTACT_EMAIL;
 
 /** 運営通知・決済完了メールで使うオプション名（画面表示名）。 */
 const OPTION_DISPLAY_LABELS: Record<OptionApplyKind, string> = {
-  billing: '集金オプション（出店者課金）',
+  billing: '課金オプション（出店者課金）',
   ads: '広告オプション',
 };
 

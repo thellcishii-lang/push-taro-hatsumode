@@ -141,7 +141,7 @@ describe('決済完了メール（契約者・運営）', () => {
       organizerName: 'テスト神社',
       amountCharged: 17380,
     });
-    expect(mail.subject).toBe('集金オプション（出店者課金）の決済が完了しました');
+    expect(mail.subject).toBe('課金オプション（出店者課金）の決済が完了しました');
     expect(mail.html).toContain('テスト神社 様');
     expect(mail.html).toContain('¥17,380（税込）');
     expect(mail.html).toContain('オプションが有効になりました');
