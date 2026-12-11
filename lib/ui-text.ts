@@ -5545,6 +5545,29 @@ export const ADMIN_TEXT = {
     zh: '已保存广告设置（广告为关）',
     ko: '광고 설정을 저장했습니다(광고 끔)',
   },
+  // 広告設定の保存ボタン（2026-12-11、要確認）。以前は誤って
+  // 「おみくじ・ガチャ設定を保存」と表示されていた。
+  adsSettingsSaveButton: {
+    ja: '広告設定を保存',
+    en: 'Save ad settings',
+    zh: '保存广告设置',
+    ko: '광고 설정 저장',
+  },
+  adsSettingsSaveFailed: {
+    ja: '広告設定の保存に失敗しました',
+    en: 'Failed to save ad settings',
+    zh: '广告设置保存失败',
+    ko: '광고 설정 저장에 실패했습니다',
+  },
+  // おみくじ設定・ガチャ設定の保存ボタン（2026-12-11、要確認）。
+  // 両セクションとも「設定を保存」。以前は両方とも
+  // 「おみくじ・ガチャ設定を保存」と表示されていた。
+  settingsSaveButton: {
+    ja: '設定を保存',
+    en: 'Save settings',
+    zh: '保存设置',
+    ko: '설정 저장',
+  },
   exhibitorKindLabel: {
     ja: '種別',
     en: 'Type',
@@ -6128,13 +6151,13 @@ export const ADMIN_TEXT = {
     ko: '옵션',
   },
   optionsSettingsNote: {
-    ja: '集金オプションと広告オプションの契約状況です。申し込みはSquareの決済ページで行います。決済が確認できると、オプションが使えるようになります。',
+    ja: '課金オプションと広告オプションの契約状況です。申し込みはSquareの決済ページで行います。決済が確認できると、オプションが使えるようになります。',
     en: 'Contract status for the billing and ads options. Applications are made on the Square payment page. Once the payment is confirmed, the option becomes available.',
     zh: '这是收费选项和广告选项的签约状态。申请在 Square 付款页面进行。付款确认后即可使用该选项。',
     ko: '집금 옵션과 광고 옵션의 계약 현황입니다. 신청은 Square 결제 페이지에서 합니다. 결제가 확인되면 옵션을 사용할 수 있습니다.',
   },
   optionBillingTitle: {
-    ja: '集金オプション（出店者課金）',
+    ja: '課金オプション（出店者課金）',
     en: 'Billing option (exhibitor billing)',
     zh: '收费选项（参展商收费）',
     ko: '집금 옵션(출점자 과금)',
@@ -7310,13 +7333,13 @@ export const ADMIN_TEXT = {
     ko: '채팅이 켜집니다. 계속하시겠습니까?',
   },
   chatBillingPopupTitle: {
-    ja: '集金オプションの追加契約が必要です',
+    ja: '課金オプションの追加契約が必要です',
     en: 'Billing option required',
     zh: '需要追加签约收费选项',
     ko: '집금 옵션 추가 계약이 필요합니다',
   },
   chatBillingPopupBody: {
-    ja: '出店者チャットを有料にするには、集金オプション（店舗課金）の追加契約が必要です。',
+    ja: '出店者チャットを有料にするには、課金オプション（店舗課金）の追加契約が必要です。',
     en: 'To charge exhibitors for chat, the billing option (exhibitor billing) must be added to your contract.',
     zh: '要向参展商收取聊天费用，需要追加签约收费选项（参展商收费）。',
     ko: '출점자 채팅을 유료로 하려면 집금 옵션(출점자 과금) 추가 계약이 필요합니다.',

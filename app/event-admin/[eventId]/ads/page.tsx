@@ -8,6 +8,8 @@
 // 有料の場合は入金確認（手動記録）も必要。クーポンも広告と一緒に
 // 承認され、掲載と同時に有効化される（lib/event-ads.ts）。
 // 画面の固定文は4言語辞書（lib/ui-text.ts の ADMIN_TEXT）。
+// 広告設定（オン/オフ・掲載枠数・料金）と広告オプションの申し込みも
+// ここに置く（2026-12-11、参拝者画面設定から移設。「広告は広告のところ」）。
 // ログイン後は共通シェル（components/AdminShell）を使う。
 import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
@@ -36,6 +38,8 @@ import { adminText, uiText } from '@/lib/ui-text';
 import { AdminShell } from '@/components/AdminShell';
 import { CapWarningBanner } from '@/components/CapWarningBanner';
 import { AdminNav } from '../AdminNav';
+import { AdsEnabledToggle } from '@/components/AdsEnabledToggle';
+import { OptionApplyBlock } from '@/components/OptionApplyBlock';
 
 interface AdCouponContent {
   title: string;
@@ -313,6 +317,14 @@ export default function EventAdsAdminPage() {
   // 広告主一覧のアコーディオンの開閉（既定は先頭2社だけ表示）。
   const [advertisersExpanded, setAdvertisersExpanded] = useState(false);
   const [togglingApplication, setTogglingApplication] = useState(false);
+  // 広告設定フォーム（オン/オフ・掲載枠数・料金）。初期値はイベント取得で入れる。
+  const [settingsEnabled, setSettingsEnabled] = useState(false);
+  const [settingsSlots, setSettingsSlots] = useState('5');
+  const [settingsPrice, setSettingsPrice] = useState('');
+  const [settingsMessage, setSettingsMessage] = useState('');
+  const [settingsSaving, setSettingsSaving] = useState(false);
+  /** 広告オプションの申込リンク（未設定なら null＝受付準備中）。 */
+  const [adsPaymentLink, setAdsPaymentLink] = useState<string | null>(null);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (u) => {
@@ -364,6 +376,16 @@ export default function EventAdsAdminPage() {
     try {
       const data = await callApi(`/api/events/${eventId}`);
       if (typeof data.event?.name === 'string') setEventName(data.event.name);
+      setSettingsEnabled(data.event?.adsEnabled === true);
+      setSettingsSlots(String(data.event?.adsSlots ?? 5));
+      setSettingsPrice(
+        typeof data.event?.adsPrice === 'number' ? String(data.event.adsPrice) : '',
+      );
+      setAdsPaymentLink(
+        typeof data.options?.adsPaymentLink === 'string'
+          ? data.options.adsPaymentLink
+          : null,
+      );
     } catch {
       // 名前が読み込めなくても広告管理は止めない
     }
@@ -436,6 +458,37 @@ export default function EventAdsAdminPage() {
       );
     } finally {
       setTogglingApplication(false);
+    }
+  };
+
+  const handleSaveAdsSettings = async () => {
+    const slots = Number(settingsSlots);
+    const price = settingsPrice.trim() === '' ? null : Number(settingsPrice);
+    setSettingsSaving(true);
+    setSettingsMessage('');
+    try {
+      await callApi(`/api/events/${eventId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          adsEnabled: settingsEnabled,
+          adsSlots: slots,
+          adsPrice: price,
+        }),
+      });
+      setAdsEnabled(settingsEnabled);
+      setAdsPrice(price);
+      setSettingsMessage(
+        adminText(
+          locale,
+          settingsEnabled ? 'adsSettingsSavedOn' : 'adsSettingsSavedOff',
+        ),
+      );
+    } catch (e) {
+      setSettingsMessage(
+        e instanceof Error ? e.message : adminText(locale, 'adsSettingsSaveFailed'),
+      );
+    } finally {
+      setSettingsSaving(false);
     }
   };
 
@@ -609,33 +662,90 @@ export default function EventAdsAdminPage() {
         {adminText(locale, 'adsPageNote')}
       </p>
       {!adsOptionEnabled && (
-        <section
-          style={{
-            backgroundColor: '#fef3c7',
-            border: '1px solid #fcd34d',
-            borderRadius: 14,
-            padding: '16px 20px',
-            marginTop: 14,
-          }}
-        >
-          <h2 style={{ fontSize: 16, fontWeight: 800, margin: 0 }}>
-            {adminText(locale, 'adsOptionOffTitle')}
-          </h2>
-          <p style={{ fontSize: 13.5, lineHeight: 1.7, margin: '8px 0 0' }}>
-            {adminText(locale, 'adsOptionOffNote')}
-          </p>
-          <p style={{ margin: '10px 0 0' }}>
-            <a
-              href={`/event-admin/${eventId}/settings`}
-              style={{ fontSize: 13.5, fontWeight: 600, color: VIOLET }}
-            >
-              {adminText(locale, 'optionsOpenSettingsLink')}
-            </a>
-          </p>
+        <section style={{ ...cardStyle, padding: '16px 20px', marginTop: 14 }}>
+          <OptionApplyBlock
+            eventId={eventId}
+            kind="ads"
+            paymentLink={adsPaymentLink}
+            locale={locale}
+            user={user}
+          />
         </section>
       )}
-      {adsOptionEnabled && !adsEnabled && (
-        <p style={adminFeedbackStyle}>{adminText(locale, 'adsSettingsOffNote')}</p>
+      {adsOptionEnabled && (
+        <section style={{ marginTop: 20 }}>
+          <h2 style={{ fontSize: 16, fontWeight: 800, margin: 0 }}>
+            {adminText(locale, 'adsSettingsTitle')}
+          </h2>
+          <div style={{ ...cardStyle, padding: '16px 20px', marginTop: 12 }}>
+            <div style={{ marginBottom: 16 }}>
+              <AdsEnabledToggle
+                checked={settingsEnabled}
+                onChange={setSettingsEnabled}
+                label={adminText(locale, 'adsEnabledLabel')}
+                onText={adminText(locale, 'adsStatusOn')}
+                offText={adminText(locale, 'adsStatusOff')}
+              />
+            </div>
+            {/* オンのときだけ下の設定（掲載枠数・料金）を編集できる */}
+            <label
+              style={{
+                display: 'block',
+                fontSize: 13,
+                fontWeight: 600,
+                marginBottom: 16,
+                opacity: settingsEnabled ? 1 : 0.5,
+              }}
+            >
+              {adminText(locale, 'adsSlotsLabel')}
+              <input
+                style={inputStyle}
+                type="number"
+                min={1}
+                max={50}
+                value={settingsSlots}
+                disabled={!settingsEnabled}
+                onChange={(e) => setSettingsSlots(e.target.value)}
+                inputMode="numeric"
+              />
+            </label>
+            <label
+              style={{
+                display: 'block',
+                fontSize: 13,
+                fontWeight: 600,
+                opacity: settingsEnabled ? 1 : 0.5,
+              }}
+            >
+              {adminText(locale, 'adsPriceLabel')}
+              <input
+                style={inputStyle}
+                type="number"
+                min={0}
+                value={settingsPrice}
+                disabled={!settingsEnabled}
+                onChange={(e) => setSettingsPrice(e.target.value)}
+                inputMode="numeric"
+              />
+            </label>
+            <p style={{ fontSize: 12, color: '#64748b', marginTop: 6 }}>
+              {adminText(locale, 'adsPriceNote')}
+            </p>
+            <button
+              onClick={() => void handleSaveAdsSettings()}
+              disabled={settingsSaving}
+              style={{ ...primaryButtonStyle, marginTop: 12 }}
+            >
+              <span style={adminButtonContentStyle}>
+                {settingsSaving && <ButtonSpinner />}
+                {adminText(locale, 'adsSettingsSaveButton')}
+              </span>
+            </button>
+            {settingsMessage && (
+              <p style={adminFeedbackStyle}>{settingsMessage}</p>
+            )}
+          </div>
+        </section>
       )}
       {loadMessage && <p style={adminErrorTextStyle}>{loadMessage}</p>}
       {actionMessage && <p style={adminFeedbackStyle}>{actionMessage}</p>}

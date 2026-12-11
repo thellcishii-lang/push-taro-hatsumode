@@ -1,7 +1,7 @@
 // app/api/events/[eventId]/chat/settings/route.ts
 // チャット設定の取得・保存（主催者本人だけ）。
 // 保存先は siteSettings.chat（updateEvent 経由で他の設定と一緒に持つ）。
-// 有料（shopMode='paid'）は集金オプション契約が前提: 契約が無い
+// 有料（shopMode='paid'）は課金オプション契約が前提: 契約が無い
 // 場合は code='billing_option_required' で弾き、管理画面は共通の
 // ポップアップ（追加契約の案内）を出す。
 import { NextResponse } from 'next/server';
@@ -60,7 +60,7 @@ export async function PUT(
       return NextResponse.json(
         {
           error:
-            '出店者チャットを有料にするには、集金オプションの契約が必要です',
+            '出店者チャットを有料にするには、課金オプションの契約が必要です',
           code: 'billing_option_required',
         },
         { status: 400 },

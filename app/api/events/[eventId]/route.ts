@@ -36,7 +36,7 @@ export async function GET(
   const { eventId } = await params;
   const result = await loadOwnedEvent(request, eventId);
   if ('error' in result) return result.error;
-  // 契約オプション（集金／広告）の状態と申込リンクを設定画面に出すため付ける。
+  // 契約オプション（集金／広告）の状態と申込リンクを課金管理・広告管理に出すため付ける。
   // 契約者レコードが引けなくてもイベント取得自体は止めない（未契約扱い）。
   const organizer = await findOrganizerByOwnerUid(result.event.ownerUid).catch(
     () => null,

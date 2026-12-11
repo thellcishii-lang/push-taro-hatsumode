@@ -7,6 +7,8 @@
 // 主催者リンクの管理（タイトル＋URL、最大3件）を行う。
 // 以前はクーポン管理画面の中にあったが、設定系の項目の受け皿として
 // 独立した画面に移した（2026-11-11）。今後設定項目が増えたらここに置く。
+// 広告設定とオプション申し込みはここには置かない（2026-12-11）:
+// 広告は広告管理、集金は課金管理に置く。
 // 画面の固定文は4言語辞書（lib/ui-text.ts の ADMIN_TEXT）。
 // 見た目は承認済みモック準拠。ログイン後は共通シェル（components/AdminShell）
 // を使い、PC は左サイドバー固定の2カラム、スマホはアコーディオンになる。
@@ -47,14 +49,6 @@ interface InfoPdf {
   id: string;
   title: string;
   url: string;
-}
-
-/** 契約オプションの状態（GET /api/events/{eventId} の options）。 */
-interface OptionStatus {
-  billingOptionEnabled: boolean;
-  adsOptionEnabled: boolean;
-  billingPaymentLink: string | null;
-  adsPaymentLink: string | null;
 }
 
 /** ガチャ等位の編集行（入力欄は文字列で持つ。当選上限の空欄は無制限）。 */
@@ -140,94 +134,6 @@ const sectionTitleStyle: React.CSSProperties = {
   margin: 0,
 };
 
-const optionBadgeStyle = (contracted: boolean): React.CSSProperties => ({
-  fontSize: 11.5,
-  fontWeight: 700,
-  padding: '2px 10px',
-  borderRadius: 999,
-  color: contracted ? '#15803d' : '#b45309',
-  backgroundColor: contracted ? '#dcfce7' : '#fef3c7',
-});
-
-/** 申込対象のオプション種別（サーバー側 lib/option-apply の OptionApplyKind と同じ値）。 */
-type OptionApplyKind = 'billing' | 'ads';
-
-/**
- * 広告のオン/オフ切り替え。小さいチェックボックスだけでは保存後に
- * オンだかオフだか分からないという指摘（2026-12-11）を受け、スイッチの
- * 形と「オン／オフ」の文字・色で現在の状態をそのまま読めるようにする。
- * オプション欄と広告設定欄の両方で同じ部品を使う（状態は1つ）。
- */
-function AdsEnabledToggle({
-  checked,
-  onChange,
-  label,
-  onText,
-  offText,
-}: {
-  checked: boolean;
-  onChange: (next: boolean) => void;
-  label: string;
-  onText: string;
-  offText: string;
-}) {
-  return (
-    <div
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: 12,
-        flexWrap: 'wrap',
-      }}
-    >
-      <span style={{ fontSize: 13, fontWeight: 600 }}>{label}</span>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        aria-label={label}
-        onClick={() => onChange(!checked)}
-        style={{
-          width: 56,
-          height: 32,
-          borderRadius: 999,
-          border: 'none',
-          backgroundColor: checked ? '#16a34a' : '#cbd5e1',
-          position: 'relative',
-          cursor: 'pointer',
-          flexShrink: 0,
-          padding: 0,
-        }}
-      >
-        <span
-          style={{
-            position: 'absolute',
-            top: 4,
-            left: checked ? 28 : 4,
-            width: 24,
-            height: 24,
-            borderRadius: '50%',
-            backgroundColor: '#ffffff',
-            transition: 'left 0.15s',
-          }}
-        />
-      </button>
-      <span
-        style={{
-          fontSize: 13,
-          fontWeight: 800,
-          padding: '3px 12px',
-          borderRadius: 999,
-          color: checked ? '#15803d' : '#64748b',
-          backgroundColor: checked ? '#dcfce7' : '#e2e8f0',
-        }}
-      >
-        {checked ? onText : offText}
-      </span>
-    </div>
-  );
-}
-
 export default function EventSettingsAdminPage() {
   const params = useParams<{ eventId: string }>();
   const eventId = params.eventId;
@@ -258,20 +164,6 @@ export default function EventSettingsAdminPage() {
   const [prizeRows, setPrizeRows] = useState<GachaPrizeRow[]>(emptyPrizeRows);
   const [funMessage, setFunMessage] = useState('');
   const [funSaving, setFunSaving] = useState(false);
-  const [adsEnabled, setAdsEnabled] = useState(false);
-  const [adsSlots, setAdsSlots] = useState('5');
-  const [adsPrice, setAdsPrice] = useState('');
-  const [adsMessage, setAdsMessage] = useState('');
-  const [adsSaving, setAdsSaving] = useState(false);
-  const [optionStatus, setOptionStatus] = useState<OptionStatus | null>(null);
-  const [optionApplying, setOptionApplying] = useState<OptionApplyKind | null>(null);
-  /** 申込確認画面で確認中のオプション。null なら確認画面は閉じている。 */
-  const [optionConfirmKind, setOptionConfirmKind] =
-    useState<OptionApplyKind | null>(null);
-  const [optionMessages, setOptionMessages] = useState<Record<OptionApplyKind, string>>({
-    billing: '',
-    ads: '',
-  });
   const [pdfTitle, setPdfTitle] = useState('');
   const [pdfUploading, setPdfUploading] = useState(false);
   const [message, setMessage] = useState('');
@@ -513,26 +405,6 @@ export default function EventSettingsAdminPage() {
         }
       }
       setPrizeRows(rows);
-      setAdsEnabled(data.event?.adsEnabled === true);
-      setAdsSlots(String(data.event?.adsSlots ?? 5));
-      setAdsPrice(
-        typeof data.event?.adsPrice === 'number' ? String(data.event.adsPrice) : '',
-      );
-      const opts = data.options;
-      setOptionStatus(
-        opts
-          ? {
-              billingOptionEnabled: opts.billingOptionEnabled === true,
-              adsOptionEnabled: opts.adsOptionEnabled === true,
-              billingPaymentLink:
-                typeof opts.billingPaymentLink === 'string'
-                  ? opts.billingPaymentLink
-                  : null,
-              adsPaymentLink:
-                typeof opts.adsPaymentLink === 'string' ? opts.adsPaymentLink : null,
-            }
-          : null,
-      );
     } catch {
       // おみくじ・ガチャ設定が読み込めなくても他の管理は止めない
     }
@@ -541,55 +413,6 @@ export default function EventSettingsAdminPage() {
   useEffect(() => {
     if (user) void loadFunSettings();
   }, [user, loadFunSettings]);
-
-  /**
-   * 申込確認画面で「申し込む」を押したときだけ、実際の申込へ進む。
-   * 確認画面を開いただけ・キャンセルした場合は申込APIを呼ばないので、
-   * 申込インテントも受付メールも作られない。
-   */
-  const handleOptionApplyConfirm = () => {
-    if (!optionConfirmKind || optionApplying !== null) return;
-    const kind = optionConfirmKind;
-    setOptionConfirmKind(null);
-    // 空タブを開く処理がクリックと同期するよう、ここから直接呼ぶ
-    void handleOptionApply(kind);
-  };
-
-  /**
-   * オプション申込: サーバー側で申込インテントの作成と申込受付メールの
-   * 送信を行い、返ってきた決済URLを開く。
-   * モバイルブラウザのポップアップブロック対策として、非同期処理の前に
-   * クリックと同期して空タブを開いておき、決済URLが返ってきたらその
-   * タブを遷移させる（失敗したらタブを閉じてエラーを出す）。
-   */
-  const handleOptionApply = async (kind: OptionApplyKind) => {
-    const win = window.open('', '_blank');
-    if (win) win.opener = null;
-    setOptionApplying(kind);
-    setOptionMessages((messages) => ({ ...messages, [kind]: '' }));
-    try {
-      const data = await callApi(`/api/events/${eventId}/options/apply`, {
-        method: 'POST',
-        body: JSON.stringify({ kind }),
-      });
-      const paymentUrl = typeof data.paymentUrl === 'string' ? data.paymentUrl : '';
-      if (!paymentUrl) throw new Error(adminText(locale, 'optionApplyFailed'));
-      if (win) {
-        win.location.href = paymentUrl;
-      } else {
-        // 空タブが開けなかった（ブロックされた）場合は自タブで開く
-        window.location.href = paymentUrl;
-      }
-    } catch (e) {
-      if (win) win.close();
-      setOptionMessages((messages) => ({
-        ...messages,
-        [kind]: e instanceof Error ? e.message : adminText(locale, 'optionApplyFailed'),
-      }));
-    } finally {
-      setOptionApplying(null);
-    }
-  };
 
   const updatePrizeRow = (index: number, field: keyof GachaPrizeRow, value: string) => {
     setPrizeRows((rows) =>
@@ -602,6 +425,8 @@ export default function EventSettingsAdminPage() {
     return sum + (Number.isFinite(value) ? value : 0);
   }, 0);
 
+  // おみくじ設定とガチャ設定は分けたまま、保存はまとめて行う
+  // （保存ボタンの名前だけ両方「設定を保存」にした。2026-12-11）。
   const handleSaveFunSettings = async () => {
     const prizes: GachaPrize[] = [];
     for (let i = 0; i < prizeRows.length; i++) {
@@ -649,28 +474,6 @@ export default function EventSettingsAdminPage() {
       setFunMessage(e instanceof Error ? e.message : adminText(locale, 'funSettingsSaveFailed'));
     } finally {
       setFunSaving(false);
-    }
-  };
-
-  const handleSaveAdsSettings = async () => {
-    const slots = Number(adsSlots);
-    const price = adsPrice.trim() === '' ? null : Number(adsPrice);
-    setAdsSaving(true);
-    setAdsMessage('');
-    try {
-      await callApi(`/api/events/${eventId}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ adsEnabled, adsSlots: slots, adsPrice: price }),
-      });
-      setAdsMessage(
-        adminText(locale, adsEnabled ? 'adsSettingsSavedOn' : 'adsSettingsSavedOff'),
-      );
-    } catch (e) {
-      setAdsMessage(
-        e instanceof Error ? e.message : adminText(locale, 'funSettingsSaveFailed'),
-      );
-    } finally {
-      setAdsSaving(false);
     }
   };
 
@@ -1018,7 +821,7 @@ export default function EventSettingsAdminPage() {
           >
             <span style={adminButtonContentStyle}>
               {funSaving && <ButtonSpinner />}
-              {adminText(locale, 'funSettingsSaveButton')}
+              {adminText(locale, 'settingsSaveButton')}
             </span>
           </button>
           {funMessage && <p style={adminFeedbackStyle}>{funMessage}</p>}
@@ -1108,310 +911,13 @@ export default function EventSettingsAdminPage() {
           >
             <span style={adminButtonContentStyle}>
               {funSaving && <ButtonSpinner />}
-              {adminText(locale, 'funSettingsSaveButton')}
+              {adminText(locale, 'settingsSaveButton')}
             </span>
           </button>
           {funMessage && <p style={adminFeedbackStyle}>{funMessage}</p>}
         </div>
       </section>
 
-      <section style={{ marginTop: 32 }}>
-        <h2 style={sectionTitleStyle}>{adminText(locale, 'optionsSettingsTitle')}</h2>
-        <p style={{ fontSize: 12.5, color: '#64748b', marginTop: 5 }}>
-          {adminText(locale, 'optionsSettingsNote')}
-        </p>
-        <div style={{ ...cardStyle, marginTop: 12, padding: 24 }}>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              <span style={{ fontSize: 15, fontWeight: 800 }}>
-                {adminText(locale, 'optionBillingTitle')}
-              </span>
-              {optionStatus && (
-                <span style={optionBadgeStyle(optionStatus.billingOptionEnabled)}>
-                  {adminText(
-                    locale,
-                    optionStatus.billingOptionEnabled
-                      ? 'optionContractedBadge'
-                      : 'optionNotContractedBadge',
-                  )}
-                </span>
-              )}
-            </div>
-            <p style={{ fontSize: 12.5, color: '#64748b', marginTop: 6 }}>
-              {adminText(locale, 'optionBillingPriceNote')}
-            </p>
-            {optionStatus && !optionStatus.billingOptionEnabled && (
-              <div style={{ marginTop: 12 }}>
-                {optionStatus.billingPaymentLink ? (
-                  <button
-                    onClick={() => setOptionConfirmKind('billing')}
-                    disabled={optionApplying !== null}
-                    style={primaryButtonStyle}
-                  >
-                    <span style={adminButtonContentStyle}>
-                      {optionApplying === 'billing' && <ButtonSpinner />}
-                      {adminText(locale, 'optionApplyButton')}
-                    </span>
-                  </button>
-                ) : (
-                  <button
-                    disabled
-                    style={{ ...primaryButtonStyle, opacity: 0.55, cursor: 'not-allowed' }}
-                  >
-                    {adminText(locale, 'optionNotAcceptingLabel')}
-                  </button>
-                )}
-                {optionMessages.billing && (
-                  <p style={adminErrorTextStyle}>{optionMessages.billing}</p>
-                )}
-              </div>
-            )}
-            {optionStatus?.billingOptionEnabled && (
-              <p style={{ fontSize: 13.5, marginTop: 10 }}>
-                {adminText(locale, 'optionBillingActiveNote')}{' '}
-                <a
-                  href={`/event-admin/${eventId}/billing`}
-                  style={{ color: VIOLET, fontWeight: 600 }}
-                >
-                  {adminText(locale, 'optionBillingOpenPage')}
-                </a>
-              </p>
-            )}
-          </div>
-
-          <div style={{ borderTop: '1px solid #e2e8f0', marginTop: 24, paddingTop: 24 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              <span style={{ fontSize: 15, fontWeight: 800 }}>
-                {adminText(locale, 'optionAdsTitle')}
-              </span>
-              {optionStatus && (
-                <span style={optionBadgeStyle(optionStatus.adsOptionEnabled)}>
-                  {adminText(
-                    locale,
-                    optionStatus.adsOptionEnabled
-                      ? 'optionContractedBadge'
-                      : 'optionNotContractedBadge',
-                  )}
-                </span>
-              )}
-            </div>
-            <p style={{ fontSize: 12.5, color: '#64748b', marginTop: 6 }}>
-              {adminText(locale, 'optionAdsPriceNote')}
-            </p>
-            {optionStatus && !optionStatus.adsOptionEnabled && (
-              <div style={{ marginTop: 12 }}>
-                {optionStatus.adsPaymentLink ? (
-                  <button
-                    onClick={() => setOptionConfirmKind('ads')}
-                    disabled={optionApplying !== null}
-                    style={primaryButtonStyle}
-                  >
-                    <span style={adminButtonContentStyle}>
-                      {optionApplying === 'ads' && <ButtonSpinner />}
-                      {adminText(locale, 'optionApplyButton')}
-                    </span>
-                  </button>
-                ) : (
-                  <button
-                    disabled
-                    style={{ ...primaryButtonStyle, opacity: 0.55, cursor: 'not-allowed' }}
-                  >
-                    {adminText(locale, 'optionNotAcceptingLabel')}
-                  </button>
-                )}
-                {optionMessages.ads && (
-                  <p style={adminErrorTextStyle}>{optionMessages.ads}</p>
-                )}
-              </div>
-            )}
-            {optionStatus?.adsOptionEnabled && (
-              <div style={{ marginTop: 12 }}>
-                <AdsEnabledToggle
-                  checked={adsEnabled}
-                  onChange={setAdsEnabled}
-                  label={adminText(locale, 'adsEnabledLabel')}
-                  onText={adminText(locale, 'adsStatusOn')}
-                  offText={adminText(locale, 'adsStatusOff')}
-                />
-                <button
-                  onClick={() => void handleSaveAdsSettings()}
-                  disabled={adsSaving}
-                  style={{ ...primaryButtonStyle, marginTop: 12 }}
-                >
-                  <span style={adminButtonContentStyle}>
-                    {adsSaving && <ButtonSpinner />}
-                    {adminText(locale, 'optionAdsSaveButton')}
-                  </span>
-                </button>
-                {adsMessage && <p style={adminFeedbackStyle}>{adsMessage}</p>}
-              </div>
-            )}
-          </div>
-        </div>
-      </section>
-
-      {optionConfirmKind && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={adminText(locale, 'optionApplyConfirmTitle')}
-          onClick={() => setOptionConfirmKind(null)}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 90,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: 16,
-            backgroundColor: 'rgba(15, 23, 42, 0.45)',
-            boxSizing: 'border-box',
-          }}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{ ...cardStyle, width: '100%', maxWidth: 440, padding: 24 }}
-          >
-            <h2 style={{ fontSize: 17, fontWeight: 800, margin: 0 }}>
-              {adminText(locale, 'optionApplyConfirmTitle')}
-            </h2>
-            <p style={{ fontSize: 15, fontWeight: 700, margin: '16px 0 0' }}>
-              {adminText(
-                locale,
-                optionConfirmKind === 'billing'
-                  ? 'optionBillingTitle'
-                  : 'optionAdsTitle',
-              )}
-            </p>
-            <p style={{ fontSize: 14, margin: '6px 0 0' }}>
-              {adminText(locale, 'optionApplyConfirmPrice')}
-            </p>
-            <p style={{ fontSize: 14, margin: '6px 0 0' }}>
-              {adminText(locale, 'optionApplyConfirmPeriod')}
-            </p>
-            {optionConfirmKind === 'ads' && (
-              <p style={{ fontSize: 14, margin: '6px 0 0' }}>
-                {adminText(locale, 'optionApplyConfirmAdsContinuation')}
-              </p>
-            )}
-            <p style={{ fontSize: 14, margin: '6px 0 0' }}>
-              {adminText(locale, 'optionApplyConfirmRefund')}
-            </p>
-            <p
-              style={{
-                fontSize: 13,
-                color: '#64748b',
-                lineHeight: 1.7,
-                margin: '12px 0 0',
-              }}
-            >
-              {adminText(locale, 'optionApplyConfirmNote')}
-            </p>
-            <p
-              style={{
-                fontSize: 13,
-                color: '#64748b',
-                lineHeight: 1.7,
-                margin: '6px 0 0',
-              }}
-            >
-              {adminText(locale, 'optionApplyConfirmAgreeNote')}
-            </p>
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'flex-end',
-                gap: 10,
-                marginTop: 20,
-                flexWrap: 'wrap',
-              }}
-            >
-              <button
-                type="button"
-                autoFocus
-                onClick={() => setOptionConfirmKind(null)}
-                style={{
-                  padding: '12px 22px',
-                  fontWeight: 700,
-                  fontSize: 15,
-                  backgroundColor: '#ffffff',
-                  color: '#334155',
-                  border: '1px solid #cbd5e1',
-                  borderRadius: 12,
-                  cursor: 'pointer',
-                }}
-              >
-                {adminText(locale, 'optionApplyConfirmCancel')}
-              </button>
-              <button
-                type="button"
-                onClick={handleOptionApplyConfirm}
-                disabled={optionApplying !== null}
-                style={primaryButtonStyle}
-              >
-                {adminText(locale, 'optionApplyButton')}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      <section style={{ marginTop: 32 }}>
-        <h2 style={sectionTitleStyle}>{adminText(locale, 'adsSettingsTitle')}</h2>
-        <div style={{ ...cardStyle, marginTop: 12, padding: 24 }}>
-          {optionStatus && !optionStatus.adsOptionEnabled && (
-            <p style={{ fontSize: 13, color: '#b45309', margin: '0 0 16px', lineHeight: 1.7 }}>
-              {adminText(locale, 'adsSettingsOptionOffNote')}
-            </p>
-          )}
-          <div style={{ marginBottom: 16 }}>
-            <AdsEnabledToggle
-              checked={adsEnabled}
-              onChange={setAdsEnabled}
-              label={adminText(locale, 'adsEnabledLabel')}
-              onText={adminText(locale, 'adsStatusOn')}
-              offText={adminText(locale, 'adsStatusOff')}
-            />
-          </div>
-          <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 16 }}>
-            {adminText(locale, 'adsSlotsLabel')}
-            <input
-              style={inputStyle}
-              type="number"
-              min={1}
-              max={50}
-              value={adsSlots}
-              onChange={(e) => setAdsSlots(e.target.value)}
-              inputMode="numeric"
-            />
-          </label>
-          <label style={{ display: 'block', fontSize: 13, fontWeight: 600 }}>
-            {adminText(locale, 'adsPriceLabel')}
-            <input
-              style={inputStyle}
-              type="number"
-              min={0}
-              value={adsPrice}
-              onChange={(e) => setAdsPrice(e.target.value)}
-              inputMode="numeric"
-            />
-          </label>
-          <p style={{ fontSize: 12, color: '#64748b', marginTop: 6 }}>
-            {adminText(locale, 'adsPriceNote')}
-          </p>
-          <button
-            onClick={() => void handleSaveAdsSettings()}
-            disabled={adsSaving}
-            style={{ ...primaryButtonStyle, marginTop: 12 }}
-          >
-            <span style={adminButtonContentStyle}>
-              {adsSaving && <ButtonSpinner />}
-              {adminText(locale, 'funSettingsSaveButton')}
-            </span>
-          </button>
-          {adsMessage && <p style={adminFeedbackStyle}>{adsMessage}</p>}
-        </div>
-      </section>
     </AdminShell>
   );
 }

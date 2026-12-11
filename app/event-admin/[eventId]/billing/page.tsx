@@ -40,6 +40,7 @@ import { adminText, uiText, type AdminTextKey } from '@/lib/ui-text';
 import { AdminShell } from '@/components/AdminShell';
 import { CapWarningBanner } from '@/components/CapWarningBanner';
 import { AdminNav } from '../AdminNav';
+import { OptionApplyBlock } from '@/components/OptionApplyBlock';
 
 type ShopBillingType = 'subscription' | 'one-time';
 
@@ -207,8 +208,10 @@ export default function EventBillingAdminPage() {
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
 
-  // null = 読み込み中 / true = オプション OFF（案内を出す）
+  // null = 読み込み中 / true = オプション OFF（申込ブロックを出す）
   const [optionOff, setOptionOff] = useState<boolean | null>(null);
+  /** 課金オプションの申込リンク（未設定なら null＝受付準備中）。 */
+  const [billingPaymentLink, setBillingPaymentLink] = useState<string | null>(null);
   const [settings, setSettings] = useState<StripeSettingsState | null>(null);
   const [secretKeyInput, setSecretKeyInput] = useState('');
   const [webhookSecretInput, setWebhookSecretInput] = useState('');
@@ -314,6 +317,11 @@ export default function EventBillingAdminPage() {
     try {
       const data = await callApi(`/api/events/${eventId}`);
       if (typeof data.event?.name === 'string') setEventName(data.event.name);
+      setBillingPaymentLink(
+        typeof data.options?.billingPaymentLink === 'string'
+          ? data.options.billingPaymentLink
+          : null,
+      );
     } catch {
       // 名前が読み込めなくても課金は止めない
     }
@@ -324,11 +332,14 @@ export default function EventBillingAdminPage() {
   }, [user, loadSettings]);
 
   useEffect(() => {
+    if (user) void loadEventName();
+  }, [user, loadEventName]);
+
+  useEffect(() => {
     if (user && optionOff === false) {
       void loadBillings();
-      void loadEventName();
     }
-  }, [user, optionOff, loadBillings, loadEventName]);
+  }, [user, optionOff, loadBillings]);
 
   const handleLogin = async () => {
     setBusy(true);
@@ -582,18 +593,13 @@ export default function EventBillingAdminPage() {
 
       {optionOff === true && (
         <section style={{ ...cardStyle, marginTop: 22, padding: 24 }}>
-          <h2 style={sectionTitleStyle}>{adminText(locale, 'billingOptionOffTitle')}</h2>
-          <p style={{ fontSize: 13.5, color: '#475569', marginTop: 10, lineHeight: 1.7 }}>
-            {adminText(locale, 'billingOptionOffNote')}
-          </p>
-          <p style={{ margin: '10px 0 0' }}>
-            <a
-              href={`/event-admin/${eventId}/settings`}
-              style={{ fontSize: 13.5, fontWeight: 600, color: '#B3352B' }}
-            >
-              {adminText(locale, 'optionsOpenSettingsLink')}
-            </a>
-          </p>
+          <OptionApplyBlock
+            eventId={eventId}
+            kind="billing"
+            paymentLink={billingPaymentLink}
+            locale={locale}
+            user={user}
+          />
         </section>
       )}
 
