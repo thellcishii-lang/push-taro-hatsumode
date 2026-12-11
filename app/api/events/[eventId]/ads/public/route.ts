@@ -24,8 +24,12 @@ export async function GET(
     );
   }
   if (!(await isAdsOptionEnabledForEvent(event))) {
-    return NextResponse.json({ ads: [] });
+    return NextResponse.json({ ads: [], adsApplicationEnabled: false });
   }
   const ads = await listPublicAds(eventId);
-  return NextResponse.json({ ads });
+  return NextResponse.json({
+    ads,
+    // 広告主応募フォームを出すかどうか（本家のボタン表示制御用）。
+    adsApplicationEnabled: event.adsApplicationEnabled,
+  });
 }

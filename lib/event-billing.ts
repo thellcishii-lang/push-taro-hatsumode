@@ -1031,6 +1031,9 @@ export interface StartShopBillingInput {
   /** 金額（円）。subscription では月額 */
   amount: number;
   billingType: ShopBillingType;
+  /** Checkout 完了後の戻り先。未指定は主催者の課金管理画面。 */
+  successUrl?: string;
+  cancelUrl?: string;
 }
 
 export type StartShopBillingResult =
@@ -1082,8 +1085,12 @@ export async function startShopBilling(
     exhibitorId: input.exhibitorId,
   };
   const origin = resolveAppOrigin();
-  const successUrl = `${origin}/event-admin/${input.eventId}/billing?checkout=success`;
-  const cancelUrl = `${origin}/event-admin/${input.eventId}/billing?checkout=canceled`;
+  const successUrl =
+    input.successUrl ??
+    `${origin}/event-admin/${input.eventId}/billing?checkout=success`;
+  const cancelUrl =
+    input.cancelUrl ??
+    `${origin}/event-admin/${input.eventId}/billing?checkout=canceled`;
 
   const session =
     input.billingType === 'subscription'

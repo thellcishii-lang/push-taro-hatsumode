@@ -14,6 +14,7 @@ import {
   verifyStripeWebhookEvent,
   type StripeWebhookEventLike,
 } from '@/lib/event-billing';
+import { handleAdsApplicationStripePayment } from '@/lib/ads-applications';
 
 export const dynamic = 'force-dynamic';
 
@@ -56,6 +57,15 @@ export async function POST(
     contractId,
     event as unknown as StripeWebhookEventLike,
   );
+  // 広告主応募の支払い完了なら、アカウント有効化と完了メールも行う
+  // （ベストエフォート。失敗しても Webhook 自体は成功で返す）。
+  try {
+    await handleAdsApplicationStripePayment(
+      event as unknown as StripeWebhookEventLike,
+    );
+  } catch (error) {
+    console.error('[ads-applications] payment handling failed:', error);
+  }
   return NextResponse.json({
     received: true,
     applied: result.applied,

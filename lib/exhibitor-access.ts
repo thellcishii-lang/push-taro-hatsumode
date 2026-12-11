@@ -196,6 +196,11 @@ name: string;
 email: string | null;
 /** エンコード済みハッシュ。未発行なら null。 */
 accessCodeHash: string | null;
+/**
+* ログインできるかどうか。広告主応募で支払い待ちの間だけ false。
+* 項目が無い既存ドキュメントは true（従来どおり）。
+*/
+loginEnabled: boolean;
 }
 
 /** このモジュールが使う保存層の最小インターフェース（テストで差し替え可能にする）。 */
@@ -224,6 +229,12 @@ exhibitorId: string,
 encodedHash: string,
 ): Promise<void>;
 setEmail(eventId: string, exhibitorId: string, email: string): Promise<void>;
+/** ログイン可否の切り替え（広告主応募の支払い待ち／完了で使う）。 */
+setLoginEnabled(
+eventId: string,
+exhibitorId: string,
+enabled: boolean,
+): Promise<void>;
 /** 主催者の編集: 名前・メール・種類（と、指定されたときだけ写真URL）を
  * 書き換える（accessCode は触らない）。 */
 updateExhibitor(
@@ -262,6 +273,7 @@ accessCodeHash:
 typeof data.accessCode === 'string' && data.accessCode
 ? data.accessCode
 : null,
+loginEnabled: data.loginEnabled !== false,
 };
 }
 
@@ -291,6 +303,11 @@ await exhibitorsRef(eventId)
 },
 async setEmail(eventId, exhibitorId, email) {
 await exhibitorsRef(eventId).doc(exhibitorId).update({ email});
+},
+async setLoginEnabled(eventId, exhibitorId, enabled) {
+await exhibitorsRef(eventId)
+.doc(exhibitorId)
+.update({ loginEnabled: enabled});
 },
 async updateExhibitor(eventId, exhibitorId, fields) {
 // accessCode（パスワードのハッシュ）は項目に含めないので、編集しても
@@ -444,6 +461,16 @@ lang?: Locale;
 kind?: ExhibitorKind;
 eventName?: string | null;
 imageUrl?: string | null;
+/**
+* false の間はログインできない状態で登録する（広告主応募の
+* 支払い待ち用）。未指定はログイン可。
+*/
+loginEnabled?: boolean;
+/**
+* パスワード通知メールを送るかどうか。広告主応募のように
+* 申し込みメールへパスワードを同梱する経路では false にする。
+*/
+sendPasswordEmail?: boolean;
 },
 deps: ExhibitorAccessDeps = defaultDeps,
 ): Promise<RegisterExhibitorWithAccessCodeResult> {
@@ -477,6 +504,9 @@ input.eventId,
 created.id,
 await hashAccessCode(code),
 );
+if (input.loginEnabled === false) {
+await deps.store.setLoginEnabled(input.eventId, created.id, false);
+}
 
 const mail = buildExhibitorPasswordEmail({
 exhibitorName: name,
@@ -485,6 +515,7 @@ eventId: input.eventId,
 code,
 });
 let mailSent = false;
+if (input.sendPasswordEmail !== false) {
 try {
 const result = await deps.sendMail({
 to: email,
@@ -497,6 +528,7 @@ console.error('[exhibitor-access] password email failed:', result.error);
 }
 } catch (error) {
 console.error('[exhibitor-access] password email error:', error);
+}
 }
 return { exhibitorId: created.id, email, mailSent, accessCode: code };
 }
@@ -546,6 +578,8 @@ lang?: Locale;
 kind?: ExhibitorKind;
 eventName?: string | null;
 imageUrl?: string | null;
+loginEnabled?: boolean;
+sendPasswordEmail?: boolean;
 },
 deps: ExhibitorAccessDeps = defaultDeps,
 ): Promise<RegisterExhibitorWithAccessCodeResult> {
@@ -574,6 +608,9 @@ const exhibitor = await deps.store.findByEmail(input.eventId, email);
 const stored = exhibitor?.accessCodeHash?? DUMMY_ACCESS_CODE_HASH;
 const ok = await verifyAccessCode(normalizeAccessCode(input.code), stored);
 if (!exhibitor ||!exhibitor.accessCodeHash ||!ok) return null;
+// 広告主応募の支払い待ち（loginEnabled: false）は、パスワードが
+// 合っていてもログインできない。支払い完了で有効化される。
+if (!exhibitor.loginEnabled) return null;
 return { exhibitorId: exhibitor.id, name: exhibitor.name, email};
 }
 
@@ -811,4 +848,15 @@ throw new ExhibitorAccessError(
 }
 
 await deps.store.removeExhibitor(input.eventId, exhibitor.id);
+}
+
+
+/**
+* ログイン可否を切り替える（広告主応募の支払い完了で有効化する）。
+*/
+export async function setExhibitorLoginEnabled(
+input: { eventId: string; exhibitorId: string; enabled: boolean },
+deps: ExhibitorAccessDeps = defaultDeps,
+): Promise<void> {
+await deps.store.setLoginEnabled(input.eventId, input.exhibitorId, input.enabled);
 }

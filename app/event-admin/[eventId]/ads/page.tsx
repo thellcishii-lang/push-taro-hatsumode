@@ -74,6 +74,29 @@ interface AdminAdItem {
   published: boolean;
 }
 
+interface AdminAdvertiserItem {
+  exhibitorId: string;
+  name: string;
+  email: string | null;
+  adStatus: 'none' | 'pending' | 'live';
+  loginEnabled: boolean;
+}
+
+interface AdminAdsApplicationItem {
+  id: string;
+  companyName: string;
+  contactName: string;
+  email: string;
+  phone: string | null;
+  message: string | null;
+  exhibitorId: string;
+  status: 'awaiting_payment' | 'active';
+  amount: number | null;
+  checkoutUrl: string | null;
+  createdAt: string;
+  paidAt: string | null;
+}
+
 const VIOLET = '#B3352B';
 
 const containerStyle: React.CSSProperties = {
@@ -276,6 +299,14 @@ export default function EventAdsAdminPage() {
   const [busy, setBusy] = useState(false);
   const [actingId, setActingId] = useState<string | null>(null);
   const [actionMessage, setActionMessage] = useState('');
+  const [advertisers, setAdvertisers] = useState<AdminAdvertiserItem[]>([]);
+  const [applications, setApplications] = useState<AdminAdsApplicationItem[]>([]);
+  const [adsApplicationEnabled, setAdsApplicationEnabled] = useState(false);
+  const [advertiserName, setAdvertiserName] = useState('');
+  const [advertiserEmail, setAdvertiserEmail] = useState('');
+  const [advertiserMessage, setAdvertiserMessage] = useState('');
+  const [addingAdvertiser, setAddingAdvertiser] = useState(false);
+  const [togglingApplication, setTogglingApplication] = useState(false);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (u) => {
@@ -310,6 +341,9 @@ export default function EventAdsAdminPage() {
     try {
       const data = await callApi(`/api/events/${eventId}/ads`);
       setAds((data.ads as AdminAdItem[]) ?? []);
+      setAdvertisers((data.advertisers as AdminAdvertiserItem[]) ?? []);
+      setApplications((data.applications as AdminAdsApplicationItem[]) ?? []);
+      setAdsApplicationEnabled(data.adsApplicationEnabled === true);
       setAdsEnabled(data.adsEnabled === true);
       setAdsOptionEnabled(data.adsOptionEnabled === true);
       setAdsPrice(typeof data.adsPrice === 'number' ? data.adsPrice : null);
@@ -345,6 +379,57 @@ export default function EventAdsAdminPage() {
       setMessage(adminText(locale, 'loginFailed'));
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleAddAdvertiser = async () => {
+    setAddingAdvertiser(true);
+    setAdvertiserMessage('');
+    try {
+      const result = await callApi(`/api/events/${eventId}/exhibitors`, {
+        method: 'POST',
+        body: JSON.stringify({
+          name: advertiserName,
+          email: advertiserEmail,
+          kind: 'advertiser',
+        }),
+      });
+      setAdvertiserName('');
+      setAdvertiserEmail('');
+      setAdvertiserMessage(
+        adminText(
+          locale,
+          result?.mailSent === false
+            ? 'adsAdvertiserAddedMailFailed'
+            : 'adsAdvertiserAdded',
+        ),
+      );
+      await loadAds();
+    } catch (e) {
+      setAdvertiserMessage(
+        e instanceof Error ? e.message : adminText(locale, 'adsAdvertiserAddFailed'),
+      );
+    } finally {
+      setAddingAdvertiser(false);
+    }
+  };
+
+  const handleToggleApplication = async (enabled: boolean) => {
+    setTogglingApplication(true);
+    setActionMessage('');
+    try {
+      await callApi(`/api/events/${eventId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ adsApplicationEnabled: enabled }),
+      });
+      setAdsApplicationEnabled(enabled);
+      setActionMessage(adminText(locale, 'adsApplicationToggleSaved'));
+    } catch (e) {
+      setActionMessage(
+        e instanceof Error ? e.message : adminText(locale, 'adsActionFailed'),
+      );
+    } finally {
+      setTogglingApplication(false);
     }
   };
 
@@ -542,6 +627,165 @@ export default function EventAdsAdminPage() {
       )}
       {loadMessage && <p style={adminErrorTextStyle}>{loadMessage}</p>}
       {actionMessage && <p style={adminFeedbackStyle}>{actionMessage}</p>}
+
+
+      {adsOptionEnabled && (
+        <>
+      <section style={{ ...cardStyle, padding: '16px 20px', marginTop: 20 }}>
+        <label
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            fontSize: 14,
+            fontWeight: 700,
+          }}
+        >
+          <input
+            type="checkbox"
+            checked={adsApplicationEnabled}
+            disabled={togglingApplication}
+            onChange={(e) => void handleToggleApplication(e.target.checked)}
+          />
+          {adminText(locale, 'adsApplicationToggleLabel')}
+        </label>
+        <p style={{ fontSize: 12.5, color: '#64748b', margin: '8px 0 0' }}>
+          {adminText(locale, 'adsApplicationToggleNote')}
+        </p>
+      </section>
+
+      <h2 style={{ fontSize: 16, fontWeight: 800, marginTop: 28 }}>
+        {adminText(locale, 'adsApplicationsSectionTitle')}
+      </h2>
+      {applications.length === 0 ? (
+        <p style={{ fontSize: 14, color: '#64748b', marginTop: 10 }}>
+          {adminText(locale, 'adsNoApplications')}
+        </p>
+      ) : (
+        applications.map((application) => (
+          <article
+            key={application.id}
+            style={{ ...cardStyle, padding: '16px 20px', marginTop: 12 }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <span style={{ fontWeight: 800, fontSize: 15 }}>{application.companyName}</span>
+              {application.status === 'awaiting_payment' ? (
+                <span style={badgeStyle('#d97706')}>
+                  {adminText(locale, 'adsApplicationAwaitingPaymentBadge')}
+                </span>
+              ) : (
+                <span style={badgeStyle('#16a34a')}>
+                  {adminText(locale, 'adsApplicationActiveBadge')}
+                </span>
+              )}
+              <span style={{ fontSize: 12.5, color: '#64748b' }}>
+                {adminText(locale, 'adsSubmittedAtLabel', {
+                  date: dateLabel(application.createdAt, locale),
+                })}
+              </span>
+            </div>
+            <p style={{ fontSize: 13.5, margin: '8px 0 0' }}>
+              {adminText(locale, 'adsApplicationContactLabel', {
+                name: application.contactName,
+              })}
+              {' / '}
+              {application.email}
+              {application.phone ? ` / ${application.phone}` : ''}
+              {application.amount !== null
+                ? ` / ${adminText(locale, 'adsAmountLabel', { amount: application.amount.toLocaleString() })}`
+                : ''}
+            </p>
+            {application.message && (
+              <p style={{ fontSize: 13.5, margin: '6px 0 0', whiteSpace: 'pre-wrap' }}>
+                {application.message}
+              </p>
+            )}
+          </article>
+        ))
+      )}
+
+      <h2 style={{ fontSize: 16, fontWeight: 800, marginTop: 32 }}>
+        {adminText(locale, 'adsAdvertisersSectionTitle')}
+      </h2>
+      {advertisers.length === 0 ? (
+        <p style={{ fontSize: 14, color: '#64748b', marginTop: 10 }}>
+          {adminText(locale, 'adsNoAdvertisers')}
+        </p>
+      ) : (
+        advertisers.map((advertiser) => (
+          <article
+            key={advertiser.exhibitorId}
+            style={{ ...cardStyle, padding: '14px 20px', marginTop: 10 }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <span style={{ fontWeight: 800, fontSize: 15 }}>{advertiser.name}</span>
+              <span
+                style={badgeStyle(
+                  advertiser.adStatus === 'live'
+                    ? '#16a34a'
+                    : advertiser.adStatus === 'pending'
+                      ? '#d97706'
+                      : '#64748b',
+                )}
+              >
+                {adminText(
+                  locale,
+                  advertiser.adStatus === 'live'
+                    ? 'adsAdvertiserStatusLive'
+                    : advertiser.adStatus === 'pending'
+                      ? 'adsAdvertiserStatusPending'
+                      : 'adsAdvertiserStatusNone',
+                )}
+              </span>
+              {!advertiser.loginEnabled && (
+                <span style={badgeStyle('#b91c1c')}>
+                  {adminText(locale, 'adsAdvertiserLoginDisabledBadge')}
+                </span>
+              )}
+              {advertiser.email && (
+                <span style={{ fontSize: 12.5, color: '#64748b' }}>{advertiser.email}</span>
+              )}
+            </div>
+          </article>
+        ))
+      )}
+      <div style={{ ...cardStyle, padding: '16px 20px', marginTop: 12 }}>
+        <div style={{ fontWeight: 800, fontSize: 15, marginBottom: 12 }}>
+          {adminText(locale, 'adsAddAdvertiserTitle')}
+        </div>
+        <label style={labelStyle}>
+          {adminText(locale, 'adsAdvertiserNameLabel')}
+          <input
+            style={inputStyle}
+            value={advertiserName}
+            onChange={(e) => setAdvertiserName(e.target.value)}
+          />
+        </label>
+        <label style={labelStyle}>
+          {adminText(locale, 'exhibitorEmailLabel')}
+          <input
+            style={inputStyle}
+            type="email"
+            value={advertiserEmail}
+            onChange={(e) => setAdvertiserEmail(e.target.value)}
+          />
+        </label>
+        <button
+          onClick={() => void handleAddAdvertiser()}
+          disabled={addingAdvertiser || !advertiserName.trim() || !advertiserEmail.trim()}
+          style={{ ...primaryButtonStyle, opacity: addingAdvertiser ? 0.6 : 1 }}
+        >
+          <span style={adminButtonContentStyle}>
+            {addingAdvertiser && <ButtonSpinner />}
+            {addingAdvertiser
+              ? adminText(locale, 'addingLabel')
+              : adminText(locale, 'adsAddAdvertiserButton')}
+          </span>
+        </button>
+        {advertiserMessage && <p style={adminFeedbackStyle}>{advertiserMessage}</p>}
+      </div>
+        </>
+      )}
 
       {adsOptionEnabled && (
         <>

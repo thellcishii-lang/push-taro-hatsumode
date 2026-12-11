@@ -83,6 +83,10 @@ export async function GET(
       defaultLocale: event.defaultLocale,
     },
     phase: sitePhaseFor(event, jstDateString(new Date())),
+    // 広告主応募フォームを出すかどうか。本家は true の間だけ
+    // 「広告掲載について」ボタンを出し、申し込みは
+    // POST /api/events/{eventId}/ads-applications へ送る。
+    adsApplicationEnabled: event.adsApplicationEnabled,
     site: {
       themeColor: settings.themeColor,
       // エリア別の色（ベースカラーのみ）。null のキー・全体が null の

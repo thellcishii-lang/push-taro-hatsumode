@@ -76,6 +76,7 @@ function fakeDeps(seed: FakeRecord[] = []) {
           name: input.name,
           email: input.email,
           accessCodeHash: null,
+          loginEnabled: true,
           lang: input.lang,
           kind: input.kind ?? 'shop',
           imageUrl: input.imageUrl ?? null,
@@ -87,6 +88,12 @@ function fakeDeps(seed: FakeRecord[] = []) {
       async (_eventId: string, exhibitorId: string, encodedHash: string) => {
         const record = records.get(exhibitorId);
         if (record) record.accessCodeHash = encodedHash;
+      },
+    ),
+    setLoginEnabled: vi.fn(
+      async (_eventId: string, exhibitorId: string, enabled: boolean) => {
+        const record = records.get(exhibitorId);
+        if (record) record.loginEnabled = enabled;
       },
     ),
     setEmail: vi.fn(
@@ -401,6 +408,7 @@ describe('authenticateExhibitor', () => {
         name: '旧出店者',
         email: 'legacy@example.com',
         accessCodeHash: null,
+          loginEnabled: true,
         lang: 'ja',
       },
     ]);
@@ -420,6 +428,27 @@ describe('authenticateExhibitor', () => {
     await expect(
       authenticateExhibitor(
         { eventId: EVENT_ID, email: 'legacy@example.com', code: 'ABCDEFGHJK' },
+        deps,
+      ),
+    ).resolves.toBeNull();
+  });
+
+  it('loginEnabled が false（広告主応募の支払い待ち）は正しいコードでも入れない', async () => {
+    const { deps } = fakeDeps();
+    const result = await registerExhibitorWithAccessCode(
+      {
+        eventId: EVENT_ID,
+        name: 'テスト広告主',
+        email: EMAIL,
+        kind: 'advertiser',
+        loginEnabled: false,
+        sendPasswordEmail: false,
+      },
+      deps,
+    );
+    await expect(
+      authenticateExhibitor(
+        { eventId: EVENT_ID, email: EMAIL, code: result.accessCode },
         deps,
       ),
     ).resolves.toBeNull();
@@ -458,6 +487,7 @@ describe('reissueExhibitorPassword', () => {
         name: '旧出店者',
         email: null,
         accessCodeHash: null,
+          loginEnabled: true,
         lang: 'ja',
       },
     ]);
@@ -477,6 +507,7 @@ describe('reissueExhibitorPassword', () => {
         name: '旧出店者',
         email: null,
         accessCodeHash: null,
+          loginEnabled: true,
         lang: 'ja',
       },
     ]);
@@ -827,6 +858,7 @@ describe('同じメールアドレスが複数のイベントに登録されて�
             name: input.name,
             email: input.email,
             accessCodeHash: null,
+          loginEnabled: true,
             lang: input.lang,
             kind: input.kind ?? 'shop',
           });
@@ -837,6 +869,12 @@ describe('同じメールアドレスが複数のイベントに登録されて�
         async (eventId: string, exhibitorId: string, encodedHash: string) => {
           const record = records.get(key(eventId, exhibitorId));
           if (record) record.accessCodeHash = encodedHash;
+        },
+      ),
+      setLoginEnabled: vi.fn(
+        async (eventId: string, exhibitorId: string, enabled: boolean) => {
+          const record = records.get(key(eventId, exhibitorId));
+          if (record) record.loginEnabled = enabled;
         },
       ),
       setEmail: vi.fn(

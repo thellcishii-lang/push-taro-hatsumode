@@ -927,3 +927,42 @@ export async function listPublishedAdCouponIds(
   }
   return ids;
 }
+
+export interface AdminAdvertiserEntry {
+  exhibitorId: string;
+  name: string;
+  email: string | null;
+  /** 広告の状態（未申請 / 承認待ち / 掲載中・承認済み） */
+  adStatus: ShopAdStatus;
+  /** ログインできるかどうか（広告主応募の支払い待ちは false） */
+  loginEnabled: boolean;
+}
+
+/**
+ * 管理画面用: 広告主（kind 'advertiser'）の一覧。
+ * 広告をまだ出していない広告主も含める（出店者一覧とは分ける）。
+ */
+export async function listAdvertisersForAdmin(
+  eventId: string,
+): Promise<AdminAdvertiserEntry[]> {
+  const snap = await db
+    .collection('events')
+    .doc(eventId)
+    .collection(EVENT_EXHIBITORS_COLLECTION)
+    .get();
+  const entries: AdminAdvertiserEntry[] = [];
+  for (const doc of snap.docs) {
+    if (parseExhibitorKind(doc.data().kind) !== 'advertiser') continue;
+    entries.push({
+      exhibitorId: doc.id,
+      name: String(doc.data().name ?? ''),
+      email:
+        typeof doc.data().email === 'string' && doc.data().email
+          ? doc.data().email
+          : null,
+      adStatus: adStatusOf(parseShopAd(doc.data().ad)),
+      loginEnabled: doc.data().loginEnabled !== false,
+    });
+  }
+  return entries.sort((a, b) => a.name.localeCompare(b.name, 'ja'));
+}
