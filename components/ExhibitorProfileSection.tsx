@@ -7,14 +7,19 @@
 // 丸ごとこちらへ移した（消込画面自体には編集エリアを置かない）。
 // パネル側は編集フォームを持たず、ボタンに統一する:
 // - 出店者: 「AI連携」「お店のプレビュー」の2ボタン。
-// - 広告主: 「AI連携」「広告プレビュー」「店舗ページプレビュー」の3ボタン
+// - 広告主: 「AI連携」「広告プレビュー」「広告主ページプレビュー」の3ボタン
 //   （広告が無い広告主には広告プレビューは出さない）。
 // 編集はすべて連携したAIが行い、このパネルは現在の内容の表示
 // （プレビュー）と、自分のAIキーの発行だけを行う。
 // 広告の状態表示と、出店者の広告編集フォーム（ExhibitorAdSection）も
 // このパネルの中に出す（消込画面に編集フォームを直接置かない）。
 // プレビューは重ね表示で、上部の切替で「一覧での見え方」と
-// 「ページでの見え方」を分けて見られる。
+// 「ページでの見え方」を分けて見られる。広告主の2つは役割を分ける:
+// 広告プレビューは広告そのもの（一覧カード／広告ページ）、広告主
+// ページプレビューは広告主ページ（ヒーロー・紹介セクション・会社
+// 情報）だけを出す。以前は広告主ページ側にも一覧タブがあり、広告
+// カードとほぼ同じ形のカードが出て「同じものが出る」と見えたため、
+// 一覧タブは広告プレビュー側だけにした（2026-12-12 の E2E 指摘）。
 // 「ページでの見え方」は、来場者向けの実ページと共用の描画部品
 // （ShopPageView / AdPageView / AdvertiserPageView）に、来場者と
 // 同じ公開APIのデータを渡して描く。以前は iframe や手書きの近似
@@ -200,10 +205,6 @@ export default function ExhibitorProfileSection({
     coupons: ShopPageCoupon[];
     chatInfo: ShopPageChatInfo | null;
   } | null>(null);
-  const [storePublic, setStorePublic] = useState<{
-    ad: PublicAd | null;
-  } | null>(null);
-
   const loadPublicEventName = useCallback(async () => {
     try {
       const res = await fetch(`/api/events/${eventId}/public`);
@@ -235,25 +236,6 @@ export default function ExhibitorProfileSection({
       }
     },
     [eventId, locale],
-  );
-
-  const loadStorePublic = useCallback(
-    async (exhibitorId: string) => {
-      try {
-        const res = await fetch(`/api/events/${eventId}/ads/public`);
-        const data = await res.json().catch(() => ({}));
-        if (res.ok) {
-          const found =
-            ((data.ads as PublicAd[]) ?? []).find(
-              (item) => item.exhibitorId === exhibitorId,
-            ) ?? null;
-          setStorePublic({ ad: found });
-        }
-      } catch {
-        // 取れなければ手元データで描く
-      }
-    },
-    [eventId],
   );
 
   const shellTitle = redeemText(
@@ -306,7 +288,6 @@ export default function ExhibitorProfileSection({
     // ページでの見え方は来場者と同じ公開APIの内容で描く
     void loadPublicEventName();
     if (kind === 'shop') void loadShopPublic(exhibitor.id);
-    if (kind === 'store') void loadStorePublic(exhibitor.id);
   };
 
   const buttons = (
@@ -596,77 +577,43 @@ export default function ExhibitorProfileSection({
         <PreviewOverlay
           title={redeemText(locale, 'previewTitleStore')}
           locale={locale}
-          tabs={[
-            { id: 'list', label: redeemText(locale, 'storePreviewListTab') },
-            { id: 'page', label: redeemText(locale, 'storePreviewPageTab') },
-          ]}
-          activeTab={previewTab}
-          onTabChange={setPreviewTab}
+          tabs={[]}
+          activeTab=""
+          onTabChange={() => {}}
           onClose={() => setPreview(null)}
         >
-          {previewTab === 'list' ? (
-            <div style={{ padding: 16, maxWidth: 480, margin: '0 auto' }}>
-              <article style={{ ...adCardStyle, overflow: 'hidden' }}>
-                {exhibitor.imageUrl && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={exhibitor.imageUrl}
-                    alt=""
-                    style={{
-                      width: '100%',
-                      height: 180,
-                      objectFit: 'cover',
-                      display: 'block',
-                    }}
-                  />
-                )}
-                <div style={{ padding: '14px 16px' }}>
-                  <h3 style={{ fontSize: 17, fontWeight: 800, margin: 0 }}>
-                    {exhibitor.name}
-                  </h3>
-                  {exhibitor.company.overview && (
-                    <p
-                      style={{
-                        fontSize: 14,
-                        color: '#334155',
-                        margin: '6px 0 0',
-                        whiteSpace: 'pre-wrap',
-                        display: '-webkit-box',
-                        WebkitLineClamp: 3,
-                        WebkitBoxOrient: 'vertical',
-                        overflow: 'hidden',
-                      }}
-                    >
-                      {exhibitor.company.overview}
-                    </p>
-                  )}
-                </div>
-              </article>
-            </div>
-          ) : (
-            <AdvertiserPageView
-              eventId={eventId}
-              locale={locale}
-              eventName={publicEventName}
-              ad={
-                storePublic?.ad ?? {
-                  exhibitorId: exhibitor.id,
-                  advertiserName: exhibitor.name,
-                  kind: exhibitor.kind,
-                  imageUrl: null,
-                  title: '',
-                  text: '',
-                  linkUrl: null,
-                  coupon: null,
-                  company: exhibitor.company,
-                  introSections: exhibitor.introSections,
-                }
-              }
-              loading={false}
-              hasLiveAd={storePublic?.ad != null}
-              preview
-            />
-          )}
+          <AdvertiserPageView
+            eventId={eventId}
+            locale={locale}
+            eventName={publicEventName}
+            ad={{
+              ...(adContent
+                ? toPublicAd(adContent)
+                : {
+                    exhibitorId: exhibitor.id,
+                    advertiserName: exhibitor.name,
+                    kind: exhibitor.kind,
+                    imageUrl: null,
+                    title: '',
+                    text: '',
+                    linkUrl: null,
+                    coupon: null,
+                    company: exhibitor.company,
+                    introSections: exhibitor.introSections,
+                    pageStyle: exhibitor.pageStyle,
+                  }),
+              // ヒーロー画像は広告の画像、無ければ広告主本人の画像。
+              // 公開API経由だと申請中の広告や編集中の会社情報・紹介
+              // セクション・LP風の選択が反映されないため、手元データで描く。
+              imageUrl: adContent?.imageUrl ?? exhibitor.imageUrl,
+              company: exhibitor.company,
+              introSections: exhibitor.introSections,
+              pageStyle: exhibitor.pageStyle,
+            }}
+            loading={false}
+            hasLiveAd={ownAd?.live != null}
+            preview
+          />
         </PreviewOverlay>
       )}
 

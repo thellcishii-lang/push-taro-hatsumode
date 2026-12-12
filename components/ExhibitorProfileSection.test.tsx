@@ -187,3 +187,112 @@ describe('ExhibitorProfileSection のお店プレビュー', () => {
     root.unmount();
   });
 });
+
+const ADVERTISER = {
+  id: 'ad1',
+  name: 'テスト広告主',
+  kind: 'advertiser',
+  description: '',
+  imageUrl: 'https://example.com/advertiser.jpg',
+  chatComment: '',
+  introSections: [{ imageUrl: null, text: '広告主ページの紹介セクション' }],
+  company: {
+    overview: '会社概要の本文',
+    address: 'テスト県テスト市1-1',
+    url: null,
+    email: null,
+    phone: null,
+  },
+  pageStyle: 'lp',
+};
+
+async function renderAdvertiserPanel() {
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  const callApi = vi.fn(async (path: string) => {
+    if (path.includes('/exhibitor-me')) return { exhibitor: ADVERTISER };
+    if (path.includes('/shop-ad')) {
+      return {
+        enabled: true,
+        price: 0,
+        freeMode: true,
+        ad: {
+          live: null,
+          pending: {
+            imageUrl: null,
+            title: '広告のタイトル',
+            text: '広告の本文',
+            linkUrl: null,
+            coupon: null,
+          },
+        },
+      };
+    }
+    return {};
+  });
+  await act(async () => {
+    root.render(
+      React.createElement(ExhibitorProfileSection, {
+        eventId: 'event-1',
+        locale: 'ja',
+        callApi,
+        kind: 'advertiser',
+        onClose: () => {},
+      }),
+    );
+  });
+  await flush();
+  return { container, root };
+}
+
+describe('ExhibitorProfileSection の広告主プレビュー', () => {
+  it('広告プレビューは広告そのもの、広告主ページプレビューは会社情報と紹介セクションを出す（同じものが出ない）', async () => {
+    const { container, root } = await renderAdvertiserPanel();
+
+    // 広告プレビュー: 一覧カード（広告タイトル・本文）が出て、
+    // 会社情報や紹介セクションは出ない
+    const adButton = findButton(container, '広告プレビュー');
+    expect(adButton).toBeDefined();
+    await act(async () => {
+      adButton?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    await flush();
+    let dialogs = container.querySelectorAll('[role="dialog"]');
+    let previewDialog = dialogs[dialogs.length - 1] as HTMLElement;
+    expect(previewDialog.textContent).toContain('広告一覧での見え方');
+    expect(previewDialog.textContent).toContain('広告のタイトル');
+    expect(previewDialog.textContent).toContain('広告の本文');
+    expect(previewDialog.textContent).not.toContain('広告主ページの紹介セクション');
+    expect(previewDialog.textContent).not.toContain('テスト県テスト市1-1');
+    const closeButton = findButton(previewDialog, '閉じる');
+    await act(async () => {
+      closeButton?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    await flush();
+
+    // 広告主ページプレビュー: 一覧タブは無く、広告主ページ
+    // （会社情報・紹介セクション）がそのまま出る。LP風の動き付き。
+    const pageButton = findButton(container, '広告主ページプレビュー');
+    expect(pageButton).toBeDefined();
+    await act(async () => {
+      pageButton?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    await flush();
+    dialogs = container.querySelectorAll('[role="dialog"]');
+    previewDialog = dialogs[dialogs.length - 1] as HTMLElement;
+    expect(previewDialog.textContent).not.toContain('店舗一覧での見え方');
+    expect(previewDialog.textContent).not.toContain('広告一覧での見え方');
+    expect(previewDialog.textContent).toContain('会社概要の本文');
+    expect(previewDialog.textContent).toContain('テスト県テスト市1-1');
+    expect(previewDialog.textContent).toContain('広告主ページの紹介セクション');
+    // ヒーロー画像は広告主本人の画像（申請中の広告に画像が無い場合）
+    expect(
+      previewDialog.querySelector('img[src="https://example.com/advertiser.jpg"]'),
+    ).not.toBeNull();
+    // LP風の選択がプレビューにも渡り、動き付きの段になる
+    expect(previewDialog.querySelector('.advertiser-lp-reveal')).not.toBeNull();
+
+    root.unmount();
+  });
+});

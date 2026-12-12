@@ -5,7 +5,7 @@
 // 掲載中の広告が無い広告主は公開APIに出てこないため、その場合は
 // 「見つかりません」になる（v1 は掲載と広告主ページを一体で扱う）。
 // 描画は components/AdvertiserPageView.tsx に共用化してある
-// （広告主側の店舗ページプレビューと見た目がずれないようにするため）。
+// （広告主側の広告主ページプレビューと見た目がずれないようにするため）。
 // このページはデータ取得だけを行う。
 import { useParams } from 'next/navigation';
 import { usePublicAds } from '@/components/AdsPublic';

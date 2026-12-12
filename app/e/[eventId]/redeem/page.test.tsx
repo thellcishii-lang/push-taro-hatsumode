@@ -13,7 +13,7 @@
 // 編集／会社情報を編集」のタイルから開く編集パネル（重ね表示）へ
 // 丸ごと移した。消込画面自体に編集エリアが出ないこと、タイルを押すと
 // パネルが開くこと（出店者は AI連携＋お店のプレビュー、広告主は
-// AI連携＋広告プレビュー＋店舗ページプレビュー）、閉じると消込画面に
+// AI連携＋広告プレビュー＋広告主ページプレビュー）、閉じると消込画面に
 // 戻ることを守る。
 import { describe, it, vi, beforeEach, afterEach, expect } from 'vitest';
 import React, { act } from 'react';
@@ -248,7 +248,7 @@ describe('消込ページのお店ページ導線', () => {
     await act(async () => root.unmount());
   });
 
-  it('広告主（advertiser）にはお店ページの入口は出ないが、「会社情報を編集」から編集パネル（AI連携・店舗ページプレビュー）が開く', async () => {
+  it('広告主（advertiser）にはお店ページの入口は出ないが、「会社情報を編集」から編集パネル（AI連携・広告主ページプレビュー）が開く', async () => {
     exhibitorKind = 'advertiser';
     const { container, root } = await renderRedeem();
     expect(
@@ -258,7 +258,7 @@ describe('消込ページのお店ページ導線', () => {
     expect(container.querySelector('a[href="#exhibitor-profile"]')).toBeNull();
     expect(container.querySelector('section#exhibitor-profile')).toBeNull();
     // 編集エリアは消込画面自体には出ていない
-    expect(container.textContent).not.toContain('店舗ページプレビュー');
+    expect(container.textContent).not.toContain('広告主ページプレビュー');
     const editButton = Array.from(container.querySelectorAll('button')).find(
       (b) => b.textContent?.includes('会社情報を編集'),
     );
@@ -272,7 +272,7 @@ describe('消込ページのお店ページ導線', () => {
     const dialog = container.querySelector('[role="dialog"]');
     expect(dialog).not.toBeNull();
     expect(dialog?.textContent).toContain('AI連携');
-    expect(dialog?.textContent).toContain('店舗ページプレビュー');
+    expect(dialog?.textContent).toContain('広告主ページプレビュー');
     await act(async () => root.unmount());
   });
 });
