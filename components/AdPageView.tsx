@@ -111,6 +111,18 @@ export default function AdPageView({
                   {ad.text}
                 </p>
               )}
+            {preview ? (
+              <span style={OFFICIAL_LINK_STYLE}>
+                {uiText(locale, 'adAdvertiserPageLink')}
+              </span>
+            ) : (
+              <a
+                href={`/e/${eventId}/advertisers/${ad.exhibitorId}`}
+                style={OFFICIAL_LINK_STYLE}
+              >
+                {uiText(locale, 'adAdvertiserPageLink')}
+              </a>
+            )}
             {ad.linkUrl &&
               (preview ? (
                 <span style={OFFICIAL_LINK_STYLE}>
