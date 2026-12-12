@@ -2176,10 +2176,10 @@ export const REDEEM_TEXT = {
     ko: '광고 미리보기',
   },
   storePreviewButton: {
-    ja: '店舗ページプレビュー',
-    en: 'Preview page',
-    zh: '预览页面',
-    ko: '페이지 미리보기',
+    ja: '広告主ページプレビュー',
+    en: 'Preview advertiser page',
+    zh: '预览广告主页面',
+    ko: '광고주 페이지 미리보기',
   },
   previewTitleShop: {
     ja: 'お店のプレビュー',
@@ -2194,10 +2194,10 @@ export const REDEEM_TEXT = {
     ko: '광고 미리보기',
   },
   previewTitleStore: {
-    ja: '店舗ページプレビュー',
-    en: 'Page preview',
-    zh: '页面预览',
-    ko: '페이지 미리보기',
+    ja: '広告主ページプレビュー',
+    en: 'Advertiser page preview',
+    zh: '广告主页面预览',
+    ko: '광고주 페이지 미리보기',
   },
   shopPreviewListTab: {
     ja: 'お店一覧での見え方',
@@ -2230,10 +2230,10 @@ export const REDEEM_TEXT = {
     ko: '목록에서의 모습',
   },
   storePreviewPageTab: {
-    ja: '店舗ページでの見え方',
-    en: 'On the page',
-    zh: '在页面中的样子',
-    ko: '페이지에서의 모습',
+    ja: '広告主ページでの見え方',
+    en: 'On the advertiser page',
+    zh: '在广告主页面中的样子',
+    ko: '광고주 페이지에서의 모습',
   },
   aiKeySectionTitle: {
     ja: 'AI連携',

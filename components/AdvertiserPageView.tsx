@@ -3,7 +3,7 @@
 // components/AdvertiserPageView.tsx
 // 広告主ページ（公開）の描画本体。来場者向けの実ページ
 // （app/e/[eventId]/advertisers/[exhibitorId]/page.tsx）と、広告主側の
-// 店舗ページプレビュー（components/ExhibitorProfileSection.tsx）で
+// 広告主ページプレビュー（components/ExhibitorProfileSection.tsx）で
 // 共用する。以前はプレビュー側が iframe で別描画していて、実ページと
 // 見た目がずれていたため、描画はここ1か所に統一した。
 // preview=true のときはプレビュー用: リンクはたどれない見た目だけの
