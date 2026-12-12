@@ -92,3 +92,23 @@ env:
     availability:
       - BUILD
       - RUNTIME
+  # Stripe Connect（プラットフォーム）のシークレット。
+  # 値を Secret Manager に入れた後、grantaccess を実行して新しい
+  # ロールアウトを作ること（未設定の間は Connect 機能だけが無効になる）。
+  - variable: STRIPE_CONNECT_SECRET_KEY
+    secret: STRIPE_CONNECT_SECRET_KEY
+    availability:
+      - RUNTIME
+  - variable: STRIPE_CONNECT_WEBHOOK_SECRET
+    secret: STRIPE_CONNECT_WEBHOOK_SECRET
+    availability:
+      - RUNTIME
+  - variable: STRIPE_CONNECT_THIN_WEBHOOK_SECRET
+    secret: STRIPE_CONNECT_THIN_WEBHOOK_SECRET
+    availability:
+      - RUNTIME
+  # 運営の取り分（%・任意）。未設定は 0（取り分なし）。
+  - variable: STRIPE_CONNECT_APPLICATION_FEE_PERCENT
+    value: '0'
+    availability:
+      - RUNTIME

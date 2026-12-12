@@ -31,6 +31,14 @@ import {
   setExhibitorCouponPaid,
 } from './event-coupon';
 import { resolveAppOrigin } from './app-origin';
+import {
+  asConnectClient,
+  cancelConnectSubscription,
+  createConnectCheckout,
+  createConnectClient,
+  getConnectState,
+  isConnectAvailable,
+} from './stripe-connect';
 
 export const SHOP_BILLINGS_COLLECTION = 'shopBillings';
 export const BILLING_PAYMENTS_COLLECTION = 'billingPayments';
@@ -57,6 +65,12 @@ export interface ShopBilling {
   stripeSubscriptionId: string | null;
   /** 一括払いの支払い（PaymentIntent）の ID。返金の突合に使う */
   stripePaymentIntentId: string | null;
+  /**
+   * Stripe Connect 経路で発行した課金の接続アカウントID。
+   * 解約などの後続操作で Stripe-Account ヘッダーに使う。
+   * 従来経路（主催者自身のキー）では null。
+   */
+  stripeAccountId?: string | null;
   /** 金額（円）。subscription では月額、one-time では一括の金額 */
   amount: number;
   status: ShopBillingStatus;
@@ -744,6 +758,7 @@ function toShopBilling(
     stripeCustomerId: stringOrNull(data.stripeCustomerId),
     stripeSubscriptionId: stringOrNull(data.stripeSubscriptionId),
     stripePaymentIntentId: stringOrNull(data.stripePaymentIntentId),
+    stripeAccountId: stringOrNull(data.stripeAccountId),
     amount:
       typeof data.amount === 'number'
         ? data.amount
@@ -1116,10 +1131,115 @@ export type StartShopBillingResult =
  * 既存の Checkout 未完了セッションがある場合は新しいセッションを
  * 発行し直す（古い URL は失効する）。
  */
+/**
+ * 決済を受け付けられる状態か（従来のキー保存済み、または Connect
+ * 接続済みで決済可能）。広告主応募の支払い要否判定などで使う。
+ */
+export async function isBillingPaymentConfigured(
+  db: Firestore,
+  contractId: string,
+): Promise<boolean> {
+  if ((await getStripeBillingSettings(db, contractId)) !== null) return true;
+  if (!isConnectAvailable()) return false;
+  const connect = await getConnectState(db, contractId);
+  return connect?.readyToProcessPayments === true;
+}
+
+/**
+ * Connect 経路で課金を始める。接続アカウント上に金額だけの Checkout を
+ * 作り、課金レコードに接続アカウントIDを残す（解約時の突合用）。
+ * 接続アカウント上の顧客は従来経路の顧客とは別物なので、既存レコードの
+ * 顧客IDが Connect 経路のもの（stripeAccountId 一致）のときだけ引き継ぐ。
+ */
+async function startShopBillingViaConnect(
+  db: Firestore,
+  input: StartShopBillingInput,
+  accountId: string,
+): Promise<StartShopBillingResult> {
+  const existing = await getShopBilling(db, input.eventId, input.exhibitorId);
+  const metadata = {
+    contractId: input.contractId,
+    eventId: input.eventId,
+    exhibitorId: input.exhibitorId,
+  };
+  const origin = resolveAppOrigin();
+  const successUrl =
+    input.successUrl ??
+    `${origin}/event-admin/${input.eventId}/billing?checkout=success`;
+  const cancelUrl =
+    input.cancelUrl ??
+    `${origin}/event-admin/${input.eventId}/billing?checkout=canceled`;
+  try {
+    const result = await createConnectCheckout(
+      asConnectClient(createConnectClient()),
+      {
+        accountId,
+        customerId:
+          existing?.stripeAccountId === accountId
+            ? existing.stripeCustomerId
+            : null,
+        customerName: input.exhibitorName,
+        amount: input.amount,
+        billingType: input.billingType,
+        productName:
+          input.billingType === 'subscription'
+            ? 'Push-taro 初詣 出店者 月額料金'
+            : 'Push-taro 初詣 出店者 料金',
+        metadata,
+        successUrl,
+        cancelUrl,
+      },
+    );
+    const billing = await writeShopBilling(db, input.eventId, input.exhibitorId, {
+      billingType: input.billingType,
+      amount: input.amount,
+      stripeCustomerId: result.customerId,
+      stripeAccountId: accountId,
+      checkoutSessionId: result.sessionId,
+      checkoutUrl: result.url,
+      ...(input.billingType === 'one-time'
+        ? { stripePaymentIntentId: null }
+        : {}),
+      status:
+        existing && existing.status !== 'canceled' ? existing.status : 'none',
+      canceledByAdmin: false,
+    });
+    return { ok: true, billing, checkoutUrl: result.url };
+  } catch (error) {
+    return {
+      ok: false,
+      status: 502,
+      error:
+        error instanceof Error
+          ? error.message
+          : '支払いページの発行に失敗しました',
+    };
+  }
+}
+
 export async function startShopBilling(
   db: Firestore,
   input: StartShopBillingInput,
 ): Promise<StartShopBillingResult> {
+  // Connect 接続済みで決済可能な契約は Connect 経路を優先する。
+  // 接続途中（決済不可）で従来設定も無い場合は、接続の続きを案内する。
+  if (isConnectAvailable()) {
+    const connect = await getConnectState(db, input.contractId);
+    if (connect?.readyToProcessPayments) {
+      return startShopBillingViaConnect(db, input, connect.accountId);
+    }
+    if (connect) {
+      const settings = await getStripeBillingSettings(db, input.contractId);
+      if (!settings) {
+        return {
+          ok: false,
+          status: 400,
+          error:
+            'Stripeの接続が完了していません。課金管理の「Stripeを接続する」から本人確認と入金口座の登録を済ませてください',
+        };
+      }
+    }
+  }
   const settings = await getStripeBillingSettings(db, input.contractId);
   if (!settings) {
     return {
@@ -1208,6 +1328,8 @@ export async function startShopBilling(
     billingType: input.billingType,
     amount: input.amount,
     stripeCustomerId: customerId,
+    // 従来経路で発行し直したら Connect の紐づけは外す
+    stripeAccountId: null,
     checkoutSessionId: session.id,
     checkoutUrl: session.url,
     // 一括の再発行では、旧い支払いの PaymentIntent を突合対象から外す
@@ -1253,18 +1375,27 @@ export async function cancelShopBilling(
   await writeShopBilling(db, eventId, exhibitorId, { canceledByAdmin: true });
 
   if (existing.stripeSubscriptionId) {
-    const settings = await getStripeBillingSettings(db, contractId);
-    if (!settings) {
-      return {
-        ok: false,
-        status: 400,
-        error: 'Stripe設定が未完了です。先にAPIキーとWebhookシークレットを保存してください',
-      };
-    }
     try {
-      await createStripeClient(settings.secretKey).subscriptions.cancel(
-        existing.stripeSubscriptionId,
-      );
+      if (existing.stripeAccountId) {
+        // Connect 経路のサブスクリプションは接続アカウント上で解約する
+        await cancelConnectSubscription(
+          asConnectClient(createConnectClient()),
+          existing.stripeAccountId,
+          existing.stripeSubscriptionId,
+        );
+      } else {
+        const settings = await getStripeBillingSettings(db, contractId);
+        if (!settings) {
+          return {
+            ok: false,
+            status: 400,
+            error: 'Stripe設定が未完了です。先にAPIキーとWebhookシークレットを保存してください',
+          };
+        }
+        await createStripeClient(settings.secretKey).subscriptions.cancel(
+          existing.stripeSubscriptionId,
+        );
+      }
     } catch (error) {
       // 既に Stripe 側で解約済みの場合は成功扱いにする。
       const code = (error as { code?: string })?.code;
@@ -1328,20 +1459,29 @@ export async function cancelEventSubscriptionsForFinalization(
     return { canceledCount: 0, failedCount: 0, errors: [] };
   }
   const settings = await getStripeBillingSettings(db, contractId);
-  if (!settings) {
+  const connectTargets = targets.filter((target) => target.stripeAccountId);
+  if (!settings && connectTargets.length < targets.length) {
     return {
       canceledCount: 0,
       failedCount: targets.length,
       errors: ['Stripe設定が未完了のため、自動解約できませんでした'],
     };
   }
-  const stripe = createStripeClient(settings.secretKey);
+  const stripe = settings ? createStripeClient(settings.secretKey) : null;
   let canceledCount = 0;
   let failedCount = 0;
   const errors: string[] = [];
   for (const target of targets) {
     try {
-      await stripe.subscriptions.cancel(target.stripeSubscriptionId!);
+      if (target.stripeAccountId) {
+        await cancelConnectSubscription(
+          asConnectClient(createConnectClient()),
+          target.stripeAccountId,
+          target.stripeSubscriptionId!,
+        );
+      } else {
+        await stripe!.subscriptions.cancel(target.stripeSubscriptionId!);
+      }
     } catch (error) {
       const code = (error as { code?: string })?.code;
       if (code !== 'resource_missing') {
