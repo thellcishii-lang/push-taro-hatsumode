@@ -217,7 +217,7 @@ describe('POST /api/ai/v1/events/[eventId]/shop-billings/[exhibitorId]', () => {
       ok: false,
       status: 400,
       error:
-        'Stripe設定が未完了です。先にAPIキーとWebhookシークレットを保存してください',
+        'Stripeの準備ができていません。課金管理の「Stripeを接続する」から接続するか、接続を使わない場合はAPIキーとWebhookシークレットを保存してください',
     });
     const response = await POST(
       postRequest({ amount: 12000, billingType: 'one-time' }),
@@ -225,7 +225,7 @@ describe('POST /api/ai/v1/events/[eventId]/shop-billings/[exhibitorId]', () => {
     );
     expect(response.status).toBe(400);
     const body = await response.json();
-    expect(body.error).toContain('Stripe設定が未完了');
+    expect(body.error).toContain('Stripeの準備ができていません');
     expect(mocks.recordAiEditLog).not.toHaveBeenCalled();
   });
 

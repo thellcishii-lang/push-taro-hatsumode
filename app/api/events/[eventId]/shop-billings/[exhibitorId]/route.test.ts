@@ -190,12 +190,12 @@ describe('POST /api/events/[eventId]/shop-billings/[exhibitorId]', () => {
     mocks.startShopBilling.mockResolvedValue({
       ok: false,
       status: 400,
-      error: 'Stripe設定が未完了です。先にAPIキーとWebhookシークレットを保存してください',
+      error: 'Stripeの準備ができていません。課金管理の「Stripeを接続する」から接続するか、接続を使わない場合はAPIキーとWebhookシークレットを保存してください',
     });
     const res = await POST(request({ amount: 3000, billingType: 'one-time' }), params());
     expect(res.status).toBe(400);
     const body = await res.json();
-    expect(body.error).toContain('Stripe設定が未完了');
+    expect(body.error).toContain('Stripeの準備ができていません');
   });
 
   it('予期しない例外は 502', async () => {
