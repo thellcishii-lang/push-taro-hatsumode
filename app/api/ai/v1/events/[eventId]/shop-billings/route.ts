@@ -20,6 +20,10 @@ import {
   summarizeBillingPayments,
   summarizePaymentsByMonth,
 } from '@/lib/event-billing';
+import {
+  getConnectState,
+  toConnectPublicState,
+} from '@/lib/stripe-connect';
 
 export const dynamic = 'force-dynamic';
 
@@ -52,7 +56,14 @@ export async function GET(
   const summary = summarizePaymentsByMonth(paymentsWithManualAds, new Date());
   const aggregate = summarizeBillingPayments(paymentsWithManualAds, exhibitors);
 
+  // Stripe Connect の接続状態（読み取り専用。接続自体は主催者の操作）。
+  // 取得に失敗しても課金状態の応答自体は止めない。
+  const connect = toConnectPublicState(
+    await getConnectState(db, organizer.contractId).catch(() => null),
+  );
+
   return NextResponse.json({
+    stripeConnect: connect,
     exhibitors: exhibitors.map((exhibitor) => ({
       id: exhibitor.id,
       name: exhibitor.name,

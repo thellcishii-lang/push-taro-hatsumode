@@ -29,7 +29,7 @@ registerExhibitorWithAccessCode,
 setExhibitorLoginEnabled,
 } from './exhibitor-access';
 import {
-getStripeBillingSettings,
+isBillingPaymentConfigured,
 startShopBilling,
 type StripeWebhookEventLike,
 } from './event-billing';
@@ -372,7 +372,8 @@ billingOptionEnabled: organizer.billingOptionEnabled,
 : null;
 },
 stripeConfigured: async (contractId) =>
-(await getStripeBillingSettings(db, contractId))!== null,
+// 従来のキー保存済み、または Connect 接続済みで決済可能なら支払いを受け付けられる
+await isBillingPaymentConfigured(db, contractId),
 registerAdvertiser: async (input) => {
 const result = await registerExhibitorWithAccessCode({
 eventId: input.eventId,
