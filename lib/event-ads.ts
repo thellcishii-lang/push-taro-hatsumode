@@ -576,6 +576,15 @@ export interface AdPlacement {
    * 店舗課金の支払い記録側で数える（二重計上防止）。旧レコードは null。
    */
   paymentSource: 'manual' | 'stripe' | null;
+  /**
+   * 発行済みの Stripe 支払いページ URL（広告主への支払いリンク発行）。
+   * 未発行・入金確認後は null。再発行で上書きされる。
+   */
+  checkoutUrl: string | null;
+  /** 発行した Checkout セッションID（Webhook の突合用）。 */
+  checkoutSessionId: string | null;
+  /** 支払いリンクを発行した日時（ISO）。 */
+  checkoutIssuedAt: string | null;
   updatedAt: string;
 }
 
@@ -602,6 +611,18 @@ function toAdPlacement(
     paymentSource:
       data.paymentSource === 'manual' || data.paymentSource === 'stripe'
         ? data.paymentSource
+        : null,
+    checkoutUrl:
+      typeof data.checkoutUrl === 'string' && data.checkoutUrl
+        ? data.checkoutUrl
+        : null,
+    checkoutSessionId:
+      typeof data.checkoutSessionId === 'string' && data.checkoutSessionId
+        ? data.checkoutSessionId
+        : null,
+    checkoutIssuedAt:
+      typeof data.checkoutIssuedAt === 'string' && data.checkoutIssuedAt
+        ? data.checkoutIssuedAt
         : null,
     updatedAt:
       typeof data.updatedAt === 'string'
@@ -661,7 +682,14 @@ export async function setAdPayment(
   }
   const event = await getEvent(eventId);
   const nowIso = new Date().toISOString();
-  const fields: Record<string, unknown> = { updatedAt: nowIso };
+  // 入金状態が確定したら、発行済みの支払いリンク表示は落とす
+  // （支払い済みのリンクや、未入金に戻した後の古いリンクを出さない）。
+  const fields: Record<string, unknown> = {
+    updatedAt: nowIso,
+    checkoutUrl: null,
+    checkoutSessionId: null,
+    checkoutIssuedAt: null,
+  };
   if (action === 'paid') {
     fields.status = 'active';
     fields.monthlyAmount = event?.adsPrice ?? 0;
@@ -680,6 +708,29 @@ export async function setAdPayment(
   const placement = await getAdPlacement(eventId, exhibitorId);
   await syncAdCoupon(eventId, exhibitorId);
   return { ok: true, placement: placement! };
+}
+
+/**
+ * 発行した Stripe 支払いリンクを入金記録に残す（表示と Webhook 突合用）。
+ * 入金状態そのものは変えない。再発行では上書きされ、古いセッションで
+ * 支払われても突合しない（新しいリンクでの支払いだけを数える）。
+ */
+export async function recordAdPaymentLink(
+  eventId: string,
+  exhibitorId: string,
+  link: { checkoutUrl: string; checkoutSessionId: string },
+): Promise<AdPlacement> {
+  const nowIso = new Date().toISOString();
+  await adPlacementRef(eventId, exhibitorId).set(
+    {
+      checkoutUrl: link.checkoutUrl,
+      checkoutSessionId: link.checkoutSessionId,
+      checkoutIssuedAt: nowIso,
+      updatedAt: nowIso,
+    },
+    { merge: true },
+  );
+  return (await getAdPlacement(eventId, exhibitorId))!;
 }
 
 // ─── クーポン実体の同期 ───

@@ -65,6 +65,19 @@ interface AdPlacement {
   monthlyAmount: number;
   paidAt: string | null;
   paidNote: string | null;
+  /** 発行済みの支払いリンク（未発行・入金確認後は null）。 */
+  checkoutUrl?: string | null;
+}
+
+/** 支払いリンクを発行できる状態か（広告一覧APIの paymentLink）。 */
+interface PaymentLinkAvailability {
+  available: boolean;
+  reason:
+    | 'price-unset'
+    | 'free'
+    | 'billing-option-off'
+    | 'stripe-not-configured'
+    | null;
 }
 
 interface AdminAdItem {
@@ -342,6 +355,10 @@ export default function EventAdsAdminPage() {
   const [adsEnabled, setAdsEnabled] = useState(false);
   const [adsOptionEnabled, setAdsOptionEnabled] = useState(true);
   const [adsPrice, setAdsPrice] = useState<number | null>(null);
+  const [paymentLinkAvailability, setPaymentLinkAvailability] =
+    useState<PaymentLinkAvailability | null>(null);
+  const [issuingLinkId, setIssuingLinkId] = useState<string | null>(null);
+  const [copiedLinkUrl, setCopiedLinkUrl] = useState<string | null>(null);
   const [message, setMessage] = useState('');
   const [loadMessage, setLoadMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -431,6 +448,11 @@ export default function EventAdsAdminPage() {
       setAdsEnabled(data.adsEnabled === true);
       setAdsOptionEnabled(data.adsOptionEnabled === true);
       setAdsPrice(typeof data.adsPrice === 'number' ? data.adsPrice : null);
+      setPaymentLinkAvailability(
+        data.paymentLink && typeof data.paymentLink === 'object'
+          ? (data.paymentLink as PaymentLinkAvailability)
+          : null,
+      );
       setLoadMessage('');
     } catch (e) {
       setLoadMessage(e instanceof Error ? e.message : adminText(locale, 'loadFailed'));
@@ -741,6 +763,34 @@ export default function EventAdsAdminPage() {
     }
   };
 
+  const handleIssuePaymentLink = async (item: { exhibitorId: string }) => {
+    setIssuingLinkId(item.exhibitorId);
+    setActionMessage('');
+    try {
+      await callApi(
+        `/api/events/${eventId}/ads/${item.exhibitorId}/payment-link`,
+        { method: 'POST' },
+      );
+      await loadAds();
+      setActionMessage(adminText(locale, 'adsPaymentLinkIssuedMessage'));
+    } catch (e) {
+      setActionMessage(
+        e instanceof Error ? e.message : adminText(locale, 'adsActionFailed'),
+      );
+    } finally {
+      setIssuingLinkId(null);
+    }
+  };
+
+  const handleCopyLink = async (url: string) => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedLinkUrl(url);
+    } catch {
+      // コピーできなくてもリンク自体は表示されている
+    }
+  };
+
   if (!authReady) return <main style={containerStyle}>{uiText(locale, 'loading')}</main>;
 
   if (!user) {
@@ -780,20 +830,48 @@ export default function EventAdsAdminPage() {
   const pendingItems = ads.filter((item) => item.ad.pending);
   const liveItems = ads.filter((item) => item.ad.live);
 
+  const paymentLinkUnavailableText = ():
+    | 'adsPaymentLinkUnavailablePriceUnset'
+    | 'adsPaymentLinkUnavailableBillingOptionOff'
+    | 'adsPaymentLinkUnavailableStripeNotConfigured'
+    | null => {
+    switch (paymentLinkAvailability?.reason) {
+      case 'price-unset':
+        return 'adsPaymentLinkUnavailablePriceUnset';
+      case 'billing-option-off':
+        return 'adsPaymentLinkUnavailableBillingOptionOff';
+      case 'stripe-not-configured':
+        return 'adsPaymentLinkUnavailableStripeNotConfigured';
+      default:
+        return null;
+    }
+  };
+
   const paymentBlock = (item: { exhibitorId: string; placement: AdPlacement | null }) => {
-    if (!paidRequired) return null;
+    // 料金0円は支払い自体が無いので出さない。料金未設定の間は
+    // 発行できない理由だけを見せる（料金を入れれば発行できる）。
+    if (adsPrice === 0) return null;
     const status = item.placement?.status ?? 'unpaid';
     const acting = actingId === item.exhibitorId;
+    const issuing = issuingLinkId === item.exhibitorId;
+    const linkAvailable = paymentLinkAvailability?.available === true;
+    const unavailableKey = paymentLinkUnavailableText();
+    const checkoutUrl =
+      status !== 'active' ? (item.placement?.checkoutUrl ?? null) : null;
     return (
+      <div
+        style={{
+          marginTop: 12,
+          paddingTop: 12,
+          borderTop: '1px solid #e2e8f0',
+        }}
+      >
       <div
         style={{
           display: 'flex',
           alignItems: 'center',
           gap: 8,
           flexWrap: 'wrap',
-          marginTop: 12,
-          paddingTop: 12,
-          borderTop: '1px solid #e2e8f0',
         }}
       >
         {status === 'active' ? (
@@ -825,13 +903,35 @@ export default function EventAdsAdminPage() {
         )}
         <span style={{ flex: 1 }} />
         {status !== 'active' && (
-          <button
-            onClick={() => void handlePayment(item, 'paid')}
-            disabled={acting}
-            style={{ ...paymentButtonStyle, opacity: acting ? 0.6 : 1 }}
-          >
-            {adminText(locale, 'adsMarkPaidButton')}
-          </button>
+          <>
+            <button
+              onClick={() => void handleIssuePaymentLink(item)}
+              disabled={issuing || acting || !linkAvailable}
+              style={{
+                ...paymentSubButtonStyle,
+                opacity: issuing || acting || !linkAvailable ? 0.6 : 1,
+              }}
+            >
+              <span style={adminButtonContentStyle}>
+                {issuing && <ButtonSpinner />}
+                {adminText(
+                  locale,
+                  checkoutUrl
+                    ? 'adsReissuePaymentLinkButton'
+                    : 'adsIssuePaymentLinkButton',
+                )}
+              </span>
+            </button>
+            {paidRequired && (
+              <button
+                onClick={() => void handlePayment(item, 'paid')}
+                disabled={acting}
+                style={{ ...paymentButtonStyle, opacity: acting ? 0.6 : 1 }}
+              >
+                {adminText(locale, 'adsMarkPaidButton')}
+              </button>
+            )}
+          </>
         )}
         {status === 'active' && (
           <>
@@ -851,6 +951,51 @@ export default function EventAdsAdminPage() {
             </button>
           </>
         )}
+      </div>
+      {status !== 'active' && !linkAvailable && unavailableKey && (
+        <p style={{ fontSize: 12.5, color: '#64748b', marginTop: 8 }}>
+          {adminText(locale, unavailableKey)}
+        </p>
+      )}
+      {checkoutUrl && (
+        <div style={{ marginTop: 10 }}>
+          <div style={{ fontSize: 13, fontWeight: 600 }}>
+            {adminText(locale, 'adsPaymentLinkLabel')}
+          </div>
+          <div
+            style={{
+              display: 'flex',
+              gap: 8,
+              alignItems: 'center',
+              marginTop: 6,
+              flexWrap: 'wrap',
+            }}
+          >
+            <code
+              style={{
+                fontSize: 12.5,
+                backgroundColor: '#f5f3ff',
+                border: '1px solid #D9D4EC',
+                borderRadius: 8,
+                padding: '8px 10px',
+                wordBreak: 'break-all',
+                flex: 1,
+                minWidth: 240,
+              }}
+            >
+              {checkoutUrl}
+            </code>
+            <button
+              onClick={() => void handleCopyLink(checkoutUrl)}
+              style={paymentSubButtonStyle}
+            >
+              {copiedLinkUrl === checkoutUrl
+                ? adminText(locale, 'billingCopied')
+                : adminText(locale, 'billingCopyButton')}
+            </button>
+          </div>
+        </div>
+      )}
       </div>
     );
   };
