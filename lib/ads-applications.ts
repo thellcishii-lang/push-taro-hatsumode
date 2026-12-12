@@ -410,6 +410,7 @@ exhibitorId: input.exhibitorId,
 exhibitorName: input.exhibitorName,
 amount: input.amount,
 billingType: 'one-time',
+productName: 'Push-taro 初詣 広告掲載料',
 successUrl: advertiserLoginUrl(input.eventId),
 cancelUrl: advertiserLoginUrl(input.eventId),
 });

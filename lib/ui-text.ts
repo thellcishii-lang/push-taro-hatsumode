@@ -5475,6 +5475,48 @@ export const ADMIN_TEXT = {
     zh: '已更新付款状态',
     ko: '입금 상태를 업데이트했습니다',
   },
+  adsIssuePaymentLinkButton: {
+    ja: '支払いリンクを発行',
+    en: 'Issue payment link',
+    zh: '生成付款链接',
+    ko: '결제 링크 발급',
+  },
+  adsReissuePaymentLinkButton: {
+    ja: '支払いリンクを再発行',
+    en: 'Reissue payment link',
+    zh: '重新生成付款链接',
+    ko: '결제 링크 재발급',
+  },
+  adsPaymentLinkLabel: {
+    ja: '支払いリンク（広告主に送ってください）',
+    en: 'Payment link (send it to the advertiser)',
+    zh: '付款链接（请发给广告主）',
+    ko: '결제 링크 (광고주에게 보내세요)',
+  },
+  adsPaymentLinkIssuedMessage: {
+    ja: '支払いリンクを発行しました',
+    en: 'Payment link issued',
+    zh: '已生成付款链接',
+    ko: '결제 링크를 발급했습니다',
+  },
+  adsPaymentLinkUnavailablePriceUnset: {
+    ja: '料金が未設定のため発行できません',
+    en: 'Set a fee to issue a payment link',
+    zh: '尚未设置费用，无法生成',
+    ko: '요금이 설정되지 않아 발급할 수 없습니다',
+  },
+  adsPaymentLinkUnavailableBillingOptionOff: {
+    ja: '課金オプションが未契約のため発行できません',
+    en: 'The billing option is required to issue a payment link',
+    zh: '未签约收费选项，无法生成',
+    ko: '과금 옵션이 없어 발급할 수 없습니다',
+  },
+  adsPaymentLinkUnavailableStripeNotConfigured: {
+    ja: 'Stripeが未設定のため発行できません',
+    en: 'Set up Stripe to issue a payment link',
+    zh: '尚未设置 Stripe，无法生成',
+    ko: 'Stripe가 설정되지 않아 발급할 수 없습니다',
+  },
   adsPaidAtLabel: {
     ja: '入金確認: {date}',
     en: 'Paid: {date}',

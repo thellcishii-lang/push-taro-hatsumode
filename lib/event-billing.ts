@@ -1114,6 +1114,8 @@ export interface StartShopBillingInput {
   /** Checkout 完了後の戻り先。未指定は主催者の課金管理画面。 */
   successUrl?: string;
   cancelUrl?: string;
+  /** 決済画面に出る商品名。未指定は出店者料金の既定名。 */
+  productName?: string;
 }
 
 export type StartShopBillingResult =
@@ -1182,9 +1184,10 @@ async function startShopBillingViaConnect(
         amount: input.amount,
         billingType: input.billingType,
         productName:
-          input.billingType === 'subscription'
+          input.productName ??
+          (input.billingType === 'subscription'
             ? 'Push-taro 初詣 出店者 月額料金'
-            : 'Push-taro 初詣 出店者 料金',
+            : 'Push-taro 初詣 出店者 料金'),
         metadata,
         successUrl,
         cancelUrl,
@@ -1289,7 +1292,9 @@ export async function startShopBilling(
                 currency: 'jpy',
                 unit_amount: input.amount,
                 recurring: { interval: 'month' },
-                product_data: { name: 'Push-taro 初詣 出店者 月額料金' },
+                product_data: {
+                  name: input.productName ?? 'Push-taro 初詣 出店者 月額料金',
+                },
               },
             },
           ],
@@ -1307,7 +1312,9 @@ export async function startShopBilling(
               price_data: {
                 currency: 'jpy',
                 unit_amount: input.amount,
-                product_data: { name: 'Push-taro 初詣 出店者 料金' },
+                product_data: {
+                  name: input.productName ?? 'Push-taro 初詣 出店者 料金',
+                },
               },
             },
           ],

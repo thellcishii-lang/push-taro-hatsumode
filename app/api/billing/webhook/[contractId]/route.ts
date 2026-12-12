@@ -15,6 +15,7 @@ import {
   type StripeWebhookEventLike,
 } from '@/lib/event-billing';
 import { handleAdsApplicationStripePayment } from '@/lib/ads-applications';
+import { handleAdvertiserPaymentLinkStripePayment } from '@/lib/advertiser-payment-link';
 
 export const dynamic = 'force-dynamic';
 
@@ -65,6 +66,15 @@ export async function POST(
     );
   } catch (error) {
     console.error('[ads-applications] payment handling failed:', error);
+  }
+  // 広告管理から発行した支払いリンクの支払い完了なら、広告の入金確認も
+  // 行う（同じくベストエフォート）。
+  try {
+    await handleAdvertiserPaymentLinkStripePayment(
+      event as unknown as StripeWebhookEventLike,
+    );
+  } catch (error) {
+    console.error('[advertiser-payment-link] payment handling failed:', error);
   }
   return NextResponse.json({
     received: true,
