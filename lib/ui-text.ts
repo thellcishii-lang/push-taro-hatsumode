@@ -4333,6 +4333,12 @@ export const ADMIN_TEXT = {
     zh: '要重新发送该参展商的密码吗？现有密码将失效。',
     ko: '이 출점자의 비밀번호를 재발급하시겠습니까? 기존 비밀번호는 사용할 수 없게 됩니다.',
   },
+  advertiserReissueConfirm: {
+    ja: 'この広告主のパスワードを再発行しますか？今までのパスワードは使えなくなります。',
+    en: 'Reissue this advertiser’s password? The current password will stop working.',
+    zh: '要重新发送该广告主的密码吗？现有密码将失效。',
+    ko: '이 광고주의 비밀번호를 재발급하시겠습니까? 기존 비밀번호는 사용할 수 없게 됩니다.',
+  },
   exhibitorReissued: {
     ja: 'パスワードを再発行し、メールで送信しました',
     en: 'A new password has been issued and sent by email',
@@ -4411,6 +4417,36 @@ export const ADMIN_TEXT = {
     zh: '参展商删除失败',
     ko: '출점자 삭제에 실패했습니다',
   },
+  advertiserUpdated: {
+    ja: '広告主の情報を更新しました',
+    en: 'Advertiser details updated',
+    zh: '已更新广告主信息',
+    ko: '광고주 정보를 수정했습니다',
+  },
+  advertiserUpdateFailed: {
+    ja: '広告主の更新に失敗しました',
+    en: 'Failed to update the advertiser',
+    zh: '广告主信息更新失败',
+    ko: '광고주 정보 수정에 실패했습니다',
+  },
+  advertiserDeleteConfirm: {
+    ja: '広告主「{name}」を削除しますか？クーポン・店舗課金・広告の記録がある広告主は削除できません。',
+    en: 'Delete advertiser “{name}”? Advertisers with coupons, shop billing, or ad records cannot be deleted.',
+    zh: '要删除广告主“{name}”吗？有优惠券、店铺收费或广告记录的广告主无法删除。',
+    ko: '광고주 “{name}”을(를) 삭제하시겠습니까? 쿠폰・점포 과금・광고 기록이 있는 광고주는 삭제할 수 없습니다.',
+  },
+  advertiserDeleted: {
+    ja: '広告主を削除しました',
+    en: 'Advertiser deleted',
+    zh: '广告主已删除',
+    ko: '광고주를 삭제했습니다',
+  },
+  advertiserDeleteFailed: {
+    ja: '広告主の削除に失敗しました',
+    en: 'Failed to delete the advertiser',
+    zh: '广告主删除失败',
+    ko: '광고주 삭제에 실패했습니다',
+  },
   exhibitorEmailPrompt: {
     ja: 'ログイン用メールアドレスを入力してください',
     en: 'Please enter the email address for login',
@@ -4464,6 +4500,14 @@ export const ADMIN_TEXT = {
     en: 'Email for redemption login',
     zh: '核销登录邮箱',
     ko: '사용 처리 로그인용 이메일',
+  },
+  // 広告主は消込をしないため、広告主追加フォームでは「ログイン用」とだけ書く
+  // （2026-12-11 石井さん指摘）。
+  advertiserEmailLabel: {
+    ja: 'ログイン用メールアドレス',
+    en: 'Email for login',
+    zh: '登录邮箱',
+    ko: '로그인용 이메일',
   },
   exhibitorEmailNote: {
     ja: 'このイベント専用のログインパスワードを発行し、このメールアドレス宛てに送信します。パスワードはイベントごとに別々に発行されます。',
@@ -5402,10 +5446,10 @@ export const ADMIN_TEXT = {
     ko: '광고주를 추가했습니다. 로그인 비밀번호를 메일로 보냈습니다.',
   },
   adsAdvertiserAddedMailFailed: {
-    ja: '広告主を追加しましたが、パスワードメールを送れませんでした。',
-    en: 'Advertiser added, but the password email could not be sent.',
-    zh: '已添加广告主，但密码邮件发送失败。',
-    ko: '광고주를 추가했지만 비밀번호 메일을 보내지 못했습니다.',
+    ja: '広告主を追加しましたが、パスワードメールを送れませんでした。広告主一覧の「パスワード再発行」から送り直してください。',
+    en: 'Advertiser added, but the password email could not be sent. Please resend it from “Reissue password” in the advertiser list.',
+    zh: '已添加广告主，但密码邮件发送失败。请从广告主列表中的“重新发送密码”重新发送。',
+    ko: '광고주를 추가했지만 비밀번호 메일을 보내지 못했습니다. 광고주 목록의 “비밀번호 재발급”에서 다시 보내 주세요.',
   },
   adsAdvertiserAddFailed: {
     ja: '広告主の追加に失敗しました',

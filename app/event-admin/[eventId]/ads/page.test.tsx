@@ -51,14 +51,23 @@ let adsOptionEnabled = true;
 let eventAdsEnabled = true;
 /** PATCH /api/events/{id} の送信内容の記録。 */
 let patchCalls: Array<Record<string, unknown>> = [];
+/** パスワード再発行POSTの送信先の記録。 */
+let passwordCalls: string[] = [];
+let exhibitorCalls: Array<{ method: string; body: Record<string, unknown> }> = [];
 
 beforeEach(() => {
   advertiserCount = 3;
   adsOptionEnabled = true;
   eventAdsEnabled = true;
   patchCalls = [];
+  passwordCalls = [];
+  exhibitorCalls = [];
   vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
     const p = String(path);
+    if (p.endsWith('/password')) {
+      passwordCalls.push(p);
+      return jsonResponse({ ok: true, mailSent: true });
+    }
     if (p.endsWith('/ads')) {
       return jsonResponse({
         ads: [],
@@ -66,6 +75,10 @@ beforeEach(() => {
           exhibitorId: `adv-${i + 1}`,
           name: `広告主${i + 1}`,
           email: `adv${i + 1}@example.com`,
+          hasAccessCode: true,
+          imageUrl: null,
+          introSections: [],
+          company: { overview: '', address: '', url: '', email: '', phone: '' },
           adStatus: 'none',
           loginEnabled: true,
           placement: null,
@@ -76,6 +89,10 @@ beforeEach(() => {
         adsOptionEnabled,
         adsPrice: null,
       });
+    }
+    if (p.endsWith('/exhibitors') && (init?.method === 'PATCH' || init?.method === 'DELETE')) {
+      exhibitorCalls.push({ method: init.method, body: JSON.parse(String(init?.body ?? '{}')) });
+      return jsonResponse({ ok: true });
     }
     if (init?.method === 'PATCH') {
       patchCalls.push(JSON.parse(String(init?.body ?? '{}')));
@@ -243,6 +260,118 @@ describe('広告設定（広告管理へ移設）', () => {
       (h) => h.textContent,
     );
     expect(headings).not.toContain('広告設定');
+    await act(async () => root.unmount());
+  });
+});
+
+describe('広告主のメール表示とパスワード再発行', () => {
+  it('追加フォームのメール欄は「ログイン用メールアドレス」で消込と書かない', async () => {
+    const { container, root } = await renderPage();
+    expect(container.textContent).toContain('ログイン用メールアドレス');
+    expect(container.textContent).not.toContain('消込ログイン用メールアドレス');
+    await act(async () => root.unmount());
+  });
+
+  it('広告主ごとに再発行ボタンがあり、押すと再発行APIを呼ぶ', async () => {
+    advertiserCount = 2;
+    const confirmSpy = vi
+      .spyOn(window, 'confirm')
+      .mockReturnValue(true);
+    const { container, root } = await renderPage();
+    const buttons = [...container.querySelectorAll('button')].filter(
+      (b) => b.textContent?.trim() === 'パスワード再発行',
+    );
+    expect(buttons.length).toBe(2);
+    await act(async () => {
+      buttons[0].click();
+    });
+    await act(async () => {});
+    expect(confirmSpy).toHaveBeenCalledWith(
+      'この広告主のパスワードを再発行しますか？今までのパスワードは使えなくなります。',
+    );
+    expect(passwordCalls).toEqual([
+      '/api/events/event-1/exhibitors/adv-1/password',
+    ]);
+    expect(container.textContent).toContain(
+      'パスワードを再発行し、メールで送信しました',
+    );
+    confirmSpy.mockRestore();
+    await act(async () => root.unmount());
+  });
+});
+
+describe('広告主一覧の行（出店者一覧と同じ形）', () => {
+  it('名前＋メール、パスワード発行済みバッジ、4つの操作ボタンが出る', async () => {
+    advertiserCount = 1;
+    const { container, root } = await renderPage();
+    const text = container.textContent ?? '';
+    expect(text).toContain('広告主1');
+    expect(text).toContain('adv1@example.com');
+    expect(text).toContain('パスワード発行済み');
+    const link = [...container.querySelectorAll('a')].find(
+      (a) => a.textContent?.trim() === 'ページを見る',
+    );
+    expect(link?.getAttribute('href')).toBe('/e/event-1/advertisers/adv-1');
+    for (const label of ['パスワード再発行', '編集', '削除']) {
+      const btn = [...container.querySelectorAll('button')].filter(
+        (b) => b.textContent?.trim() === label,
+      );
+      expect(btn.length).toBe(1);
+    }
+    await act(async () => root.unmount());
+  });
+
+  it('編集を開いて保存すると広告主としてPATCHする', async () => {
+    advertiserCount = 1;
+    const { container, root } = await renderPage();
+    const edit = [...container.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === '編集',
+    );
+    await act(async () => {
+      edit!.click();
+    });
+    expect(container.textContent).toContain('会社情報');
+    const save = [...container.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === '保存する',
+    );
+    await act(async () => {
+      save!.click();
+    });
+    await act(async () => {});
+    expect(exhibitorCalls).toEqual([
+      {
+        method: 'PATCH',
+        body: expect.objectContaining({
+          exhibitorId: 'adv-1',
+          name: '広告主1',
+          email: 'adv1@example.com',
+          kind: 'advertiser',
+        }),
+      },
+    ]);
+    expect(container.textContent).toContain('広告主の情報を更新しました');
+    await act(async () => root.unmount());
+  });
+
+  it('削除は確認してからDELETEする', async () => {
+    advertiserCount = 1;
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const { container, root } = await renderPage();
+    const del = [...container.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === '削除',
+    );
+    await act(async () => {
+      del!.click();
+    });
+    await act(async () => {});
+    expect(confirmSpy).toHaveBeenCalledWith(
+      '広告主「広告主1」を削除しますか？クーポン・店舗課金・広告の記録がある広告主は削除できません。',
+    );
+    expect(exhibitorCalls).toEqual([
+      { method: 'DELETE', body: { exhibitorId: 'adv-1' } },
+    ]);
+    expect(container.textContent).toContain('広告主を削除しました');
+    confirmSpy.mockRestore();
     await act(async () => root.unmount());
   });
 });
