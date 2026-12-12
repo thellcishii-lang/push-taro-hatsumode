@@ -24,7 +24,7 @@ import type { EventConfig} from './event';
 import { getEvent} from './event-store';
 import { contactDestinationFromEvent} from './contact-relay';
 import {
-exhibitorRedeemUrl,
+advertiserLoginUrl,
 registerExhibitorWithAccessCode,
 setExhibitorLoginEnabled,
 } from './exhibitor-access';
@@ -211,7 +211,7 @@ html: `
 ${paymentPart}
 <p>ログインID: ${escapeHtml(input.email)}</p>
 <p>パスワード: <strong>${escapeHtml(input.accessCode)}</strong></p>
-<p>ログイン画面: ${escapeHtml(exhibitorRedeemUrl(input.eventId))}</p>
+<p>ログイン画面: ${escapeHtml(advertiserLoginUrl(input.eventId))}</p>
 <p>※パスワードは他の人に教えないでください。</p>
 <p>※このメールに心当たりがない場合は、破棄していただいて構いません。</p>
 `,
@@ -256,7 +256,7 @@ html: `
 <p>「${escapeHtml(input.eventName)}」の広告料金${input.amount!== null? ` ${input.amount.toLocaleString()}円`: ''}のお支払いが完了しました。</p>
 <p>申し込み時のメールに記載のパスワードで、下記のログイン画面からログインできます。</p>
 <p>ログインID: ${escapeHtml(input.email)}</p>
-<p>ログイン画面: ${escapeHtml(exhibitorRedeemUrl(input.eventId))}</p>
+<p>ログイン画面: ${escapeHtml(advertiserLoginUrl(input.eventId))}</p>
 `,
 };
 }
@@ -409,8 +409,8 @@ exhibitorId: input.exhibitorId,
 exhibitorName: input.exhibitorName,
 amount: input.amount,
 billingType: 'one-time',
-successUrl: exhibitorRedeemUrl(input.eventId),
-cancelUrl: exhibitorRedeemUrl(input.eventId),
+successUrl: advertiserLoginUrl(input.eventId),
+cancelUrl: advertiserLoginUrl(input.eventId),
 });
 return result.ok? result.checkoutUrl: null;
 },

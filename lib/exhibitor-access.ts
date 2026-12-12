@@ -343,6 +343,24 @@ export function exhibitorRedeemUrl(eventId: string): string {
 return `${resolveAppOrigin()}/e/${encodeURIComponent(eventId)}/redeem`;
 }
 
+/**
+* 広告主のログイン入口 URL。広告主は消し込みをしないので、出店者の
+* 消込ログイン画面ではなく広告主ログインの入口へ案内する。
+*/
+export function advertiserLoginUrl(eventId: string): string {
+return `${resolveAppOrigin()}/e/${encodeURIComponent(eventId)}/advertiser`;
+}
+
+/** アカウントの種類に応じたログイン入口 URL。 */
+export function exhibitorLoginUrl(
+eventId: string,
+kind?: ExhibitorKind,
+): string {
+return kind === 'advertiser'
+? advertiserLoginUrl(eventId)
+: exhibitorRedeemUrl(eventId);
+}
+
 // ─── メール送信 ───
 
 export type ExhibitorMailSender = (args: {
@@ -395,7 +413,7 @@ ${lead}
 <p>ログインIDは ご登録のメールアドレスです</p>
 <p>パスワード: <strong>${escapeHtml(input.code)}</strong></p>
 <p>ログインURL: ${escapeHtml(input.loginUrl)}</p>
-<p>消込ページで、このメールアドレスと上記のパスワードを入力してログインしてください。パスワードはイベントごとに異なります。</p>
+<p>${advertiser ? 'ログイン画面' : '消込ページ'}で、このメールアドレスと上記のパスワードを入力してログインしてください。パスワードはイベントごとに異なります。</p>
 <p>※パスワードは他の人に教えないでください。</p>
 <p>※このメールに心当たりがない場合は、破棄していただいて構いません。</p>
 `;
@@ -418,7 +436,7 @@ html: buildPasswordEmailHtml({
 exhibitorName: input.exhibitorName,
 eventName: input.eventName,
 code: input.code,
-loginUrl: exhibitorRedeemUrl(input.eventId),
+loginUrl: exhibitorLoginUrl(input.eventId, input.kind),
 reissued: false,
 kind: input.kind,
 }),
@@ -442,7 +460,7 @@ html: buildPasswordEmailHtml({
 exhibitorName: input.exhibitorName,
 eventName: input.eventName,
 code: input.code,
-loginUrl: exhibitorRedeemUrl(input.eventId),
+loginUrl: exhibitorLoginUrl(input.eventId, input.kind),
 reissued: true,
 kind: input.kind,
 }),

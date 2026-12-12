@@ -1659,6 +1659,12 @@ export const REDEEM_TEXT = {
     zh: '参展商核销登录',
     ko: '출점자 사용 처리 로그인',
   },
+  advertiserLoginTitle: {
+    ja: '広告主 ログイン',
+    en: 'Advertiser login',
+    zh: '广告主登录',
+    ko: '광고주 로그인',
+  },
   emailLabel: {
     ja: 'メールアドレス',
     en: 'Email address',
