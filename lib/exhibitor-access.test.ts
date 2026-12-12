@@ -395,6 +395,12 @@ describe('消込ページ URL', () => {
     expect(advertiser.subject).toBe('広告主ログイン用パスワードのお知らせ');
     expect(advertiser.html).toContain('広告主として登録されました');
     expect(advertiser.html).not.toContain('出店者');
+    // 広告主は消し込みをしないので、ログイン入口は広告主用へ案内する。
+    expect(advertiser.html).toContain(
+      `ログインURL: ${APP_ORIGIN}/e/${EVENT_ID}/advertiser`,
+    );
+    expect(advertiser.html).not.toContain(`/e/${EVENT_ID}/redeem`);
+    expect(advertiser.html).not.toContain('消込');
     const reissued = buildExhibitorPasswordReissueEmail({
       exhibitorName: 'テスト広告主',
       eventId: EVENT_ID,
@@ -405,6 +411,7 @@ describe('消込ページ URL', () => {
       '広告主ログイン用パスワード再発行のお知らせ',
     );
     expect(reissued.html).not.toContain('出店者');
+    expect(reissued.html).toContain(`/e/${EVENT_ID}/advertiser`);
     const shop = buildExhibitorPasswordEmail({
       exhibitorName: 'テスト出店者',
       eventId: EVENT_ID,

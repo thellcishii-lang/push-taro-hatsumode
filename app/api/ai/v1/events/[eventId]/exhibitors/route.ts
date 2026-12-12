@@ -16,7 +16,7 @@ import { requireAiEditKey } from '@/lib/event-auth';
 import { listExhibitors, parseExhibitorKind } from '@/lib/event-coupon';
 import {
   ExhibitorAccessError,
-  exhibitorRedeemUrl,
+  exhibitorLoginUrl,
   registerExhibitorWithAccessCode,
 } from '@/lib/exhibitor-access';
 import { recordAiEditLog } from '@/lib/event-ai-edit';
@@ -101,7 +101,7 @@ export async function POST(
         login: {
           email: result.email,
           accessCode: result.accessCode,
-          loginUrl: exhibitorRedeemUrl(eventId),
+          loginUrl: exhibitorLoginUrl(eventId, kind),
         },
         mailSent: result.mailSent,
         summary,
