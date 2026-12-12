@@ -250,6 +250,7 @@ describe('selectPublicAds（公開一覧の選定）', () => {
     ad: { ...emptyShopAd(), live: CONTENT_A, approvedAt: T1, couponId: 'coupon-1' },
     company: { overview: '', address: null, url: null, email: null, phone: null },
     introSections: [],
+    pageStyle: 'basic',
     listed: true,
     paymentStatus: 'active',
     couponActive: true,
@@ -431,5 +432,29 @@ describe('parseExhibitorKind', () => {
     expect(parseExhibitorKind('shop')).toBe('shop');
     expect(parseExhibitorKind(undefined)).toBe('shop');
     expect(parseExhibitorKind('x')).toBe('shop');
+  });
+});
+
+describe('selectPublicAds（広告主ページの形）', () => {
+  it('pageStyle が公開広告にそのまま出る', () => {
+    const ads = selectPublicAds(
+      [
+        {
+          exhibitorId: 'ex-lp',
+          advertiserName: 'LP風の広告主',
+          kind: 'advertiser',
+          ad: { ...emptyShopAd(), live: CONTENT_A, approvedAt: T1 },
+          company: { overview: '', address: null, url: null, email: null, phone: null },
+          introSections: [],
+          pageStyle: 'lp',
+          listed: true,
+          paymentStatus: 'active',
+          couponActive: false,
+        },
+      ],
+      { adsEnabled: true, adsPrice: 5000, adsSlots: 5 },
+    );
+    expect(ads).toHaveLength(1);
+    expect(ads[0].pageStyle).toBe('lp');
   });
 });

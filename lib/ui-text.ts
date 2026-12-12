@@ -1665,6 +1665,30 @@ export const REDEEM_TEXT = {
     zh: '广告主登录',
     ko: '광고주 로그인',
   },
+  pageStyleTitle: {
+    ja: '広告主ページの形',
+    en: 'Advertiser page style',
+    zh: '广告主页面样式',
+    ko: '광고주 페이지 형태',
+  },
+  pageStyleBasic: {
+    ja: 'ベーシック',
+    en: 'Basic',
+    zh: '基础版',
+    ko: '베이직',
+  },
+  pageStyleLp: {
+    ja: 'LP風',
+    en: 'LP style',
+    zh: 'LP风格',
+    ko: 'LP 스타일',
+  },
+  pageStyleNote: {
+    ja: 'LP風にすると、連携したAIが短いLPのように作り、表示にも動きが付きます。',
+    en: 'With LP style, your connected AI builds the page like a short landing page, with motion.',
+    zh: '选择LP风格后，连接的AI会像制作简短LP一样制作页面，显示也会带有动态效果。',
+    ko: 'LP 스타일로 하면 연결한 AI가 짧은 LP처럼 만들고, 표시에도 움직임이 붙습니다.',
+  },
   emailLabel: {
     ja: 'メールアドレス',
     en: 'Email address',
@@ -5420,6 +5444,18 @@ export const ADMIN_TEXT = {
     en: 'Advertisers',
     zh: '广告主列表',
     ko: '광고주 목록',
+  },
+  adsPageStyleLpBadge: {
+    ja: 'LP風',
+    en: 'LP style',
+    zh: 'LP风格',
+    ko: 'LP 스타일',
+  },
+  adsPageStyleBasicBadge: {
+    ja: 'ベーシック',
+    en: 'Basic',
+    zh: '基础版',
+    ko: '베이직',
   },
   adsAddAdvertiserTitle: {
     ja: '広告主を追加',

@@ -25,6 +25,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Locale } from '@/lib/i18n';
 import type {
+  AdvertiserPageStyle,
   EventExhibitor,
   ExhibitorIntroSection,
 } from '@/lib/event-coupon';
@@ -153,6 +154,7 @@ export default function ExhibitorProfileSection({
           ? {
               ...data.exhibitor,
               introSections: data.exhibitor.introSections ?? [],
+              pageStyle: data.exhibitor.pageStyle ?? 'basic',
               company: data.exhibitor.company ?? {
                 overview: '',
                 address: null,
@@ -285,6 +287,19 @@ export default function ExhibitorProfileSection({
         : (ownAd.live ?? ownAd.pending);
   const notSet = redeemText(locale, 'valueNotSet');
 
+  const changePageStyle = async (pageStyle: AdvertiserPageStyle) => {
+    if (exhibitor.pageStyle === pageStyle) return;
+    setExhibitor({ ...exhibitor, pageStyle });
+    try {
+      await callApi(`/api/events/${eventId}/exhibitor-me`, {
+        method: 'PATCH',
+        body: JSON.stringify({ pageStyle }),
+      });
+    } catch {
+      void load();
+    }
+  };
+
   const openPreview = (kind: Exclude<PreviewKind, null>) => {
     setPreviewTab('list');
     setPreview(kind);
@@ -358,6 +373,7 @@ export default function ExhibitorProfileSection({
       : null,
     company: exhibitor.company,
     introSections: exhibitor.introSections,
+    pageStyle: exhibitor.pageStyle,
   });
 
   return (
@@ -374,6 +390,46 @@ export default function ExhibitorProfileSection({
           style={{ padding: '16px 16px 24px', maxWidth: 480, margin: '0 auto' }}
         >
       {buttons}
+      {isAdvertiser && (
+        <div style={{ marginTop: 16 }}>
+          <p style={{ fontSize: 13, fontWeight: 800, margin: 0 }}>
+            {redeemText(locale, 'pageStyleTitle')}
+          </p>
+          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+            {(['basic', 'lp'] as AdvertiserPageStyle[]).map((style) => {
+              const selected = exhibitor.pageStyle === style;
+              return (
+                <button
+                  key={style}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => void changePageStyle(style)}
+                  style={{
+                    padding: '8px 18px',
+                    borderRadius: 999,
+                    border: selected
+                      ? `2px solid ${ACCENT}`
+                      : '1px solid #cbd5e1',
+                    backgroundColor: selected ? '#fdf2f2' : '#ffffff',
+                    color: selected ? ACCENT : '#334155',
+                    fontWeight: 800,
+                    fontSize: 14,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {redeemText(
+                    locale,
+                    style === 'lp' ? 'pageStyleLp' : 'pageStyleBasic',
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          <p style={{ fontSize: 12.5, color: '#64748b', margin: '8px 0 0' }}>
+            {redeemText(locale, 'pageStyleNote')}
+          </p>
+        </div>
+      )}
       {aiOpen && (
         <ExhibitorAiKeySection
           eventId={eventId}

@@ -10,10 +10,12 @@ import { db } from '@/lib/firebase-admin';
 import { requireExhibitorAiKey } from '@/lib/event-auth';
 import {
   getExhibitor,
+  normalizeAdvertiserPageStyle,
   normalizeExhibitorChatComment,
   mergeExhibitorCompanyInput,
   normalizeExhibitorProfileInput,
   normalizeIntroSectionsInput,
+  updateAdvertiserPageStyle,
   updateExhibitorChatComment,
   updateExhibitorCompany,
   updateExhibitorIntroSections,
@@ -35,6 +37,10 @@ function publicProfile(exhibitor: EventExhibitor) {
     chatComment: exhibitor.chatComment,
     introSections: exhibitor.introSections,
     company: exhibitor.company,
+    // 広告主ページの形（ベーシック／LP風）。広告主のみ。
+    ...(exhibitor.kind === 'advertiser'
+      ? { pageStyle: exhibitor.pageStyle }
+      : {}),
   };
 }
 
@@ -64,16 +70,27 @@ export async function PATCH(request: Request) {
   const touchesIntroSections = body.introSections !== undefined;
   const touchesChatComment = body.chatComment !== undefined;
   const touchesCompany = body.company !== undefined;
+  const touchesPageStyle = body.pageStyle !== undefined;
   if (
     !touchesProfile &&
     !touchesIntroSections &&
     !touchesChatComment &&
-    !touchesCompany
+    !touchesCompany &&
+    !touchesPageStyle
   ) {
     return NextResponse.json(
       {
         error:
-          '変更する項目がありません。description・imageUrl・introSections・chatComment・company のいずれかを送ってください。',
+          '変更する項目がありません。description・imageUrl・introSections・chatComment・company・pageStyle のいずれかを送ってください。',
+      },
+      { status: 400 },
+    );
+  }
+  if (touchesPageStyle && exhibitor.kind !== 'advertiser') {
+    return NextResponse.json(
+      {
+        error:
+          'ページの形（pageStyle）は広告主だけが持つ項目です。出店者は description・imageUrl・introSections・chatComment を使ってください。',
       },
       { status: 400 },
     );
@@ -128,6 +145,12 @@ export async function PATCH(request: Request) {
       const company = mergeExhibitorCompanyInput(exhibitor.company, raw);
       await updateExhibitorCompany(eventId, exhibitor.id, company);
       changed.push('会社情報');
+    }
+
+    if (touchesPageStyle) {
+      const pageStyle = normalizeAdvertiserPageStyle(body.pageStyle);
+      await updateAdvertiserPageStyle(eventId, exhibitor.id, pageStyle);
+      changed.push('ページの形');
     }
 
     const updated = (await getExhibitor(eventId, exhibitor.id)) ?? exhibitor;

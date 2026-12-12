@@ -112,6 +112,34 @@
   box-sizing: border-box;
 }
 
+/* 広告主ページ LP風の動き（components/AdvertiserPageView.tsx）。
+   ヒーローはゆっくり寄り、段はスクロールでふわっと出る。
+   動きを減らす設定の端末では止める。 */
+@keyframes advertiser-lp-hero {
+  from { transform: scale(1.08); }
+  to { transform: scale(1); }
+}
+.advertiser-lp-hero {
+  animation: advertiser-lp-hero 2.4s ease-out both;
+}
+.advertiser-lp-reveal {
+  opacity: 0;
+  transform: translateY(24px);
+  transition: opacity 0.7s ease-out, transform 0.7s ease-out;
+}
+.advertiser-lp-reveal.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+@media (prefers-reduced-motion: reduce) {
+  .advertiser-lp-hero { animation: none; }
+  .advertiser-lp-reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}
+
 /* 初詣の羊キャラとおみくじ筒のアニメーション（components/SheepCharacter.tsx 等）。 */
 @keyframes sheep-bounce {
   0%, 100% { transform: translateY(0); }

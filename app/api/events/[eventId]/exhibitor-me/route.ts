@@ -14,7 +14,9 @@ import {
   normalizeExhibitorChatComment,
   normalizeExhibitorChatIconUrl,
   normalizeExhibitorProfileInput,
+  normalizeAdvertiserPageStyle,
   normalizeIntroSectionsInput,
+  updateAdvertiserPageStyle,
   updateExhibitorChatComment,
   updateExhibitorChatIconUrl,
   updateExhibitorIntroSections,
@@ -163,6 +165,28 @@ export async function PATCH(
     }
     await updateExhibitorIntroSections(eventId, exhibitor.id, introSections);
     updated = { ...updated, introSections };
+  }
+
+  // 広告主ページの形（ベーシック／LP風）。広告主本人の選択で、
+  // 連携したAIが読んで作り分ける。出店者には無い項目。
+  if (body.pageStyle !== undefined) {
+    if (exhibitor.kind !== 'advertiser') {
+      return NextResponse.json(
+        { error: 'ページの形は広告主だけが選べます' },
+        { status: 400 },
+      );
+    }
+    let pageStyle;
+    try {
+      pageStyle = normalizeAdvertiserPageStyle(body.pageStyle);
+    } catch (e) {
+      return NextResponse.json(
+        { error: e instanceof Error ? e.message : '入力が不正です' },
+        { status: 400 },
+      );
+    }
+    await updateAdvertiserPageStyle(eventId, exhibitor.id, pageStyle);
+    updated = { ...updated, pageStyle };
   }
 
   return NextResponse.json({ exhibitor: updated });
