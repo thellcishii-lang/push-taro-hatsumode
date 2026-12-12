@@ -243,8 +243,10 @@ describe('buildAiEditGuide（接続ガイド本文）', () => {
     // 発行した支払いページ URL はそのまま正確に伝える決め
     expect(guide).toContain('checkoutUrl');
     expect(guide).toContain('そのまま正確に伝えてください');
-    // Stripe キーの登録・変更は管理画面のみ（AIでは扱わない）
-    expect(guide).toContain('Stripe キー（集金設定）の登録・変更は管理画面でのみ行います');
+    // Stripe の準備は接続が主経路で、接続もキー登録・変更も管理画面のみ（AIでは扱わない）
+    expect(guide).toContain('通常は課金管理の「Stripeを接続する」から');
+    expect(guide).toContain('接続を使わない契約では、主催者自身の Stripe キー');
+    expect(guide).toContain('Stripe の接続（本人確認・入金口座の登録）と、接続を使わない場合の主催者自身の Stripe キーの登録・変更も管理画面でのみ行います');
     // 残る対象外は契約とオプションだけ、という明記
     expect(guide).toContain('契約とオプション');
     expect(guide).toContain('AIでは扱いません');

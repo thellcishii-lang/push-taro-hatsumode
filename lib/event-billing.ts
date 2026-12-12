@@ -1248,7 +1248,8 @@ export async function startShopBilling(
     return {
       ok: false,
       status: 400,
-      error: 'Stripe設定が未完了です。先にAPIキーとWebhookシークレットを保存してください',
+      error:
+        'Stripeの準備ができていません。課金管理の「Stripeを接続する」から接続するか、接続を使わない場合はAPIキーとWebhookシークレットを保存してください',
     };
   }
   const stripe = createStripeClient(settings.secretKey);
