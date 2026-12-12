@@ -17,13 +17,17 @@ export async function GET(request: Request) {
       id: exhibitor.id,
       kind: exhibitor.kind,
       name: exhibitor.name,
+      // 広告主ページの形（ベーシック／LP風）。広告主のみ。
+      ...(exhibitor.kind === 'advertiser'
+        ? { pageStyle: exhibitor.pageStyle }
+        : {}),
     },
     // このキーでできること（自分のレコードだけ）。
     // 自分のクーポンの作成・編集・削除もこのキーで扱う
     // （投稿方式の判定は出店者画面と同じ lib の判定を通す）。
     scope:
       exhibitor.kind === 'advertiser'
-        ? ['profile', 'introSections', 'company', 'adDraft', 'coupons']
+        ? ['profile', 'introSections', 'company', 'pageStyle', 'adDraft', 'coupons']
         : ['profile', 'introSections', 'coupons'],
   });
 }

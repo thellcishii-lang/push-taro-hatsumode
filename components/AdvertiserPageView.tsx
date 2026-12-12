@@ -16,6 +16,7 @@
 // 紹介セクション。お店ページ（ShopPageView）と同じく、素朴な形への
 // 統一は向きが逆だったため、2026-12-08 の E2E 指摘でヒーローの形に
 // 合わせ直した。
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Locale } from '@/lib/i18n';
 import { redeemText, uiText } from '@/lib/ui-text';
 import {
@@ -25,6 +26,38 @@ import {
   type PublicAd,
 } from '@/components/AdsPublic';
 import { PageBackLink, PageBar, PageHero } from '@/components/PageHero';
+
+/** LP風の段の出し方: スクロールで画面に入ったらふわっと出す。 */
+function LpReveal({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      setVisible(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVisible(true);
+          observer.disconnect();
+        }
+      },
+      { threshold: 0.12 },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <div
+      ref={ref}
+      className={`advertiser-lp-reveal${visible ? ' is-visible' : ''}`}
+    >
+      {children}
+    </div>
+  );
+}
 
 const COMPANY_LINK_STYLE: React.CSSProperties = {
   color: '#B3352B',
@@ -50,6 +83,10 @@ export default function AdvertiserPageView({
   hasLiveAd?: boolean;
 }) {
   const showAdsBlock = preview ? hasLiveAd && ad !== null : ad !== null;
+  // LP風（広告主本人の選択）だけ動きを付ける。ベーシックは今まで通り。
+  const lp = ad?.pageStyle === 'lp';
+  const wrap = (node: ReactNode, key?: number) =>
+    lp ? <LpReveal key={key}>{node}</LpReveal> : node;
   return (
     <main
       style={
@@ -58,12 +95,17 @@ export default function AdvertiserPageView({
     >
       {ad && (
         <>
-          <PageHero
-            imageUrl={ad.imageUrl}
-            sub={eventName}
-            title={ad.advertiserName}
-            description={ad.company?.overview ?? ''}
-          />
+          <div
+            className={lp ? 'advertiser-lp-hero' : undefined}
+            style={lp ? { overflow: 'hidden' } : undefined}
+          >
+            <PageHero
+              imageUrl={ad.imageUrl}
+              sub={eventName}
+              title={ad.advertiserName}
+              description={ad.company?.overview ?? ''}
+            />
+          </div>
           <PageBar name={ad.advertiserName} sub={eventName} />
           <PageBackLink
             href={`/e/${eventId}/ads`}
@@ -88,26 +130,29 @@ export default function AdvertiserPageView({
           </p>
         </section>
       )}
-      {showAdsBlock && ad && (
-        <>
-          <h2 style={{ fontSize: 16, fontWeight: 800, marginTop: 22 }}>
-            {uiText(locale, 'advertiserPageAds')}
-          </h2>
-          <AdCard
-            eventId={eventId}
-            ad={ad}
-            locale={locale}
-            linkless={preview}
-          />
-        </>
-      )}
+      {showAdsBlock &&
+        ad &&
+        wrap(
+          <>
+            <h2 style={{ fontSize: 16, fontWeight: 800, marginTop: 22 }}>
+              {uiText(locale, 'advertiserPageAds')}
+            </h2>
+            <AdCard
+              eventId={eventId}
+              ad={ad}
+              locale={locale}
+              linkless={preview}
+            />
+          </>,
+        )}
 
       {ad?.company &&
         (ad.company.overview ||
           ad.company.address ||
           ad.company.url ||
           ad.company.email ||
-          ad.company.phone) && (
+          ad.company.phone) &&
+        wrap(
           <section style={{ ...adCardStyle, padding: 18, marginTop: 16 }}>
             <h2 style={{ fontSize: 16, fontWeight: 800, margin: 0 }}>
               {redeemText(locale, 'companySectionTitle')}
@@ -188,13 +233,14 @@ export default function AdvertiserPageView({
                 )}
               </p>
             )}
-          </section>
+          </section>,
         )}
 
       {ad && ad.introSections && ad.introSections.length > 0 && (
         <section style={{ marginTop: 16 }}>
-          {ad.introSections.map((section, index) => (
-            <article
+          {ad.introSections.map((section, index) =>
+            wrap(
+              <article
               key={index}
               style={{ ...adCardStyle, overflow: 'hidden', marginTop: index === 0 ? 0 : 14 }}
             >
@@ -219,8 +265,10 @@ export default function AdvertiserPageView({
                   {section.text}
                 </p>
               )}
-            </article>
-          ))}
+              </article>,
+              index,
+            ),
+          )}
         </section>
       )}
     </main>

@@ -44,6 +44,31 @@ export function parseExhibitorKind(value: unknown): ExhibitorKind {
   return value === 'advertiser' ? 'advertiser' : 'shop';
 }
 
+/**
+ * 広告主ページの形（2026-12-12）。
+ * - 'basic': ベーシック（今までの素朴な形。既定）。
+ * - 'lp': LP風。部品（ヒーロー画像・紹介セクション・会社情報・
+ *   広告・クーポン）の組み合わせで短いLPのように作り、表示にも
+ *   動きを持たせる。自由なHTMLではなく部品の組み合わせまで。
+ * 広告主本人が自分の画面で選び、連携したAIがこの選択を読んで
+ * 作り分ける。未設定（旧ドキュメント）は 'basic' に倒す。
+ */
+export type AdvertiserPageStyle = 'basic' | 'lp';
+
+export function parseAdvertiserPageStyle(
+  value: unknown,
+): AdvertiserPageStyle {
+  return value === 'lp' ? 'lp' : 'basic';
+}
+
+/** 広告主ページの形の入力を検証する（純粋関数・テスト対象）。 */
+export function normalizeAdvertiserPageStyle(
+  input: unknown,
+): AdvertiserPageStyle {
+  if (input === 'basic' || input === 'lp') return input;
+  throw new Error('ページの形の指定が不正です');
+}
+
 /** 出店者ページの紹介文の最大文字数。 */
 export const MAX_EXHIBITOR_DESCRIPTION_LENGTH = 300;
 
@@ -231,6 +256,11 @@ export interface EventExhibitor {
    * 広告主ページに公開する。未設定（旧ドキュメント含む）は空の会社情報。
    */
   company: ExhibitorCompany;
+  /**
+   * 広告主ページの形（ベーシック／LP風）。広告主本人が選び、
+   * 連携したAIが読んで作り分ける。未設定は 'basic'。
+   */
+  pageStyle: AdvertiserPageStyle;
   /** 消込ログイン用メールアドレス。旧ドキュメント（Auth 方式時代）は null */
   email: string | null;
   /** アクセスコード（画面表記「パスワード」）が発行済みかどうか。
@@ -367,6 +397,7 @@ function mapExhibitor(
       parseExhibitorKind(data.kind),
     ),
     company: parseExhibitorCompany(data.company),
+    pageStyle: parseAdvertiserPageStyle(data.pageStyle),
     email:
       typeof data.email === 'string' && data.email ? data.email : null,
     hasAccessCode:
@@ -795,6 +826,18 @@ export async function updateExhibitorCompany(
 }
 
 /** 出店者ページのプロフィール（紹介文・写真URL）を保存する。 */
+/** 広告主ページの形（ベーシック／LP風）を保存する。 */
+export async function updateAdvertiserPageStyle(
+  eventId: string,
+  exhibitorId: string,
+  pageStyle: AdvertiserPageStyle,
+): Promise<void> {
+  await eventRef(eventId)
+    .collection(EVENT_EXHIBITORS_COLLECTION)
+    .doc(exhibitorId)
+    .update({ pageStyle });
+}
+
 export async function updateExhibitorProfile(
   eventId: string,
   exhibitorId: string,
@@ -960,6 +1003,7 @@ export async function createExhibitor(
     imageUrl: normalizeExhibitorImageUrl(input.imageUrl),
     introSections: [],
     company: emptyExhibitorCompany(),
+    pageStyle: 'basic',
     email,
     hasAccessCode: false,
     lang: resolveLocale(input.lang, event?.defaultLocale),

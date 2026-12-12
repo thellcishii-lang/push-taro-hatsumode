@@ -93,6 +93,8 @@ interface AdminAdvertiserItem {
   imageUrl: string | null;
   introSections: ExhibitorIntroSection[];
   company: ExhibitorCompany;
+  /** 広告主ページの形（ベーシック／LP風）。旧応答では未設定。 */
+  pageStyle?: 'basic' | 'lp';
   adStatus: 'none' | 'pending' | 'live';
   loginEnabled: boolean;
   placement: AdPlacement | null;
@@ -1097,6 +1099,18 @@ export default function EventAdsAdminPage() {
                       : advertiser.adStatus === 'pending'
                         ? 'adsAdvertiserStatusPending'
                         : 'adsAdvertiserStatusNone',
+                  )}
+                </span>
+                <span
+                  style={badgeStyle(
+                    advertiser.pageStyle === 'lp' ? '#7c3aed' : '#64748b',
+                  )}
+                >
+                  {adminText(
+                    locale,
+                    advertiser.pageStyle === 'lp'
+                      ? 'adsPageStyleLpBadge'
+                      : 'adsPageStyleBasicBadge',
                   )}
                 </span>
                 {!advertiser.loginEnabled && (

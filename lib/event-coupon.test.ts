@@ -15,6 +15,7 @@ import {
   filterCoupons,
   isCouponCapReached,
   memberIdForDevice,
+  normalizeAdvertiserPageStyle,
   normalizeCouponImageUrl,
   normalizeExhibitorChatComment,
   normalizeExhibitorChatIconUrl,
@@ -24,6 +25,7 @@ import {
   mergeExhibitorCompanyInput,
   normalizeExhibitorCompanyInput,
   normalizeIntroSectionsInput,
+  parseAdvertiserPageStyle,
   parseExhibitorCompany,
   parseIntroSections,
   tallyClaimsByCoupon,
@@ -170,6 +172,7 @@ describe('visibleCatalogCoupons（課金停止中の出店者をカタログか�
     imageUrl: null,
     introSections: [],
     company: { overview: '', address: null, url: null, email: null, phone: null },
+    pageStyle: 'basic',
     email: `${id}@example.com`,
     hasAccessCode: true,
     lang: 'ja',
@@ -668,5 +671,20 @@ describe('visibleCatalogCoupons（認証待ちの除外）', () => {
       { id: 'exhibitor-a', billingSuspended: false },
     ]);
     expect(result.map((c) => c.id)).toEqual(['coupon-a']);
+  });
+});
+
+describe('広告主ページの形（ベーシック／LP風）', () => {
+  it('parseAdvertiserPageStyle: lp だけ LP風、他はベーシックに倒す', () => {
+    expect(parseAdvertiserPageStyle('lp')).toBe('lp');
+    expect(parseAdvertiserPageStyle('basic')).toBe('basic');
+    expect(parseAdvertiserPageStyle(undefined)).toBe('basic');
+    expect(parseAdvertiserPageStyle('fancy')).toBe('basic');
+  });
+  it('normalizeAdvertiserPageStyle: basic/lp 以外は弾く', () => {
+    expect(normalizeAdvertiserPageStyle('basic')).toBe('basic');
+    expect(normalizeAdvertiserPageStyle('lp')).toBe('lp');
+    expect(() => normalizeAdvertiserPageStyle('fancy')).toThrow();
+    expect(() => normalizeAdvertiserPageStyle(undefined)).toThrow();
   });
 });
