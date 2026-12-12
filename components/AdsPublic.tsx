@@ -111,17 +111,37 @@ export function AdCard({
 }) {
   return (
     <article style={{ ...adCardStyle, overflow: 'hidden', marginTop: 12 }}>
-      {ad.imageUrl && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={ad.imageUrl}
-          alt={ad.title}
-          style={{ width: '100%', height: 180, objectFit: 'cover', display: 'block' }}
-        />
-      )}
+      {ad.imageUrl &&
+        (linkless ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={ad.imageUrl}
+            alt={ad.title}
+            style={{ width: '100%', height: 180, objectFit: 'cover', display: 'block' }}
+          />
+        ) : (
+          <a href={`/e/${eventId}/ads/${ad.exhibitorId}`} style={{ display: 'block' }}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={ad.imageUrl}
+              alt={ad.title}
+              style={{ width: '100%', height: 180, objectFit: 'cover', display: 'block' }}
+            />
+          </a>
+        ))}
       <div style={{ padding: '14px 16px' }}>
         <p style={{ fontSize: 12, fontWeight: 700, color: '#64748b', margin: 0 }}>
-          {uiText(locale, 'adsAdvertiser')}: {ad.advertiserName}
+          {uiText(locale, 'adsAdvertiser')}:{' '}
+          {linkless ? (
+            ad.advertiserName
+          ) : (
+            <a
+              href={`/e/${eventId}/advertisers/${ad.exhibitorId}`}
+              style={{ color: AD_ACCENT }}
+            >
+              {ad.advertiserName}
+            </a>
+          )}
         </p>
         <h3 style={{ fontSize: 17, fontWeight: 800, margin: '6px 0 0' }}>
           {linkless ? (

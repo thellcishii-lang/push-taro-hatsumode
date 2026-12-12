@@ -841,6 +841,12 @@ export const UI_TEXT = {
     zh: '关闭',
     ko: '닫기',
   },
+  adAdvertiserPageLink: {
+    ja: '広告主ページを見る',
+    en: 'View advertiser page',
+    zh: '查看广告主页面',
+    ko: '광고주 페이지 보기',
+  },
   advertiserPageAds: {
     ja: '掲載中の広告',
     en: 'Published ad',
