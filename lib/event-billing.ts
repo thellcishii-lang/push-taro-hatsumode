@@ -13,8 +13,10 @@
 //   にだけ保持する。キーの値は UI・API レスポンスに一切出さない。
 // - Stripe の商品・価格は事前に作らない。出店者ごとの金額は主催者が決め、
 //   決済のたびに金額を API で指定して Checkout セッションを作る。
-// - 支払い状態は Stripe Webhook のローカル記録が正。Stripe API への
-//   都度問い合わせには依存しない。
+// - 支払い状態は Stripe Webhook のローカル記録が正。Webhook が届かない
+//   場合の保険として、課金・広告の読み取り時に Stripe へ突き合わせる
+//   （lib/stripe-reconcile.ts）。突き合わせもこの Webhook 適用経路を
+//   そのまま使うため、記録の形は Webhook だけの場合と変わらない。
 // - 未払い確定で掲載停止: 出店者ドキュメントの billingSuspended
 //   （lib/event-coupon.ts 参照）を立て、参拝者カタログから外す。
 //   取得済みクーポンの消込には触れない。支払いが復旧したら自動で戻す。
@@ -1569,6 +1571,8 @@ export interface ApplyStripeWebhookResult {
  *   誤って止めないため、PaymentIntent の突合だけを使う）。
  * - 冪等性: 支払い記録は Stripe イベントIDをドキュメントIDにして
  *   create するため、同じイベントの再送では二重に記録・適用しない。
+ *   突き合わせ（lib/stripe-reconcile.ts）が先に記録した支払いへの
+ *   後着 Webhook も、請求書ID／PaymentIntent の突合で重複として止める。
  * - 主催者が解約操作をしたサブスクリプションの canceled では、
  *   掲載停止にしない（未払い確定による終了と区別する）。
  */
@@ -1618,11 +1622,36 @@ export async function applyStripeWebhookEffect(
   }
 
   if (effect.payment) {
-    const ref = db
+    // 同じ支払いの二重記録を防ぐ突合。支払い記録のドキュメントIDは
+    // Stripe イベントIDのため、同じイベントの再送は create の失敗で
+    // 止まるが、突き合わせ（lib/stripe-reconcile.ts）が先に記録した
+    // 支払いへ後着の Webhook（別のイベントID）が来ると二重になる。
+    // - 請求書払い: 同じ請求書・同じ結果（paid/failed）の記録が
+    //   既にあれば重複（failed の後の paid は別結果として通す）。
+    // - 一括払い: 同じ PaymentIntent で既に paid なら重複。
+    const paymentsRef = db
       .collection('events')
       .doc(eventId)
-      .collection(BILLING_PAYMENTS_COLLECTION)
-      .doc(event.id);
+      .collection(BILLING_PAYMENTS_COLLECTION);
+    if (effect.payment.invoiceId) {
+      const existing = await paymentsRef
+        .where('stripeInvoiceId', '==', effect.payment.invoiceId)
+        .limit(5)
+        .get();
+      const alreadyRecorded = existing.docs.some(
+        (doc) => doc.data().status === effect.payment!.status,
+      );
+      if (alreadyRecorded) {
+        return { applied: false, duplicate: true };
+      }
+    } else if (
+      effect.paymentIntentId &&
+      billing.status === 'paid' &&
+      billing.stripePaymentIntentId === effect.paymentIntentId
+    ) {
+      return { applied: false, duplicate: true };
+    }
+    const ref = paymentsRef.doc(event.id);
     try {
       await ref.create({
         exhibitorId,

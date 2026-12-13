@@ -4,14 +4,21 @@
 // 内容を返す（並び順・掲載可否の算出は lib/event-ads.ts の
 // listAdsForAdmin が正）。広告の設定（有効化・枠数・料金）と契約側の
 // 広告オプションの状態も、管理画面と同じく一緒に返す。
+// Webhook が届かなかった支払いの Stripe 突き合わせも管理画面と同じく
+// 一覧の前に行う（lib/stripe-reconcile.ts）。
 import { NextResponse } from 'next/server';
 import { requireAiEditKey } from '@/lib/event-auth';
+import { db } from '@/lib/firebase-admin';
 import {
   isAdsOptionEnabledForEvent,
+  listAdPlacements,
   listAdsForAdmin,
   listAdvertisersForAdmin,
 } from '@/lib/event-ads';
 import { listAdsApplications } from '@/lib/ads-applications';
+import { listShopBillings } from '@/lib/event-billing';
+import { findOrganizerByOwnerUid } from '@/lib/organizers';
+import { reconcileEventPayments } from '@/lib/stripe-reconcile';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,6 +30,17 @@ export async function GET(
   const guard = await requireAiEditKey(request, eventId);
   if ('error' in guard) return guard.error;
 
+  // Webhook が届かなかった支払いの突き合わせ（管理画面と同じ）。
+  const organizer = await findOrganizerByOwnerUid(guard.event.ownerUid);
+  if (organizer?.billingOptionEnabled) {
+    const [billings, placements] = await Promise.all([
+      listShopBillings(db, eventId),
+      listAdPlacements(eventId),
+    ]);
+    await reconcileEventPayments(db, organizer.contractId, billings, [
+      ...placements.values(),
+    ]);
+  }
   const [ads, advertisers, applications] = await Promise.all([
     listAdsForAdmin(eventId),
     listAdvertisersForAdmin(eventId),

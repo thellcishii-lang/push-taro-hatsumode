@@ -11,18 +11,33 @@ const mocks = vi.hoisted(() => ({
   listAdvertisersForAdmin: vi.fn(),
   listAdsApplications: vi.fn(),
   isAdsOptionEnabledForEvent: vi.fn(),
+  findOrganizerByOwnerUid: vi.fn(),
+  listShopBillings: vi.fn(),
+  listAdPlacements: vi.fn(),
+  reconcileEventPayments: vi.fn(),
 }));
 
 vi.mock('@/lib/event-auth', () => ({
   requireAiEditKey: mocks.requireAiEditKey,
 }));
+vi.mock('@/lib/firebase-admin', () => ({ db: {} }));
 vi.mock('@/lib/event-ads', () => ({
   listAdsForAdmin: mocks.listAdsForAdmin,
   listAdvertisersForAdmin: mocks.listAdvertisersForAdmin,
   isAdsOptionEnabledForEvent: mocks.isAdsOptionEnabledForEvent,
+  listAdPlacements: mocks.listAdPlacements,
 }));
 vi.mock('@/lib/ads-applications', () => ({
   listAdsApplications: mocks.listAdsApplications,
+}));
+vi.mock('@/lib/organizers', () => ({
+  findOrganizerByOwnerUid: mocks.findOrganizerByOwnerUid,
+}));
+vi.mock('@/lib/event-billing', () => ({
+  listShopBillings: mocks.listShopBillings,
+}));
+vi.mock('@/lib/stripe-reconcile', () => ({
+  reconcileEventPayments: mocks.reconcileEventPayments,
 }));
 
 import { GET } from './route';
@@ -80,6 +95,14 @@ beforeEach(() => {
   mocks.listAdvertisersForAdmin.mockResolvedValue([]);
   mocks.listAdsApplications.mockResolvedValue([]);
   mocks.isAdsOptionEnabledForEvent.mockResolvedValue(true);
+  mocks.findOrganizerByOwnerUid.mockResolvedValue({
+    contractId: 'contract-1',
+    ownerUid: 'owner-1',
+    billingOptionEnabled: true,
+  });
+  mocks.listShopBillings.mockResolvedValue([]);
+  mocks.listAdPlacements.mockResolvedValue(new Map());
+  mocks.reconcileEventPayments.mockResolvedValue({ checked: 0, flipped: 0 });
 });
 
 describe('GET /api/ai/v1/events/[eventId]/ads', () => {
@@ -107,5 +130,24 @@ describe('GET /api/ai/v1/events/[eventId]/ads', () => {
     expect(body.applications).toEqual([]);
     expect(body.adsApplicationEnabled).toBe(true);
     expect(mocks.listAdsForAdmin).toHaveBeenCalledWith(EVENT_ID);
+    // 管理画面と同じく一覧の前に Stripe 突き合わせが走る
+    expect(mocks.reconcileEventPayments).toHaveBeenCalledWith(
+      {},
+      'contract-1',
+      [],
+      [],
+    );
+  });
+
+  it('集金オプションが無効な契約では突き合わせをしない', async () => {
+    mocks.findOrganizerByOwnerUid.mockResolvedValue({
+      contractId: 'contract-1',
+      ownerUid: 'owner-1',
+      billingOptionEnabled: false,
+    });
+    const response = await GET(getRequest(), params);
+    expect(response.status).toBe(200);
+    expect(mocks.reconcileEventPayments).not.toHaveBeenCalled();
+    expect(mocks.listShopBillings).not.toHaveBeenCalled();
   });
 });

@@ -1,16 +1,23 @@
 // app/api/events/[eventId]/ads/route.ts
 // 管理画面（広告管理）用: 広告を持つ出店者の一覧。イベント所有者だけ。
 // 申請中の出店者が先に並ぶ（lib/event-ads.ts の listAdsForAdmin）。
+// Webhook が届かなかった広告料金の支払いを拾うため、一覧の前に
+// 未入金分の Stripe 突き合わせを行う（lib/stripe-reconcile.ts）。
 import { NextResponse } from 'next/server';
 import { requireEventOwner } from '@/lib/event-auth';
 import {
   isAdsOptionEnabledForEvent,
+  listAdPlacements,
   listAdsForAdmin,
   listAdvertisersForAdmin,
 } from '@/lib/event-ads';
 import { listAdsApplications } from '@/lib/ads-applications';
 import { db } from '@/lib/firebase-admin';
-import { isBillingPaymentConfigured } from '@/lib/event-billing';
+import {
+  isBillingPaymentConfigured,
+  listShopBillings,
+} from '@/lib/event-billing';
+import { reconcileEventPayments } from '@/lib/stripe-reconcile';
 import { advertiserPaymentLinkAvailability } from '@/lib/advertiser-payment-link';
 import { findOrganizerByOwnerUid } from '@/lib/organizers';
 
@@ -24,6 +31,19 @@ export async function GET(
   const guard = await requireEventOwner(request, eventId);
   if ('error' in guard) return guard.error;
 
+  const organizer = await findOrganizerByOwnerUid(guard.event.ownerUid);
+  // Webhook が届かなかった支払いの突き合わせ。集金オプションが有効な
+  // 契約だけ（Stripe の決済経路が無い契約では何もしない）。
+  // 失敗しても一覧の応答は止めない。
+  if (organizer?.billingOptionEnabled) {
+    const [billings, placements] = await Promise.all([
+      listShopBillings(db, eventId),
+      listAdPlacements(eventId),
+    ]);
+    await reconcileEventPayments(db, organizer.contractId, billings, [
+      ...placements.values(),
+    ]);
+  }
   const [ads, advertisers, applications] = await Promise.all([
     listAdsForAdmin(eventId),
     listAdvertisersForAdmin(eventId),
@@ -31,7 +51,6 @@ export async function GET(
   ]);
   // 広告料金の支払いリンクを発行できる状態か（ボタンの有効・無効と
   // 理由表示用。発行時の判定は lib/advertiser-payment-link.ts と同じ）。
-  const organizer = await findOrganizerByOwnerUid(guard.event.ownerUid);
   const paymentLink = advertiserPaymentLinkAvailability({
     adsPrice: guard.event.adsPrice,
     billingOptionEnabled: organizer?.billingOptionEnabled === true,

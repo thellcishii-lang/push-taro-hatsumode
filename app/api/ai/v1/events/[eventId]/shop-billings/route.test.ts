@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   listBillingPayments: vi.fn(),
   summarizePaymentsByMonth: vi.fn(),
   summarizeBillingPayments: vi.fn(),
+  reconcileEventPayments: vi.fn(),
 }));
 
 vi.mock('@/lib/firebase-admin', () => ({ db: {} }));
@@ -33,6 +34,9 @@ vi.mock('@/lib/event-billing', () => ({
   summarizePaymentsByMonth: mocks.summarizePaymentsByMonth,
   summarizeBillingPayments: mocks.summarizeBillingPayments,
   manualAdPaymentRecords: vi.fn(() => []),
+}));
+vi.mock('@/lib/stripe-reconcile', () => ({
+  reconcileEventPayments: mocks.reconcileEventPayments,
 }));
 
 import { GET } from './route';
@@ -113,6 +117,7 @@ beforeEach(() => {
     totalPaidAmount: 12000,
     totalFailedCount: 0,
   });
+  mocks.reconcileEventPayments.mockResolvedValue({ checked: 0, flipped: 0 });
 });
 
 describe('GET /api/ai/v1/events/[eventId]/shop-billings', () => {
@@ -149,5 +154,12 @@ describe('GET /api/ai/v1/events/[eventId]/shop-billings', () => {
     expect(body.aggregate.totalPaidAmount).toBe(12000);
     expect(mocks.listBillingPayments).toHaveBeenCalledWith({}, EVENT_ID, 50);
     expect(mocks.listBillingPayments).toHaveBeenCalledWith({}, EVENT_ID, 1000);
+    // 管理画面と同じく応答前に Stripe 突き合わせが走る
+    expect(mocks.reconcileEventPayments).toHaveBeenCalledWith(
+      {},
+      'contract-1',
+      expect.any(Array),
+      expect.any(Array),
+    );
   });
 });
