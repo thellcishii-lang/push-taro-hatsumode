@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   findEnabledBillingOrganizer: vi.fn(),
   listShopBillings: vi.fn(),
   listBillingPayments: vi.fn(),
+  reconcileEventPayments: vi.fn(),
 }));
 
 vi.mock('@/lib/event-auth', () => ({
@@ -37,6 +38,10 @@ vi.mock('@/lib/event-billing', async (importOriginal) => {
     listBillingPayments: mocks.listBillingPayments,
   };
 });
+
+vi.mock('@/lib/stripe-reconcile', () => ({
+  reconcileEventPayments: mocks.reconcileEventPayments,
+}));
 
 const { GET } = await import('./route');
 
@@ -103,6 +108,7 @@ beforeEach(() => {
       occurredAt: NOW_ISO,
     },
   ]);
+  mocks.reconcileEventPayments.mockResolvedValue({ checked: 0, flipped: 0 });
 });
 
 describe('GET /api/events/[eventId]/shop-billings', () => {
@@ -143,5 +149,54 @@ describe('GET /api/events/[eventId]/shop-billings', () => {
     expect(body.summary.currentMonthTotal).toBe(8000);
     expect(body.payments).toHaveLength(1);
     expect(body.payments[0]).toMatchObject({ amount: 8000 });
+    // 応答前に Stripe 突き合わせが走る
+    expect(mocks.reconcileEventPayments).toHaveBeenCalledWith(
+      {},
+      'contract-1',
+      expect.any(Array),
+      expect.any(Array),
+    );
+  });
+
+  it('突き合わせで状態が進んだら読み直した内容を返す', async () => {
+    mocks.reconcileEventPayments.mockResolvedValue({ checked: 1, flipped: 1 });
+    mocks.listShopBillings
+      .mockResolvedValueOnce([
+        {
+          exhibitorId: 'shop-1',
+          billingType: 'one-time',
+          stripeCustomerId: 'cus_1',
+          stripeSubscriptionId: null,
+          stripePaymentIntentId: null,
+          amount: 100,
+          status: 'none',
+          currentPeriodEnd: null,
+          checkoutUrl: 'https://checkout.stripe.com/pay/cs_1',
+          checkoutSessionId: 'cs_1',
+          canceledByAdmin: false,
+          updatedAt: NOW_ISO,
+        },
+      ])
+      .mockResolvedValue([
+        {
+          exhibitorId: 'shop-1',
+          billingType: 'one-time',
+          stripeCustomerId: 'cus_1',
+          stripeSubscriptionId: null,
+          stripePaymentIntentId: 'pi_1',
+          amount: 100,
+          status: 'paid',
+          currentPeriodEnd: null,
+          checkoutUrl: 'https://checkout.stripe.com/pay/cs_1',
+          checkoutSessionId: 'cs_1',
+          canceledByAdmin: false,
+          updatedAt: NOW_ISO,
+        },
+      ]);
+    const res = await GET(request(), params());
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.billings[0].status).toBe('paid');
+    expect(mocks.listShopBillings).toHaveBeenCalledTimes(2);
   });
 });

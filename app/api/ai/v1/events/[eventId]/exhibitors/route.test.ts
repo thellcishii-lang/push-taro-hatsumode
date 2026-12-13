@@ -39,6 +39,8 @@ vi.mock('@/lib/exhibitor-access', () => ({
   ExhibitorAccessError: mocks.ExhibitorAccessError,
   exhibitorRedeemUrl: (eventId: string) =>
     `https://example.com/e/${eventId}/redeem`,
+  exhibitorLoginUrl: (eventId: string) =>
+    `https://example.com/e/${eventId}/redeem`,
   registerExhibitorWithAccessCode: mocks.registerExhibitorWithAccessCode,
 }));
 vi.mock('@/lib/event-ai-edit', () => ({

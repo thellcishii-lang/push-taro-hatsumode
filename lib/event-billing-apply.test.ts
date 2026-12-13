@@ -224,6 +224,48 @@ describe('applyStripeWebhookEffect: 一括払い', () => {
     expect(mocks.setExhibitorBillingSuspended).toHaveBeenCalledTimes(1);
   });
 
+  it('突き合わせで先に記録した支払いへ後着 Webhook が来ても二重記録しない', async () => {
+    const { db, store } = createFakeDb({
+      [BILLING_PATH]: billingSeed({
+        billingType: 'one-time',
+        stripeSubscriptionId: null,
+        status: 'none',
+        checkoutSessionId: 'cs_1',
+      }),
+    });
+    const sessionObject = {
+      id: 'cs_1',
+      mode: 'payment',
+      payment_status: 'paid',
+      amount_total: 100,
+      payment_intent: 'pi_1',
+      customer: 'cus_1',
+      metadata: { eventId: 'event-1', exhibitorId: 'shop-1' },
+    };
+    // 突き合わせ（lib/stripe-reconcile.ts）が先に反映する
+    const reconciled = await applyStripeWebhookEffect(
+      db,
+      'contract-1',
+      stripeEvent('checkout.session.completed', sessionObject, 'reconcile:cs:cs_1'),
+    );
+    expect(reconciled.applied).toBe(true);
+    expect(store.get(BILLING_PATH)?.data.status).toBe('paid');
+
+    // 後から本物の Webhook（別イベントID）が届いても二重に数えない
+    const webhook = await applyStripeWebhookEffect(
+      db,
+      'contract-1',
+      stripeEvent('checkout.session.completed', sessionObject, 'evt_real_1'),
+    );
+    expect(webhook).toEqual({ applied: false, duplicate: true });
+    const paymentPaths = [...store.keys()].filter((path) =>
+      path.startsWith('events/event-1/billingPayments/'),
+    );
+    expect(paymentPaths).toEqual([
+      'events/event-1/billingPayments/reconcile:cs:cs_1',
+    ]);
+  });
+
   it('クーポン投稿方式「課金」では Stripe 入金でクーポン課金フラグが立つ', async () => {
     mocks.getEvent.mockResolvedValue({
       id: 'event-1',
@@ -334,6 +376,67 @@ describe('applyStripeWebhookEffect: 月額サブスク', () => {
     const result = await applyStripeWebhookEffect(db, 'contract-1', event);
     expect(result.applied).toBe(true);
     expect(mocks.setExhibitorBillingSuspended).not.toHaveBeenCalled();
+  });
+
+  it('突き合わせで記録した請求書支払いへ後着 invoice.paid が来ても二重記録しない', async () => {
+    const { db, store } = createFakeDb({
+      [BILLING_PATH]: billingSeed({ status: 'past_due' }),
+    });
+    const invoiceObject = {
+      id: 'in_1',
+      subscription: 'sub_1',
+      customer: 'cus_1',
+      amount_paid: 3000,
+    };
+    const reconciled = await applyStripeWebhookEffect(
+      db,
+      'contract-1',
+      stripeEvent('invoice.paid', invoiceObject, 'reconcile:invoice:in_1'),
+    );
+    expect(reconciled.applied).toBe(true);
+    expect(store.get(BILLING_PATH)?.data.status).toBe('active');
+
+    const webhook = await applyStripeWebhookEffect(
+      db,
+      'contract-1',
+      stripeEvent('invoice.paid', invoiceObject, 'evt_invoice_1'),
+    );
+    expect(webhook).toEqual({ applied: false, duplicate: true });
+    const paymentPaths = [...store.keys()].filter((path) =>
+      path.startsWith('events/event-1/billingPayments/'),
+    );
+    expect(paymentPaths).toEqual([
+      'events/event-1/billingPayments/reconcile:invoice:in_1',
+    ]);
+  });
+
+  it('同じ請求書の失敗記録の後の支払い完了は重複扱いしない', async () => {
+    const { db, store } = createFakeDb({
+      [BILLING_PATH]: billingSeed({ status: 'active' }),
+    });
+    const failed = await applyStripeWebhookEffect(
+      db,
+      'contract-1',
+      stripeEvent(
+        'invoice.payment_failed',
+        { id: 'in_1', subscription: 'sub_1', customer: 'cus_1', amount_due: 3000 },
+        'evt_failed_1',
+      ),
+    );
+    expect(failed.applied).toBe(true);
+    expect(store.get(BILLING_PATH)?.data.status).toBe('past_due');
+
+    const paid = await applyStripeWebhookEffect(
+      db,
+      'contract-1',
+      stripeEvent(
+        'invoice.paid',
+        { id: 'in_1', subscription: 'sub_1', customer: 'cus_1', amount_paid: 3000 },
+        'evt_paid_1',
+      ),
+    );
+    expect(paid.applied).toBe(true);
+    expect(store.get(BILLING_PATH)?.data.status).toBe('active');
   });
 
   it('invoice.paid で復旧（掲載再開）する', async () => {
