@@ -9,8 +9,19 @@ import {
   jstDateTimeString,
   localizedCampaignTexts,
   parseCampaignAttachment,
+  pushLinkUrls,
   readCampaignAttachment,
 } from './event-push';
+import { eventVisitorUrl, resolveAppOrigin } from './app-origin';
+
+describe('pushLinkUrls', () => {
+  it('タップ先は登録用QRと同じ参拝者ページで、localhostに倒れない', () => {
+    const { targetUrl, iconUrl } = pushLinkUrls('ev1');
+    expect(targetUrl).toBe(eventVisitorUrl('ev1'));
+    expect(targetUrl).not.toContain('localhost');
+    expect(iconUrl).toBe(`${resolveAppOrigin()}/icon-192x192.png`);
+  });
+});
 
 describe('isFifteenMinuteSlot', () => {
   it('15分刻みの時刻を受け付ける', () => {
