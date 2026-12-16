@@ -22,6 +22,7 @@ vi.mock('@/lib/sheep-baa', () => ({
 import { NewYearSheepGreeting } from './NewYearSheepGreeting';
 import { playSheepBleat } from '@/lib/sheep-bleat';
 import { playSheepBaa } from '@/lib/sheep-baa';
+import { newYearGreetingStorageKey } from '@/lib/new-year-greeting';
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -54,6 +55,7 @@ beforeEach(() => {
   // 表示時の試行は自動再生ポリシーでブロックされた状況にする
   playBleatMock.mockResolvedValue('blocked');
   document.body.innerHTML = '';
+  window.localStorage.clear();
 });
 
 afterEach(() => {
@@ -80,6 +82,15 @@ describe('NewYearSheepGreeting', () => {
     // 挨拶文が出る
     expect(container.textContent).toContain('メェー！');
     expect(container.textContent).toContain('あけましておめでとうございます');
+    await act(async () => {
+      root.unmount();
+    });
+  });
+
+  it('表示した瞬間に表示済みフラグが立つ（タップしなくても）', async () => {
+    const { root } = await renderGreeting();
+    const key = newYearGreetingStorageKey(new Date().getFullYear());
+    expect(window.localStorage.getItem(key)).toBe('shown');
     await act(async () => {
       root.unmount();
     });

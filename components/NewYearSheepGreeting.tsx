@@ -6,17 +6,15 @@
 // 合成の鳴き声。lib/sheep-bleat.ts）。自動再生がブロックされる
 // 環境では、タップのときに同じ合成の鳴き声を鳴らす。タップすると
 // 鳴いて「あけましておめでとうございます」を出してから通常画面に戻る。
-// タップの瞬間に表示済みフラグを端末へ保存する（サーバーには持たない）。
+// 表示済みフラグは表示した瞬間に端末へ保存する（サーバーには持たない。
+// タップせず閉じても、その年はもう出ない）。
 // 置き方は2形: 既定は全画面オーバーレイ、inline は参拝者トップの
 // 流れの中（イベント名タブとタイル列の間）に差し込むカード形
 // （2026-12-09 タイル完成形で追加）。
-// 一時的テスト表示: 2026-12-09 15:30 以降だけ出る（当日限り・要撤去。
-// テスト時間帯はフラグを保存しないので開くたびに出る。判定とキーの
-// 詳細は lib/new-year-greeting.ts）。
 import { useEffect, useRef, useState } from 'react';
 import { uiText } from '@/lib/ui-text';
 import type { Locale } from '@/lib/i18n';
-import { greetingStorageKeyFor, isSheepGreetingTestTime } from '@/lib/new-year-greeting';
+import { markNewYearGreetingShown } from '@/lib/new-year-greeting';
 import { playSheepBleat } from '@/lib/sheep-bleat';
 import { SheepCharacter } from './SheepCharacter';
 
@@ -46,6 +44,17 @@ export function NewYearSheepGreeting({
     [],
   );
 
+  // 表示された瞬間に表示済みフラグを立てる（タップを待たない。
+  // タップせず閉じても、その年はもう出ない）。保存できなくても
+  // 挨拶は進める（この起動内では親の状態で二重に出ない）。
+  useEffect(() => {
+    try {
+      markNewYearGreetingShown(new Date(), window.localStorage);
+    } catch {
+      // localStorage が使えない環境では保存なしで進める
+    }
+  }, []);
+
   // 表示された瞬間に羊を鳴かせる（両形共通）。鳴らせなくても挨拶は出す。
   useEffect(() => {
     if (bleatTriedRef.current) return;
@@ -62,15 +71,7 @@ export function NewYearSheepGreeting({
 
   const handleTap = () => {
     if (greeted) return;
-    const now = new Date();
-    // 一時的テスト表示の時間帯はフラグを保存しない（開くたびに出すため）
-    if (!isSheepGreetingTestTime(now)) {
-      try {
-        window.localStorage.setItem(greetingStorageKeyFor(now), 'shown');
-      } catch {
-        // 保存できなくても挨拶は進める（この起動内では二重に出ない）
-      }
-    }
+    // 表示済みフラグは表示した瞬間に立て済み（上の useEffect）。
     // タップでは常に合成の鳴き声を鳴らす。ユーザー操作の中である
     // 今ここで呼ぶことで、共有 AudioContext の生成と resume() が
     // 操作の同期処理の中で行われ、iOS でも鳴らせる（表示時に

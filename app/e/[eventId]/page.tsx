@@ -660,16 +660,31 @@ export default function EventVisitorPage() {
     };
   }, [eventId, locale]);
 
-  // 元日の羊の挨拶: 1月1日（端末の現地時間）の初回起動時のみ出す。
+  // 元日の羊の挨拶: 1月1日（端末の現地時間）の初回表示時のみ出す。
   // 表示済みフラグは端末側にだけあるため、日次リセットの影響を受けない。
+  // 大晦日の夜に開いたまま年を越した端末でも出るよう、開いた瞬間
+  // だけでなく定期的に再判定する（表示済みフラグは表示した瞬間に
+  // 立つので、閉じた後に再判定で出直すことはない）。
   useEffect(() => {
-    try {
-      if (shouldShowNewYearGreeting(new Date(), window.localStorage)) {
-        setShowNewYearGreeting(true);
+    const check = () => {
+      try {
+        if (shouldShowNewYearGreeting(new Date(), window.localStorage)) {
+          setShowNewYearGreeting(true);
+        }
+      } catch {
+        // localStorage が使えない環境では挨拶なしで通常画面へ
       }
-    } catch {
-      // localStorage が使えない環境では挨拶なしで通常画面へ
-    }
+    };
+    check();
+    const timer = window.setInterval(check, 30_000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') check();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, []);
 
   const loadCoupons = async (loc: Locale) => {
