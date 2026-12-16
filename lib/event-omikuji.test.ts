@@ -63,7 +63,7 @@ function seedMember() {
 beforeEach(() => {
   mocks.store.clear();
   mocks.getEvent.mockReset();
-  mocks.getEvent.mockResolvedValue({ id: EVENT_ID });
+  mocks.getEvent.mockResolvedValue({ id: EVENT_ID, omikujiEnabled: true });
 });
 
 describe('omikujiDrawDocId', () => {
@@ -94,6 +94,31 @@ describe('drawOmikuji', () => {
     if (!first.ok || !second.ok) return;
     expect(second.alreadyDrawn).toBe(true);
     expect(second.grade).toBe(first.grade);
+  });
+
+  it('おみくじがオフなら 403 で、記録も作らない', async () => {
+    seedMember();
+    mocks.getEvent.mockResolvedValue({ id: EVENT_ID, omikujiEnabled: false });
+    const result = await drawOmikuji(EVENT_ID, MEMBER_ID);
+    expect(result).toEqual({
+      ok: false,
+      status: 403,
+      error: 'このイベントではおみくじを実施していません',
+    });
+    expect(
+      mocks.store.has(`${OMIKUJI_DRAWS_COLLECTION}/${EVENT_ID}_${MEMBER_ID}`),
+    ).toBe(false);
+  });
+
+  it('引いた後にオフへ切り替わっても、再抽選リクエストは 403', async () => {
+    seedMember();
+    const first = await drawOmikuji(EVENT_ID, MEMBER_ID);
+    expect(first.ok).toBe(true);
+    mocks.getEvent.mockResolvedValue({ id: EVENT_ID, omikujiEnabled: false });
+    const second = await drawOmikuji(EVENT_ID, MEMBER_ID);
+    expect(second.ok).toBe(false);
+    if (second.ok) return;
+    expect(second.status).toBe(403);
   });
 
   it('未登録の端末は 403', async () => {

@@ -79,7 +79,8 @@ export type DrawOmikujiResult =
 
 /**
  * おみくじを引く（1端末1回・冪等）。
- * - イベントが無ければ 404、未登録の端末は 403（クーポン取得と同じ作法）。
+ * - イベントが無ければ 404、おみくじがオフなら 403、未登録の端末は 403
+ *   （ガチャ・クーポン取得と同じ作法）。
  * - 抽選はトランザクション内で行い、既存記録があればそれをそのまま返す。
  */
 export async function drawOmikuji(
@@ -88,6 +89,9 @@ export async function drawOmikuji(
 ): Promise<DrawOmikujiResult> {
   const event = await getEvent(eventId);
   if (!event) return { ok: false, status: 404, error: 'イベントが見つかりません' };
+  if (event.omikujiEnabled === false) {
+    return { ok: false, status: 403, error: 'このイベントではおみくじを実施していません' };
+  }
 
   const memberSnap = await db
     .collection('events')
