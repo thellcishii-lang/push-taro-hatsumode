@@ -1715,6 +1715,45 @@ export const UI_TEXT = {
     zh: '发生错误',
     ko: '오류가 발생했습니다',
   },
+  // ─── Authenticator 連携のポータル一本化 ───
+  // 共通ポータルで1回連携すれば全製品が対象になる（後から追加された
+  // 製品も含む）。ポータル連携の解除・変更はポータル側でのみ行う。
+  authPortalLinkedTitle: {
+    ja: '連携済み（ポータル）',
+    en: 'Linked (Portal)',
+    zh: '已关联（门户）',
+    ko: '연동됨(포털)',
+  },
+  authPortalLinkedBody: {
+    ja: '共通ポータルで連携済みのため、ここでも引き継ぎが有効です。ポータルで1回連携すれば、後から追加された製品も含め、すべての製品が対象になります。機種変更の際は、ポータルの復旧IDでまとめて引き継げます。',
+    en: 'You are linked in the common portal, so carry-over is active here too. One link in the portal covers every product, including ones added later. When you change phones, the portal recovery ID restores everything at once.',
+    zh: '您已在共通门户完成关联，因此这里的继承也已生效。在门户关联一次，即可覆盖所有产品（包括之后新增的产品）。更换手机时，用门户的恢复ID即可一次性继承全部内容。',
+    ko: '공통 포털에서 연동이 되어 있어 여기에서도 이어받기가 유효합니다. 포털에서 한 번 연동하면 나중에 추가된 제품을 포함해 모든 제품이 대상이 됩니다. 기기를 바꿀 때는 포털 복구 ID로 한 번에 이어받을 수 있습니다.',
+  },
+  authPortalUnlinkNote: {
+    ja: 'ポータルの連携は、この画面では解除できません。解除や変更は共通ポータルで行ってください。',
+    en: 'The portal link cannot be removed on this screen. Please remove or change it in the common portal.',
+    zh: '门户的关联无法在此页面解除。如需解除或变更，请在共通门户中操作。',
+    ko: '포털 연동은 이 화면에서 해제할 수 없습니다. 해제나 변경은 공통 포털에서 해 주세요.',
+  },
+  authPortalNote: {
+    ja: '共通ポータルで連携すると、1回の連携で全製品（後から追加された製品も含む）が対象になります。',
+    en: 'If you link in the common portal, one link covers every product, including ones added later.',
+    zh: '在共通门户关联后，一次关联即可覆盖所有产品（包括之后新增的产品）。',
+    ko: '공통 포털에서 연동하면 한 번의 연동으로 모든 제품(나중에 추가된 제품 포함)이 대상이 됩니다.',
+  },
+  authPortalOpenButton: {
+    ja: '共通ポータルを開く',
+    en: 'Open the common portal',
+    zh: '打开共通门户',
+    ko: '공통 포털 열기',
+  },
+  authPortalRecoverNote: {
+    ja: '共通ポータルの復旧IDでも引き継げます。ポータルで引き継ぐと、ポータルに連携した全製品がまとめて戻ります。',
+    en: 'The common portal recovery ID works here too. Restoring with the portal brings back every portal-linked product at once.',
+    zh: '共通门户的恢复ID也可以在此使用。用门户继承后，所有已关联门户的产品都会一次性恢复。',
+    ko: '공통 포털의 복구 ID로도 이어받을 수 있습니다. 포털로 이어받으면 포털에 연동된 모든 제품이 한 번에 복원됩니다.',
+  },
 } as const satisfies Record<string, Record<Locale, string>>;
 
 export type UiTextKey = keyof typeof UI_TEXT;

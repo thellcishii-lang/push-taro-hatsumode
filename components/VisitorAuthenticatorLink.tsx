@@ -17,12 +17,22 @@
 //   - 文面は4言語辞書（lib/ui-text.ts）から引く。
 //   - 引き継ぎが成功したら、閉じる時に画面を読み直す（本人キーが新しい
 //     端末のものに切り替わり、登録状態の判定をやり直すため）。
+//
+// 共通ポータル連携（ポータルで1回連携すれば全製品が対象）:
+//   - 製品側で未連携でもポータル対象（status の portalCovered）なら
+//     「連携済み（ポータル）」として表示し、製品側の連携手順は出さない。
+//     ポータル連携の解除・変更はポータル側でのみ行う（トグルは操作不可）。
+//   - どちらも未連携の場合は従来の手順に加えて、ポータルで連携すれば
+//     全製品が対象になる案内と共通ポータルへの入口を出す。
+//   - 引き継ぎではポータルの復旧IDも使える（製品側に連携が無い場合に
+//     サーバー側がポータルへ回す）。
 import { useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { QRCodeSVG } from 'qrcode.react';
 import { auth } from '@/lib/firebase-client';
 import { ensureVisitorUser } from '@/lib/visitor-session';
 import { uiText } from '@/lib/ui-text';
+import { unifiedPortalSessionUrl } from '@/lib/portal-link-shared';
 import type { Locale } from '@/lib/i18n';
 
 const ACCENT = '#B3352B';
@@ -90,6 +100,9 @@ export function VisitorAuthenticatorLink({ locale, mode }: Props) {
 
   const [linkState, setLinkState] = useState<LinkState>('loading');
   const [linkedRecoveryId, setLinkedRecoveryId] = useState<string | null>(null);
+  const [portalCovered, setPortalCovered] = useState(false);
+  const [portalRecoveryId, setPortalRecoveryId] = useState<string | null>(null);
+  const [memberId, setMemberId] = useState<string | null>(null);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [branch, setBranch] = useState<Branch>(mode === 'unregistered' ? 'recover' : 'link');
@@ -155,6 +168,9 @@ export function VisitorAuthenticatorLink({ locale, mode }: Props) {
         if (res.ok) {
           setLinkState(data.linked ? 'on' : 'off');
           setLinkedRecoveryId(data.recoveryId || null);
+          setPortalCovered(data.portalCovered === true);
+          setPortalRecoveryId(data.portalRecoveryId || null);
+          setMemberId(typeof data.memberId === 'string' && data.memberId ? data.memberId : null);
         } else {
           setLinkState('off');
         }
@@ -176,8 +192,10 @@ export function VisitorAuthenticatorLink({ locale, mode }: Props) {
   };
 
   // 初めての人: QR の準備（モーダル表示中に1回だけ発行する）
+  // ポータル連携済みの場合は製品側の連携手順自体を出さない
   useEffect(() => {
     if (!modalOpen || branch !== 'link' || setup || doneMessage) return;
+    if (portalCovered && linkState !== 'on') return;
     let cancelled = false;
     (async () => {
       setBusy(true);
@@ -230,12 +248,20 @@ export function VisitorAuthenticatorLink({ locale, mode }: Props) {
     setBusy(true);
     setError('');
     try {
-      await callApi('/api/authenticator/recover', {
+      const data = await callApi('/api/authenticator/recover', {
         recoveryId: recoverId,
         code: recoverCode,
       });
-      setLinkState('on');
-      setLinkedRecoveryId(recoverId);
+      if (data?.viaPortal === true) {
+        // ポータル経由の引き継ぎ: 連携の正はポータル側にあるため、
+        // 製品側の連携済みにはせずポータル連携済みとして表示する
+        // （閉じる時の読み直しで status からも同じ状態になる）
+        setPortalCovered(true);
+        setPortalRecoveryId(recoverId.trim() || null);
+      } else {
+        setLinkState('on');
+        setLinkedRecoveryId(recoverId);
+      }
       setRecovered(true);
       setDoneMessage(t('authRecoverDone'));
     } catch (err: any) {
@@ -263,6 +289,8 @@ export function VisitorAuthenticatorLink({ locale, mode }: Props) {
 
   const handleToggle = () => {
     if (linkState === 'loading' || busy) return;
+    // ポータル連携済み（製品側は未連携）の解除はポータル側でのみ行う
+    if (portalCovered && linkState !== 'on') return;
     if (linkState === 'on') {
       setError('');
       setUnlinkConfirmOpen(true);
@@ -283,7 +311,12 @@ export function VisitorAuthenticatorLink({ locale, mode }: Props) {
     if (recovered) window.location.reload();
   };
 
-  const isOn = linkState === 'on';
+  const locallyLinked = linkState === 'on';
+  const portalOnlyLinked = portalCovered && !locallyLinked && linkState !== 'loading';
+  const isOn = locallyLinked || portalOnlyLinked;
+  const portalUrl = memberId
+    ? unifiedPortalSessionUrl(memberId)
+    : 'https://push-taro.com/portal';
 
   return (
     <div style={cardStyle}>
@@ -309,11 +342,22 @@ export function VisitorAuthenticatorLink({ locale, mode }: Props) {
               color: isOn ? '#15803d' : '#64748b',
             }}
           >
-            {linkState === 'loading' ? t('authStatusLoading') : isOn ? t('authStatusOn') : t('authStatusOff')}
+            {linkState === 'loading'
+              ? t('authStatusLoading')
+              : portalOnlyLinked
+                ? t('authPortalLinkedTitle')
+                : isOn
+                  ? t('authStatusOn')
+                  : t('authStatusOff')}
           </span>
-          {isOn && linkedRecoveryId && (
+          {locallyLinked && linkedRecoveryId && (
             <p style={{ fontSize: 11, color: '#94a3b8', margin: '4px 0 0' }}>
               {t('authRecoveryIdLine', { id: linkedRecoveryId })}
+            </p>
+          )}
+          {portalOnlyLinked && portalRecoveryId && (
+            <p style={{ fontSize: 11, color: '#94a3b8', margin: '4px 0 0' }}>
+              {t('authRecoveryIdLine', { id: portalRecoveryId })}
             </p>
           )}
         </div>
@@ -323,7 +367,7 @@ export function VisitorAuthenticatorLink({ locale, mode }: Props) {
           aria-checked={isOn}
           aria-label={t('authToggleLabel')}
           onClick={handleToggle}
-          disabled={linkState === 'loading'}
+          disabled={linkState === 'loading' || portalOnlyLinked}
           style={{
             position: 'relative',
             width: 56,
@@ -334,7 +378,7 @@ export function VisitorAuthenticatorLink({ locale, mode }: Props) {
             flexShrink: 0,
             backgroundColor: isOn ? ON_GREEN : '#cbd5e1',
             opacity: linkState === 'loading' ? 0.5 : 1,
-            cursor: 'pointer',
+            cursor: portalOnlyLinked ? 'default' : 'pointer',
           }}
         >
           <span
@@ -352,6 +396,51 @@ export function VisitorAuthenticatorLink({ locale, mode }: Props) {
           />
         </button>
       </div>
+
+      {/* ポータル連携済み: 製品側の手順は出さず、ポータルへの入口だけ出す */}
+      {portalOnlyLinked && (
+        <div style={{ marginTop: 12 }}>
+          <p style={{ fontSize: 12, color: '#475569', lineHeight: 1.7, margin: '0 0 6px' }}>
+            {t('authPortalLinkedBody')}
+          </p>
+          <p style={{ fontSize: 11, color: '#94a3b8', lineHeight: 1.7, margin: '0 0 10px' }}>
+            {t('authPortalUnlinkNote')}
+          </p>
+          <a
+            href={portalUrl}
+            style={{
+              display: 'inline-block',
+              fontSize: 12,
+              fontWeight: 700,
+              color: ACCENT,
+              textDecoration: 'underline',
+            }}
+          >
+            {t('authPortalOpenButton')}
+          </a>
+        </div>
+      )}
+
+      {/* どちらも未連携: ポータルで連携すれば全製品が対象になる案内 */}
+      {!isOn && linkState !== 'loading' && (
+        <div style={{ marginTop: 12 }}>
+          <p style={{ fontSize: 11, color: '#94a3b8', lineHeight: 1.7, margin: '0 0 6px' }}>
+            {t('authPortalNote')}
+          </p>
+          <a
+            href={portalUrl}
+            style={{
+              display: 'inline-block',
+              fontSize: 12,
+              fontWeight: 700,
+              color: ACCENT,
+              textDecoration: 'underline',
+            }}
+          >
+            {t('authPortalOpenButton')}
+          </a>
+        </div>
+      )}
 
       {/* 認証画面（モーダル） */}
       {modalOpen && (
@@ -437,6 +526,15 @@ export function VisitorAuthenticatorLink({ locale, mode }: Props) {
                   <div>
                     <p style={{ fontSize: 12, color: '#475569', lineHeight: 1.7, margin: '0 0 12px' }}>
                       {t('authLinkIntro')}
+                    </p>
+                    <p style={{ fontSize: 11, color: '#94a3b8', lineHeight: 1.7, margin: '0 0 12px' }}>
+                      {t('authPortalNote')}{' '}
+                      <a
+                        href={portalUrl}
+                        style={{ fontWeight: 700, color: ACCENT, textDecoration: 'underline' }}
+                      >
+                        {t('authPortalOpenButton')}
+                      </a>
                     </p>
                     {setup ? (
                       <>
@@ -524,6 +622,9 @@ export function VisitorAuthenticatorLink({ locale, mode }: Props) {
                   <div>
                     <p style={{ fontSize: 12, color: '#475569', lineHeight: 1.7, margin: '0 0 12px' }}>
                       {t('authRecoverIntro')}
+                    </p>
+                    <p style={{ fontSize: 11, color: '#94a3b8', lineHeight: 1.7, margin: '0 0 12px' }}>
+                      {t('authPortalRecoverNote')}
                     </p>
                     <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#64748b', marginBottom: 4 }}>
                       {t('authRecoveryIdInputLabel')}

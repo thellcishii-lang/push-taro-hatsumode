@@ -3,6 +3,9 @@
 // Authenticator 連携の入口（トグル＋モーダル）の表示確認。
 // - 未連携: トグルはオフ、機種変更（復旧）の分岐が先に出る（未登録モード）
 // - 連携済み: トグルはオン、復旧IDが出る
+// - ポータル連携済み（製品側は未連携）: 「連携済み（ポータル）」で
+//   製品側の手順は出さず、解除はポータル側のみと案内する
+// - どちらも未連携: ポータルで連携すれば全製品が対象になる案内と入口が出る
 // - 連携は任意であり、状態取得に失敗してもオフ表示に倒れる
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import React, { act } from 'react';
@@ -37,17 +40,29 @@ vi.mock('qrcode.react', () => ({
 const fetchState = vi.hoisted(() => ({
   linked: false,
   recoveryId: null as string | null,
+  portalCovered: false,
+  portalRecoveryId: null as string | null,
+  memberId: 'member-1' as string | null,
 }));
 
 beforeEach(() => {
   fetchState.linked = false;
   fetchState.recoveryId = null;
+  fetchState.portalCovered = false;
+  fetchState.portalRecoveryId = null;
+  fetchState.memberId = 'member-1';
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: unknown) => {
       const url = String(input);
       const body = url.includes('/api/authenticator/status')
-        ? { linked: fetchState.linked, recoveryId: fetchState.recoveryId }
+        ? {
+            linked: fetchState.linked,
+            recoveryId: fetchState.recoveryId,
+            portalCovered: fetchState.portalCovered,
+            portalRecoveryId: fetchState.portalRecoveryId,
+            memberId: fetchState.memberId,
+          }
         : url.includes('/api/authenticator/start')
           ? {
               recoveryId: '8KQ3Z-9W4MD',
@@ -143,6 +158,61 @@ describe('VisitorAuthenticatorLink', () => {
     const toggle = container.querySelector('button[role="switch"]');
     expect(toggle?.getAttribute('aria-checked')).toBe('true');
     expect(container.textContent).toContain('復旧ID: 8KQ3Z-9W4MD');
+    await act(async () => root.unmount());
+  });
+
+  it('どちらも未連携では、ポータルで全製品が対象になる案内と入口が出る', async () => {
+    const { container, root } = await renderLink('registered');
+    expect(container.textContent).toContain('1回の連携で全製品');
+    const portalLink = [...container.querySelectorAll('a')].find((a) =>
+      (a.getAttribute('href') || '').includes('push-taro.com/api/portal/session'),
+    );
+    expect(portalLink).toBeTruthy();
+    expect(portalLink?.getAttribute('href')).toContain('link_product=hatsumode');
+    expect(portalLink?.getAttribute('href')).toContain('link_key=member-1');
+    expect(portalLink?.textContent).toContain('共通ポータルを開く');
+    await act(async () => root.unmount());
+  });
+
+  it('引き継ぎの分岐では、ポータルの復旧IDも使えることが出る', async () => {
+    const { container, root } = await renderLink('unregistered');
+    const toggle = container.querySelector('button[role="switch"]');
+    await click(toggle as Element);
+    expect(container.textContent).toContain('共通ポータルの復旧IDでも引き継げます');
+    await act(async () => root.unmount());
+  });
+
+  it('ポータル連携済みでは「連携済み（ポータル）」で、製品側の手順は出ない', async () => {
+    fetchState.portalCovered = true;
+    fetchState.portalRecoveryId = '8KQ3Z-9W4MD';
+    const { container, root } = await renderLink('registered');
+    const toggle = container.querySelector('button[role="switch"]') as HTMLButtonElement;
+    expect(toggle?.getAttribute('aria-checked')).toBe('true');
+    expect(toggle.disabled).toBe(true);
+    expect(container.textContent).toContain('連携済み（ポータル）');
+    expect(container.textContent).toContain('復旧ID: 8KQ3Z-9W4MD');
+    expect(container.textContent).toContain('後から追加された製品も含め');
+    expect(container.textContent).toContain('この画面では解除できません');
+    // トグルを押しても製品側の連携手順（QR発行）や解除確認は開かない
+    await click(toggle as Element);
+    expect(container.textContent).not.toContain('セットアップキー');
+    expect(container.textContent).not.toContain('連携を解除しますか');
+    const portalLink = [...container.querySelectorAll('a')].find((a) =>
+      (a.getAttribute('href') || '').includes('push-taro.com/api/portal/session'),
+    );
+    expect(portalLink?.getAttribute('href')).toContain('link_key=member-1');
+    await act(async () => root.unmount());
+  });
+
+  it('製品側とポータルの両方が連携済みなら製品側の表示を優先する', async () => {
+    fetchState.linked = true;
+    fetchState.recoveryId = '8KQ3Z-9W4MD';
+    fetchState.portalCovered = true;
+    fetchState.portalRecoveryId = '8KQ3Z-9W4MD';
+    const { container, root } = await renderLink('registered');
+    const toggle = container.querySelector('button[role="switch"]') as HTMLButtonElement;
+    expect(toggle.disabled).toBe(false);
+    expect(container.textContent).not.toContain('連携済み（ポータル）');
     await act(async () => root.unmount());
   });
 });
