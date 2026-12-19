@@ -20,6 +20,7 @@ import {
 } from '@/lib/event-site';
 import { createThemePost, listThemePosts } from '@/lib/event-site-pages';
 import { enqueueThemePostForSocial } from '@/lib/event-social';
+import { listBlockedOtherMemberIds } from '@/lib/member-friend-store';
 
 export const dynamic = 'force-dynamic';
 
@@ -45,9 +46,18 @@ export async function GET(
     Number.isFinite(rawLimit) && rawLimit > 0
       ? Math.min(Math.floor(rawLimit), MAX_THEME_LIST_LIMIT)
       : undefined;
-  const posts = theme.enabled
+  const allPosts = theme.enabled
     ? await listThemePosts(eventId, limit ? { limit } : undefined)
     : [];
+  // 本人が分かる取得では、ブロック関係の相手の投稿を出さない
+  // （匿名の公開取得はそのまま）。
+  const optionalAuth = await memberIdFromRequest(request);
+  const viewerMemberId =
+    'memberId' in optionalAuth ? optionalAuth.memberId : null;
+  const blockedOthers = viewerMemberId
+    ? await listBlockedOtherMemberIds(viewerMemberId)
+    : new Set<string>();
+  const posts = allPosts.filter((post) => !blockedOthers.has(post.memberId));
   return NextResponse.json({
     theme,
     posts: posts.map((post) => ({
