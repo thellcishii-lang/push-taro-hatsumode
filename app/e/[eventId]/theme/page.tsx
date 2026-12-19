@@ -122,8 +122,13 @@ export default function ThemePostsPage() {
         // イベント名が無くても一覧は出す
       }
       try {
+        // 本人が分かればブロック相手の投稿を隠すため、トークンを付ける
+        const headers = user
+          ? { Authorization: `Bearer ${await user.getIdToken()}` }
+          : undefined;
         const res = await fetch(
           `/api/events/${eventId}/site/theme?limit=500`,
+          { headers },
         );
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
@@ -139,7 +144,7 @@ export default function ThemePostsPage() {
         setPosts([]);
       }
     })();
-  }, [eventId]);
+  }, [eventId, user]);
 
   return (
     <main style={adContainerStyle}>

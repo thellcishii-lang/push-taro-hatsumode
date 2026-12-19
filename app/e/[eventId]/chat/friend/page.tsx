@@ -150,7 +150,7 @@ export default function FriendQrLandingPage() {
       ) : (
         state !== 'connecting' && (
           <a
-            href={`/e/${eventId}/chat`}
+            href={`/e/${eventId}/chat/friend-add`}
             style={{
               display: 'inline-block',
               marginTop: 14,
@@ -159,7 +159,7 @@ export default function FriendQrLandingPage() {
               fontWeight: 700,
             }}
           >
-            {uiText(locale, 'chatTitle')}
+            {uiText(locale, 'friendAdd')}
           </a>
         )
       )}

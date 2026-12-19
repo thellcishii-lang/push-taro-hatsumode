@@ -291,6 +291,11 @@ export interface SitePage {
 /** お題への投稿（themePosts サブコレクションのドキュメント）。 */
 export interface ThemePost {
   id: string;
+  /**
+   * 投稿者の memberId（出店者は `exhibitor:{id}`）。ブロック相手の
+   * 投稿を隠す判定用で、公開応答には出さない。
+   */
+  memberId: string;
   /** 投稿者の表示名（任意入力。未入力は空文字で、表示側が「参拝者さん」に倒す） */
   name: string;
   text: string;
@@ -1652,6 +1657,7 @@ export function parseThemePost(
   const created = data?.createdAt as { toDate?: () => Date } | string | null;
   return {
     id,
+    memberId: typeof data?.memberId === 'string' ? data.memberId : '',
     name:
       typeof data?.name === 'string'
         ? data.name.trim().slice(0, MAX_THEME_POST_NAME_LENGTH)
