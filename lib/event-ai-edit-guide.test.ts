@@ -52,6 +52,31 @@ describe('buildAiEditGuide（接続ガイド本文）', () => {
     );
   });
 
+  it('ガイド付きセットアップの章があり、画像の受け渡しまで書かれている', () => {
+    const guide = buildAiEditGuide('https://example.com');
+    const endpoints = aiEditEndpoints('https://example.com/', 'evt-1');
+    expect(endpoints.setupStatus).toBe(
+      'https://example.com/api/ai/v1/events/evt-1/setup-status',
+    );
+    expect(guide).toContain('はじめの進め方（ガイド付きセットアップ）');
+    expect(guide).toContain('/setup-status');
+    expect(guide).toContain('質問に答えること');
+    expect(guide).toContain('画像を渡すこと');
+    expect(guide).toContain('このチャットに送ってください');
+    expect(guide).toContain('残りは');
+    expect(guide).toContain('コンシェルジュ');
+    expect(guide).toContain('この案でどうですか');
+    expect(guide).toContain('特設サイトづくりも同じ進め方');
+    expect(guide).toContain('申し込み');
+    const message = buildAiConnectionMessage({
+      origin: 'https://example.com',
+      eventId: 'evt-1',
+      key: 'k',
+    });
+    expect(message).toContain('/setup-status');
+    expect(message).toContain('ガイド付きセットアップ');
+  });
+
   it('画像アップロードの案内が主催者・出店者の両方の章に入っている', () => {
     const guide = buildAiEditGuide('https://example.com');
     const endpoints = aiEditEndpoints('https://example.com/', 'evt-1');
