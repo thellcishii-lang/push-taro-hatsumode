@@ -115,6 +115,48 @@ export const UI_TEXT = {
     zh: '通知已开启。',
     ko: '알림이 켜져 있습니다.',
   },
+  pushOffButton: {
+    ja: '通知をオフにする',
+    en: 'Turn off notifications',
+    zh: '关闭通知',
+    ko: '알림 끄기',
+  },
+  pushOffConfirm: {
+    ja: '通知をオフにしますか？オフにすると、このイベントからのプッシュ通知が届かなくなります。再度オンにする場合は、通知の登録ボタンから有効化できます。',
+    en: 'Turn off notifications? You will no longer receive push notifications from this event. You can turn them back on from the notification registration button.',
+    zh: '要关闭通知吗？关闭后将不再收到本活动的推送通知。如需重新开启，可通过通知登记按钮开启。',
+    ko: '알림을 끄시겠습니까? 끄면 이 이벤트의 푸시 알림을 받을 수 없습니다. 다시 켜려면 알림 등록 버튼에서 켤 수 있습니다.',
+  },
+  pushOffConfirmYes: {
+    ja: 'オフにする',
+    en: 'Turn off',
+    zh: '关闭',
+    ko: '끄기',
+  },
+  pushOffCancel: {
+    ja: 'やめる',
+    en: 'Cancel',
+    zh: '取消',
+    ko: '취소',
+  },
+  pushOffFailed: {
+    ja: '通知をオフにできませんでした。通信環境を確認してもう一度お試しください。',
+    en: 'Could not turn off notifications. Check your connection and try again.',
+    zh: '无法关闭通知。请检查网络连接后重试。',
+    ko: '알림을 끄지 못했습니다. 통신 환경을 확인하고 다시 시도해 주세요.',
+  },
+  portalAboutButton: {
+    ja: '共通ポータルとは？',
+    en: 'What is the common portal?',
+    zh: '什么是共通门户？',
+    ko: '공통 포털이란?',
+  },
+  portalAboutBody: {
+    ja: '共通ポータルは、参加したイベントやお店が1か所にまとまる、あなた専用の入口です。\n・名前とアイコンは自分で決められます\n・Authenticator連携はポータルで1回行えば全製品が対象になり、機種変更のときも復旧ID1つで全部戻ります\n・イベントが終わったあとも、お店とのチャットはポータルに残ります\n・電話番号などの個人情報は集めません\n連携は任意です。連携しなくても、このイベントはそのまま使えます。',
+    en: 'The common portal is your own entrance where the events and shops you join come together in one place.\n- You choose your own name and icon\n- One Authenticator link in the portal covers every product, and one recovery ID restores everything when you change phones\n- Chats with shops stay in the portal even after an event ends\n- No personal information such as phone numbers is collected\nLinking is optional. You can use this event as-is without linking.',
+    zh: '共通门户是您专属的入口，参加的活动和店铺都会汇总在一处。\n・名称和图标可自行设定\n・在门户完成一次 Authenticator 关联即可覆盖所有产品，更换手机时凭一个恢复ID即可全部恢复\n・活动结束后，与店铺的聊天仍会保留在门户中\n・不收集电话号码等个人信息\n关联为可选。即使不关联，也可直接使用本活动。',
+    ko: '공통 포털은 참가한 이벤트와 가게가 한곳에 모이는 나만의 입구입니다.\n・이름과 아이콘은 직접 정할 수 있습니다\n・Authenticator 연동은 포털에서 한 번이면 모든 제품이 대상이 되고, 기기 변경 시에도 복구 ID 하나로 전부 돌아옵니다\n・이벤트가 끝난 뒤에도 가게와의 채팅은 포털에 남습니다\n・전화번호 등의 개인정보는 수집하지 않습니다\n연동은 선택 사항입니다. 연동하지 않아도 이 이벤트는 그대로 사용할 수 있습니다.',
+  },
   reinstallNote: {
     ja: '以前このイベントを使っていた場合は、「引き継ぎ・連携」から登録を引き継げます。',
     en: 'If you have used this event before, you can carry over your registration from "Transfer & Link".',
@@ -164,10 +206,10 @@ export const UI_TEXT = {
     ko: '단말기 등록 정보와 쿠폰 취득·사용 기록은 행사 기간 동안 보관되며, 이벤트 종료 시 삭제됩니다.',
   },
   fullDailyNote: {
-    ja: '登録情報は毎日すべて消去されます。',
-    en: 'All registration data is deleted every day.',
-    zh: '所有登记信息每天都会全部删除。',
-    ko: '등록 정보는 매일 모두 삭제됩니다.',
+    ja: '来場とクーポンの記録は毎日リセットされます。通知の登録はイベント期間中保持され、イベント終了時に消去されます。',
+    en: 'Visit and coupon records are reset every day. Your notification registration is kept during the event period and deleted when the event ends.',
+    zh: '到访与优惠券记录每天重置。通知登记将在活动期间保留，活动结束时删除。',
+    ko: '방문 및 쿠폰 기록은 매일 초기화됩니다. 알림 등록은 행사 기간 동안 보관되며 이벤트 종료 시 삭제됩니다.',
   },
   noResetNote: {
     ja: '登録情報はイベント期間中そのまま保持されます。',

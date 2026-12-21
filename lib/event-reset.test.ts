@@ -8,19 +8,17 @@ import {
 } from './event-reset';
 
 describe('resetTargets', () => {
-  it('方式A（full-daily）の日次リセットは全サブコレクションを消す', () => {
+  it('方式A（full-daily）の日次リセットは端末情報と記録を消すが、プッシュ購読は消さない', () => {
+    // 購読を消すと閉じている間のプッシュが届かなくなるため、日次では保持する
     expect(resetTargets('full-daily', 'daily')).toEqual([
-      EVENT_SUBCOLLECTIONS.subscribers,
       EVENT_SUBCOLLECTIONS.members,
       EVENT_SUBCOLLECTIONS.claims,
       EVENT_SUBCOLLECTIONS.redemptions,
     ]);
   });
 
-  it('方式B（keep-phones）の日次リセットは購読だけを消し、端末情報と記録は保持する', () => {
-    expect(resetTargets('keep-phones', 'daily')).toEqual([
-      EVENT_SUBCOLLECTIONS.subscribers,
-    ]);
+  it('方式B（keep-phones）の日次リセットは対象が無い（購読も期間中保持する）', () => {
+    expect(resetTargets('keep-phones', 'daily')).toEqual([]);
   });
 
   it('リセットしない方式（none）の日次リセットは対象が無い（消去は終了処理でのみ）', () => {
