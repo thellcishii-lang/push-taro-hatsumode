@@ -8,9 +8,11 @@
 //   SHA-256 ハッシュ（'device:' 接頭辞付き）で、uid そのものを
 //   ドキュメントIDにしない。方式B（keep-phones）では日次リセットでも
 //   残り、イベント終了時に消去される。
-// - subscribers/{memberId}: プッシュ購読（FCMトークン）。1端末につき
-//   1購読とし、再登録はトークンの更新として扱う。日次リセットで
-//   消去される。
+// - subscribers/{memberId}: プッシュ購読（FCMトークン）。同じ人でも
+//   開く場所（ホーム画面のアプリ／ポータル経由のブラウザ／入れ直した
+//   アイコン）ごとに別のトークンになるため、トークンは集合で保持し、
+//   後から登録した場所が前の場所の通知を止めないようにする（上限
+//   MAX_SUBSCRIBER_TOKENS 件、古い順に外す）。日次リセットで消去される。
 // - 登録者数の上限では登録を止めない（初詣の決定: 上限なし）。
 //   契約枠（subscriberCap）は料金段階のデータとして保持するだけで、
 //   登録可否には使わない。
@@ -67,6 +69,50 @@ function eventRef(eventId: string) {
   return db.collection('events').doc(eventId);
 }
 
+/** 1人分として保持する FCM トークンの上限（開く場所の数ぶん） */
+export const MAX_SUBSCRIBER_TOKENS = 5;
+
+/**
+ * 購読者ドキュメントから有効な FCM トークンの一覧を取り出す（純関数）。
+ * 新形式の fcmTokens（配列）と旧形式の fcmToken（単一）の両方を読む。
+ */
+export function subscriberTokens(
+  data: Record<string, unknown> | null | undefined,
+): string[] {
+  if (!data) return [];
+  const tokens: string[] = [];
+  const push = (value: unknown) => {
+    if (typeof value === 'string' && value && !tokens.includes(value)) {
+      tokens.push(value);
+    }
+  };
+  if (Array.isArray(data.fcmTokens)) {
+    for (const value of data.fcmTokens) push(value);
+  }
+  push(data.fcmToken);
+  return tokens;
+}
+
+/**
+ * 既存トークン集合へ新しいトークンを加える（純関数）。
+ * 新しいトークンは末尾（最新）へ置き、上限を超えた分は古い順に外す。
+ * 外したトークンは dropped で返し、呼び出し側がトピックから解除する。
+ */
+export function mergeSubscriberTokens(
+  existing: string[],
+  incoming: string,
+  cap: number = MAX_SUBSCRIBER_TOKENS,
+): { tokens: string[]; dropped: string[] } {
+  const tokens = existing.filter((token) => token !== incoming);
+  tokens.push(incoming);
+  const dropped: string[] = [];
+  while (tokens.length > cap) {
+    const oldest = tokens.shift();
+    if (oldest) dropped.push(oldest);
+  }
+  return { tokens, dropped };
+}
+
 /**
  * 言語別 FCM トピックの所属を「その言語のトピックだけ」に揃え直す。
  *
@@ -76,41 +122,46 @@ function eventRef(eventId: string) {
  * トークンの差し替えがあると所属がずれていくので、登録・言語変更の
  * たびにここで揃え直して自己修復する。
  *
- * - previousToken があり現在のトークンと異なる場合、旧トークンは
- *   全言語のトピックから外す（差し替え前のトークンへ送り続けない）。
- * - 現在のトークンは、自分の言語以外のトピックから外してから、
+ * トークンは「開く場所」ごとに別になるため、本人の全トークンを
+ * 同じ扱いにする。後から登録した場所が前の場所のトークンを
+ * トピックから外して通知を止めることはしない。
+ *
+ * - droppedTokens（上限超過で集合から外したトークン）は全言語の
+ *   トピックから外す。
+ * - 保持中の全トークンは、自分の言語以外のトピックから外してから、
  *   自分の言語のトピックへ登録する。
  * - 個々の解除・登録の失敗は握りつぶし（警告ログのみ）、呼び出し元の
  *   登録・言語変更自体は必ず成功させる。
  */
 async function syncLocaleTopicMembership(
   eventId: string,
-  token: string,
+  tokens: string[],
   lang: Locale,
-  previousToken?: string,
+  droppedTokens: string[] = [],
 ): Promise<void> {
-  if (previousToken && previousToken !== token) {
+  if (droppedTokens.length > 0) {
     for (const locale of SUPPORTED_LOCALES) {
       try {
         await messaging.unsubscribeFromTopic(
-          [previousToken],
+          droppedTokens,
           localeTopic(eventId, locale),
         );
       } catch (error) {
-        console.warn('[EVENT] 旧トークンのトピック解除をスキップ:', error);
+        console.warn('[EVENT] 外したトークンのトピック解除をスキップ:', error);
       }
     }
   }
+  if (tokens.length === 0) return;
   for (const locale of SUPPORTED_LOCALES) {
     if (locale === lang) continue;
     try {
-      await messaging.unsubscribeFromTopic([token], localeTopic(eventId, locale));
+      await messaging.unsubscribeFromTopic(tokens, localeTopic(eventId, locale));
     } catch (error) {
       console.warn('[EVENT] トピック解除をスキップ:', error);
     }
   }
   try {
-    await messaging.subscribeToTopic([token], localeTopic(eventId, lang));
+    await messaging.subscribeToTopic(tokens, localeTopic(eventId, lang));
   } catch (error) {
     console.warn('[EVENT] FCMトピック登録をスキップ:', error);
   }
@@ -165,18 +216,29 @@ export async function registerEventVisitor(
   }
   // 言語は個人の選択を優先し、無ければイベントのデフォルト言語で登録する
   const lang = normalizeLocale(input.lang, event.defaultLocale);
-  // 上書きする前に、前回のトークンを控える（トークンが差し替わっていたら
-  // 旧トークンのトピック所属も解除するため）。
+  // トークンは開く場所ごとに別になるため、既存分へ加える形で保持する
+  // （後から開いた場所が前の場所の通知を止めない）。上限を超えた古い
+  // トークンは外し、トピックからも解除する。
   const previousData = alreadyRegistered ? subscriberSnap.data() : undefined;
-  const previousToken =
-    typeof previousData?.fcmToken === 'string' ? previousData.fcmToken : undefined;
-  batch.set(subscriberRef, {
-    memberId,
-    fcmToken: input.fcmToken,
-    lang,
-    registeredDate: today,
-    updatedAt: FieldValue.serverTimestamp(),
-  });
+  const { tokens, dropped } = mergeSubscriberTokens(
+    subscriberTokens(previousData),
+    input.fcmToken,
+  );
+  // merge で書く: 購読者ドキュメントには入場用QRの保存内容も載るため、
+  // 上書きで消さない。
+  batch.set(
+    subscriberRef,
+    {
+      memberId,
+      // 旧形式の読み取り（単一トークン前提の箇所）向けに最新分も残す
+      fcmToken: input.fcmToken,
+      fcmTokens: tokens,
+      lang,
+      registeredDate: today,
+      updatedAt: FieldValue.serverTimestamp(),
+    },
+    { merge: true },
+  );
   await batch.commit();
 
   // マルチテナント（ポータル）の参加先リストへ記録する（失敗しても
@@ -201,7 +263,7 @@ export async function registerEventVisitor(
     () => false,
   );
   if (!portalMuted) {
-    await syncLocaleTopicMembership(eventId, input.fcmToken, lang, previousToken);
+    await syncLocaleTopicMembership(eventId, tokens, lang, dropped);
   }
 
   return { ok: true, memberId };
@@ -237,31 +299,35 @@ export async function updateSubscriberLanguage(
 
   await ref.update({ lang, updatedAt: FieldValue.serverTimestamp() });
 
-  const token = typeof data.fcmToken === 'string' ? data.fcmToken : '';
-  const portalMuted = token
-    ? await isPortalEventMuted(eventId, memberId).catch(() => false)
-    : false;
-  if (token && !portalMuted) {
+  const tokens = subscriberTokens(data);
+  const portalMuted =
+    tokens.length > 0
+      ? await isPortalEventMuted(eventId, memberId).catch(() => false)
+      : false;
+  if (tokens.length > 0 && !portalMuted) {
     // 旧言語だけでなく、自分の言語以外の全トピックから外して揃え直す
     // （過去に解除が失敗して残っていても、ここで修復される）。
-    await syncLocaleTopicMembership(eventId, token, lang);
+    await syncLocaleTopicMembership(eventId, tokens, lang);
   }
   return { ok: true };
 }
 
 export type RegistrationStatusResult =
-  | { ok: true; registered: boolean }
+  | { ok: true; registered: boolean; pushEnabled: boolean }
   | { ok: false; status: number; error: string };
 
 /**
  * 本人の購読者レコードが「いまの登録分」として残っているかを返す。
  *
- * 判定はレコードの有無そのもの（お知らせ API と同じ基準）。日次リセットは
- * 購読者コレクションを丸ごと消去するため、残っているレコードは前回の
- * リセット以降に登録された分だけになる。registeredDate と今日の比較では
- * いけない: 年越しの前倒しリセット（12月31日 21:00 実行・対象日は翌1月1日）
- * をまたいだ登録は、registeredDate が 12月31日のまま元日の購読者として
+ * 判定はトークンの有無そのもの。日次リセットは購読者コレクションを
+ * 丸ごと消去するため、残っているレコードは前回のリセット以降に
+ * 登録された分だけになる。registeredDate と今日の比較ではいけない:
+ * 年越しの前倒しリセット（12月31日 21:00 実行・対象日は翌1月1日）を
+ * またいだ登録は、registeredDate が 12月31日のまま元日の購読者として
  * 保持される（resetDateKeyFor が 1月1日分を済みとして扱うため）。
+ *
+ * pushEnabled は registered と同値で、画面が「通知が有効か」を
+ * 現在の開き方ではなく本人の実際の購読で表示するために返す。
  */
 export async function getVisitorRegistrationStatus(
   eventId: string,
@@ -275,5 +341,7 @@ export async function getVisitorRegistrationStatus(
     .collection(EVENT_SUBCOLLECTIONS.subscribers)
     .doc(memberId)
     .get();
-  return { ok: true, registered: snap.exists };
+  const pushEnabled =
+    snap.exists && subscriberTokens(snap.data()).length > 0;
+  return { ok: true, registered: pushEnabled, pushEnabled };
 }

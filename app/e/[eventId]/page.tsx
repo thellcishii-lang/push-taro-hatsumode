@@ -373,6 +373,9 @@ export default function EventVisitorPage() {
   // 共通ポータル（本家）の入口リンクに使う本人キー。登録状態の確認や
   // 登録の応答で返ってきたら保持する（分からない間は従来の /portal）。
   const [memberId, setMemberId] = useState<string | null>(null);
+  // 本人の実際の購読（サーバー側トークン）の有無。通知の有効表示は
+  // 現在の開き方ではなくこちらで出す。
+  const [pushEnabled, setPushEnabled] = useState(false);
   // 共通ポータルのタイルから開かれたか（「マイポータルに戻る」導線と
   // 通知案内の出し分けに使う。セッション中は保持する）
   const [fromPortal, setFromPortal] = useState(false);
@@ -579,9 +582,12 @@ export default function EventVisitorPage() {
   // 登録済みの端末には登録バナーを出さない: 開いたときに登録状態を確認し、
   // 登録済みならそのまま利用画面（done）へ進める。あわせて、通知許可が
   // 済んでいる端末では FCM トークンを裏で付け直し、トークンの差し替えや
-  // 言語トピックのずれを再登録なしで自己修復する。許可ダイアログはここでは
-  // 絶対に出さない（requestPermission は呼ばない）。未登録・確認失敗のときは
-  // 従来どおり登録フェーズのままにする。
+  // 言語トピックのずれを再登録なしで自己修復する。日次リセットで購読が
+  // 消えたあとも、許可済みならタップなしで付け直して「閉じたら解除」
+  // にならないようにする。許可ダイアログはここでは絶対に出さない
+  // （requestPermission は呼ばない）。iPhone のブラウザタブでは通知を
+  // 受け取れないため付け直しはしない（ホーム画面アプリ側の購読を
+  // そのまま使う）。確認失敗のときは従来どおり登録フェーズのままにする。
   useEffect(() => {
     // ポータル引き継ぎの結び付けが終わるまでは確認しない
     // （結び付け前の端末キーで「未登録」と判定しないため）
@@ -599,10 +605,28 @@ export default function EventVisitorPage() {
         if (!cancelled && typeof data.memberId === 'string' && data.memberId) {
           setMemberId(data.memberId);
         }
-        if (cancelled || !res.ok || data.registered !== true) return;
-        setPhase('done');
-        // トークンの付け直し（失敗しても利用画面はそのまま出す）
+        if (cancelled || !res.ok) return;
+        const registered = data.registered === true;
+        if (!cancelled) {
+          setPushEnabled(
+            typeof data.pushEnabled === 'boolean'
+              ? data.pushEnabled
+              : registered,
+          );
+        }
+        if (registered) setPhase('done');
+        // トークンの付け直し（失敗しても画面はそのまま出す）。
+        // 未登録でも許可済みなら付け直して登録済みに戻す（日次リセット
+        // 後やトークン消失後の自己修復。許可ダイアログは出ない）。
         try {
+          const isIosDevice = /iphone|ipad|ipod/i.test(
+            window.navigator.userAgent,
+          );
+          const isStandaloneNow =
+            (window.navigator as unknown as { standalone?: boolean })
+              .standalone === true ||
+            window.matchMedia('(display-mode: standalone)').matches;
+          if (isIosDevice && !isStandaloneNow) return;
           if (
             typeof Notification === 'undefined' ||
             Notification.permission !== 'granted'
@@ -612,7 +636,7 @@ export default function EventVisitorPage() {
           const fcmToken = await requestFCMToken({ shopName: event.name });
           if (!fcmToken || cancelled) return;
           const healToken = await user.getIdToken();
-          await fetch(`/api/events/${eventId}/register`, {
+          const healRes = await fetch(`/api/events/${eventId}/register`, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -620,6 +644,10 @@ export default function EventVisitorPage() {
             },
             body: JSON.stringify({ fcmToken, lang: locale }),
           });
+          if (!cancelled && healRes.ok) {
+            setPushEnabled(true);
+            setPhase('done');
+          }
         } catch {
           // 付け直しに失敗しても画面は止めない（次に開いたとき再試行される）
         }
@@ -669,7 +697,10 @@ export default function EventVisitorPage() {
       const isIos = /iphone|ipad|ipod/i.test(window.navigator.userAgent);
       if (isIos && !isStandalone) {
         setMessage(
-          uiText(locale, fromPortal ? 'portalIosNote' : 'iosStandalone'),
+          uiText(
+            locale,
+            fromPortal ? 'portalIosEnableGuide' : 'iosStandalone',
+          ),
         );
         return;
       }
@@ -728,6 +759,7 @@ export default function EventVisitorPage() {
       if (typeof data.memberId === 'string' && data.memberId) {
         setMemberId(data.memberId);
       }
+      setPushEnabled(true);
       setPhase('done');
     } catch {
       setMessage(uiText(locale, 'registerRetry'));
@@ -1799,7 +1831,7 @@ export default function EventVisitorPage() {
         <section style={{ ...cardStyle, marginTop: 20, padding: 16 }}>
           <p style={{ fontSize: 14, margin: 0 }}>{uiText(locale, 'registerIntro')}</p>
           {/* iPhone のブラウザタブでは通知を受け取れないため、登録ボタン
-              を押す前にホーム画面追加の案内を出す */}
+              を押す前にホーム画面のアイコンで有効化する案内を出す */}
           {iosContext.isIos && !iosContext.isStandalone && (
             <p
               style={{
@@ -1809,22 +1841,36 @@ export default function EventVisitorPage() {
                 whiteSpace: 'pre-line',
               }}
             >
-              {uiText(locale, fromPortal ? 'portalIosNote' : 'iosStandalone')}
+              {uiText(
+                locale,
+                fromPortal ? 'portalIosEnableGuide' : 'iosStandalone',
+              )}
             </p>
           )}
+          {/* アイコンを入れ直した端末は別の端末として始まるため、
+              以前の登録の引き継ぎ先を案内する */}
+          <p style={{ fontSize: 12.5, color: '#475569', margin: '10px 0 0' }}>
+            {uiText(locale, 'reinstallNote')}
+          </p>
         </section>
       )}
 
       {phase === 'done' && (
         <section style={{ ...cardStyle, marginTop: 20, padding: 16 }}>
           <p style={{ fontSize: 17, fontWeight: 700, margin: 0 }}>{uiText(locale, 'doneTitle')}</p>
-          {/* ポータルからブラウザで開かれた場合、通知はホーム画面の
-              アイコン側に届くことを伝える */}
-          {fromPortal && iosContext.isIos && !iosContext.isStandalone && (
-            <p style={{ fontSize: 13, color: '#475569', margin: '8px 0 0' }}>
-              {uiText(locale, 'portalIosNote')}
-            </p>
-          )}
+          {/* 通知の有効表示は本人の実際の購読で出す。ポータルから
+              ブラウザで開かれた場合は、通知がホーム画面のアイコン側に
+              届くことを伝える */}
+          {pushEnabled &&
+            (iosContext.isIos && !iosContext.isStandalone ? (
+              <p style={{ fontSize: 13, color: '#475569', margin: '8px 0 0' }}>
+                {uiText(locale, 'portalIosNote')}
+              </p>
+            ) : (
+              <p style={{ fontSize: 13, color: '#475569', margin: '8px 0 0' }}>
+                {uiText(locale, 'pushEnabledNote')}
+              </p>
+            ))}
           {/* リセット・消去の説明はここ1か所だけに統一する（設定連動の文言）。
               常時表示はせず、ボタンで開いたときだけ出す。 */}
           <button

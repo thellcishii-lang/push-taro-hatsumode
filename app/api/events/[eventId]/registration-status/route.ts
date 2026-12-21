@@ -37,8 +37,11 @@ export async function GET(
   }
 
   // memberId は、画面が共通ポータルの入口リンク（本人キーの紐付け）に使う。
+  // pushEnabled は、本人の実際の購読（トークン）の有無。画面は現在の
+  // 開き方ではなくこちらで「通知が有効か」を表示する。
   return NextResponse.json({
     registered: result.registered,
+    pushEnabled: result.pushEnabled,
     memberId: auth.memberId,
   });
 }

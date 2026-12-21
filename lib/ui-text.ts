@@ -98,10 +98,28 @@ export const UI_TEXT = {
     ko: '마이포털로 돌아가기',
   },
   portalIosNote: {
-    ja: 'マイポータルから開いています。通知を受け取るには、ホーム画面に追加したアイコンから開いてください。',
-    en: 'You opened this from My Portal. To receive notifications, please open it from the icon added to your Home Screen.',
-    zh: '您是从我的门户打开的。如需接收通知，请从已添加到主屏幕的图标打开。',
-    ko: '마이포털에서 열었습니다. 알림을 받으려면 홈 화면에 추가한 아이콘으로 열어 주세요.',
+    ja: '通知は有効です。通知はホーム画面のアイコンに届きます。',
+    en: 'Notifications are on. They will arrive on your Home Screen icon.',
+    zh: '通知已开启。通知将发送到主屏幕图标。',
+    ko: '알림이 켜져 있습니다. 알림은 홈 화면 아이콘으로 도착합니다.',
+  },
+  portalIosEnableGuide: {
+    ja: '通知の有効化は、ホーム画面に追加したアイコンから開いて行ってください。アイコンが無い場合は、Safariの共有ボタンから「ホーム画面に追加」し、そのアイコンから開いてください。',
+    en: 'To turn on notifications, open this from the icon added to your Home Screen. If you do not have the icon, add it from Safari\'s Share button, then open it from that icon.',
+    zh: '如需开启通知，请从已添加到主屏幕的图标打开。如果没有图标，请通过 Safari 的分享按钮「添加到主屏幕」，再从该图标打开。',
+    ko: '알림을 켜려면 홈 화면에 추가한 아이콘으로 열어 주세요. 아이콘이 없으면 Safari 공유 버튼에서 "홈 화면에 추가"한 뒤 그 아이콘으로 열어 주세요.',
+  },
+  pushEnabledNote: {
+    ja: '通知は有効です。',
+    en: 'Notifications are on.',
+    zh: '通知已开启。',
+    ko: '알림이 켜져 있습니다.',
+  },
+  reinstallNote: {
+    ja: '以前このイベントを使っていた場合は、「引き継ぎ・連携」から登録を引き継げます。',
+    en: 'If you have used this event before, you can carry over your registration from "Transfer & Link".',
+    zh: '如果您之前使用过本活动，可从「接续・关联」继承登记。',
+    ko: '이전에 이 이벤트를 사용한 적이 있다면 "인계·연동"에서 등록을 이어받을 수 있습니다.',
   },
   tokenFailed: {
     ja: '通知トークンの取得に失敗しました。対応ブラウザでお試しください。',
