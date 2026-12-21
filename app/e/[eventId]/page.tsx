@@ -1034,7 +1034,7 @@ export default function EventVisitorPage() {
     (showOmikujiTile ? 1 : 0) +
     (showGachaTile ? 1 : 0) +
     (showQrTile ? 1 : 0) +
-    1; // 言語タイル
+    2; // 言語タイル＋引き継ぎ・連携タイル
   const firstUnusedClaim = myClaims.find((c) => c.status === 'claimed');
   const effectiveOpenClaimId =
     openClaimId === undefined ? (firstUnusedClaim?.claimId ?? null) : openClaimId;
@@ -1116,23 +1116,6 @@ export default function EventVisitorPage() {
             </p>
           </div>
         </div>
-        <a
-          href={memberId ? unifiedPortalSessionUrl(memberId) : '/portal'}
-          style={{
-            flexShrink: 0,
-            marginTop: 4,
-            padding: '7px 14px',
-            borderRadius: 999,
-            background: '#d93a2b',
-            color: '#fff',
-            fontSize: 12.5,
-            fontWeight: 800,
-            textDecoration: 'none',
-            boxShadow: '0 4px 12px rgba(217, 58, 43, 0.35)',
-          }}
-        >
-          {uiText(locale, 'portalLink')}
-        </a>
         <button
           type="button"
           onClick={() => window.location.reload()}
@@ -1240,7 +1223,9 @@ export default function EventVisitorPage() {
           ガチャ・入場用QRも条件つきでタイル列に入れ（最大13タイル）、
           全タイルの高さを 112px に固定して大きさをそろえた。
           同日の追加E2Eで特設サイトタイルは廃止し（入口はイベント名
-          タブのボタンへ移行）、最大12タイルになった。 */}
+          タブのボタンへ移行）、最大12タイルになった。
+          2026-12-21 E2Eで引き継ぎ・連携を言語タイルから分けて
+          独立タイルにし、最大13タイルになった。 */}
       {topTileCount > 0 && (
         <section
           style={{
@@ -1521,6 +1506,25 @@ export default function EventVisitorPage() {
               {PILL_LABELS[locale]} {openSection === 'language' ? '▾' : '▸'}
             </span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => toggleSection('link')}
+            aria-expanded={openSection === 'link'}
+            style={openSection === 'link' ? topTileOpenStyle : topTileStyle}
+          >
+            <span style={redeemEntryTileIconStyle}>🔐</span>
+            <span>{uiText(locale, 'linkTileTitle')}</span>
+            <span
+              style={
+                openSection === 'link'
+                  ? sectionTileOpenMetaStyle
+                  : sectionTileMetaStyle
+              }
+            >
+              {openSection === 'link' ? '▾' : '▸'}
+            </span>
+          </button>
         </section>
       )}
 
@@ -1567,13 +1571,38 @@ export default function EventVisitorPage() {
             );
           })}
         </div>
-        {/* 機種変更にそなえる Authenticator 連携の入口。言語タイルは
-            登録前でも常時出るため、新しい端末（未登録）でも引き継ぎの
-            入口に届く。連携は任意で、登録フローには干渉しない。 */}
-        <VisitorAuthenticatorLink
-          locale={locale}
-          mode={phase === 'done' ? 'registered' : 'unregistered'}
-        />
+        </div>
+      )}
+
+      {/* 引き継ぎ・連携タイルの展開先: Authenticator 連携の入口と
+          共通ポータルへの入口。タイルは登録前でも常時出るため、
+          新しい端末（未登録）でも引き継ぎの入口に届く。連携は任意で、
+          登録フローには干渉しない。 */}
+      {openSection === 'link' && (
+        <div ref={openContentRef} style={{ scrollMarginTop: 12, marginTop: 12 }}>
+          {sectionCloseRow}
+          <VisitorAuthenticatorLink
+            locale={locale}
+            mode={phase === 'done' ? 'registered' : 'unregistered'}
+          />
+          <a
+            href={memberId ? unifiedPortalSessionUrl(memberId) : '/portal'}
+            style={{
+              display: 'block',
+              marginTop: 12,
+              padding: '12px 0',
+              textAlign: 'center',
+              borderRadius: 12,
+              backgroundColor: '#ffffff',
+              border: '1px solid rgba(146, 42, 32, 0.28)',
+              color: ACCENT,
+              fontSize: 14,
+              fontWeight: 700,
+              textDecoration: 'none',
+            }}
+          >
+            {uiText(locale, 'authPortalOpenButton')}
+          </a>
         </div>
       )}
 

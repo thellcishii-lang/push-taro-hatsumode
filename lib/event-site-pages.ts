@@ -15,6 +15,7 @@ import {
   type ThemePost,
   type ThemePostInput,
 } from './event-site';
+import { resolveMemberDisplayNames } from './member-display-name';
 
 export const SITE_PAGES_COLLECTION = 'sitePages';
 export const THEME_POSTS_COLLECTION = 'themePosts';
@@ -152,7 +153,16 @@ export async function listThemePosts(
   const visible = options?.includeHidden
     ? posts
     : posts.filter((post) => !post.hidden);
-  return visible.slice(0, limit);
+  const page = visible.slice(0, limit);
+  // 名前は正本で解決し、名前変更が過去の投稿にも反映されるようにする
+  const displayNames = await resolveMemberDisplayNames(
+    eventId,
+    page.map((post) => post.memberId),
+  );
+  return page.map((post) => ({
+    ...post,
+    name: displayNames.get(post.memberId) || post.name,
+  }));
 }
 
 /** 主催者のモデレーション: 投稿の表示／非表示を切り替える。 */
