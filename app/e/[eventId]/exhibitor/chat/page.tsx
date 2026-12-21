@@ -41,6 +41,7 @@ import {
   type ChatMessageItem,
 } from '@/components/ChatMessages';
 import { ChatComposer } from '@/components/ChatComposer';
+import { OperatorChatPushButton } from '@/components/OperatorChatPushButton';
 import { SiteViewer } from '@/components/SiteViewer';
 import {
   specialSiteUrl,
@@ -666,6 +667,10 @@ export default function ExhibitorChatPage() {
                 </button>
               ))}
           </div>
+
+          <OperatorChatPushButton
+            endpoint={`/api/events/${eventId}/chat/exhibitor/push-token`}
+          />
 
           {summary?.chat.shopMode === 'paid' && (
             <section style={darkCardStyle}>

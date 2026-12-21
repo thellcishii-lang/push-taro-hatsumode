@@ -283,7 +283,7 @@ export async function registerEventVisitor(
 
   // 配信は言語別 FCM トピック宛て。所属を毎回揃え直す（失敗しても
   // 登録自体は成立させる）。ポータルで通知オフの間は付け直さない。
-  const portalMuted = await isPortalEventMuted(eventId, memberId).catch(
+  const portalMuted = await isPortalEventMuted(memberId, eventId).catch(
     () => false,
   );
   if (!portalMuted) {
@@ -326,7 +326,7 @@ export async function updateSubscriberLanguage(
   const tokens = subscriberTokens(data);
   const portalMuted =
     tokens.length > 0
-      ? await isPortalEventMuted(eventId, memberId).catch(() => false)
+      ? await isPortalEventMuted(memberId, eventId).catch(() => false)
       : false;
   if (tokens.length > 0 && !portalMuted) {
     // 旧言語だけでなく、自分の言語以外の全トピックから外して揃え直す

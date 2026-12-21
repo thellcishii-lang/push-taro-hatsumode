@@ -11,6 +11,7 @@ import { requireAiEditKey } from '@/lib/event-auth';
 import { recordAiEditLog } from '@/lib/event-ai-edit';
 import {
   normalizeChatMessageText,
+  memberChatThreadUrl,
   notifyMemberOfChatReply,
 } from '@/lib/event-chat';
 import {
@@ -93,6 +94,7 @@ export async function POST(
     await notifyMemberOfChatReply(eventId, thread.memberId, {
       title: `${event.name}｜チャットに返信がありました`,
       body: text.slice(0, 80),
+      url: memberChatThreadUrl(eventId, thread.id),
     });
   }
   return NextResponse.json({

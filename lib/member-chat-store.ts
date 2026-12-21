@@ -12,9 +12,14 @@ import { translateText } from './translate';
 import { listPortalEventIds } from './portal';
 import {
   CHAT_POST_RATE_LIMIT_PER_MINUTE,
+  chatPushPreview,
   evaluateChatPostQuota,
+  friendChatThreadUrl,
   readChatRateState,
+  sendChatPushToTokens,
 } from './event-chat';
+import { subscriberTokens } from './event-register';
+import { isPortalEventMuted } from './portal';
 import {
   MEMBER_CHAT_MESSAGE_LIST_LIMIT,
   MEMBER_CHAT_MESSAGES_SUBCOLLECTION,
@@ -204,6 +209,81 @@ export async function appendMemberChatMessage(
   const message = parseMemberChatMessage(snap.id, snap.data());
   if (!message) throw new Error('メッセージの保存に失敗しました');
   return message;
+}
+
+/**
+ * 友達チャットの新着を相手へプッシュで知らせる。
+ * スレッドはイベントの外にあるため、宛先は共有イベントの購読レコード
+ * （events/{eventId}/subscribers/{memberId}）から集める。ポータルで
+ * 通知オフのイベント分は除き、全部オフなら送らない。失敗しても
+ * 投稿自体は成立させるため、例外は握って成否だけ返す。
+ * 無効トークンは該当の購読レコードから外す。
+ */
+export async function notifyMemberOfFriendChat(
+  thread: MemberChatThread,
+  senderMemberId: string,
+  input: { text: string; imageUrl?: string | null },
+): Promise<boolean> {
+  try {
+    const recipientId = otherMemberId(thread, senderMemberId);
+    if (!recipientId) return false;
+    if (thread.hiddenForMemberIds.includes(recipientId)) return false;
+    const senderName = thread.names[senderMemberId]?.trim() || '友達';
+    const perEvent: {
+      eventId: string;
+      ref: ReturnType<typeof subscriberRef>;
+      tokens: string[];
+    }[] = [];
+    for (const eventId of thread.sharedEventIds) {
+      const muted = await isPortalEventMuted(recipientId, eventId).catch(
+        () => false,
+      );
+      if (muted) continue;
+      const ref = subscriberRef(eventId, recipientId);
+      const snap = await ref.get();
+      if (!snap.exists) continue;
+      const tokens = subscriberTokens(snap.data());
+      if (tokens.length > 0) perEvent.push({ eventId, ref, tokens });
+    }
+    if (perEvent.length === 0) return false;
+    const allTokens = [...new Set(perEvent.flatMap((entry) => entry.tokens))];
+    const { delivered, invalidTokens } = await sendChatPushToTokens(allTokens, {
+      title: `${senderName}｜チャットにメッセージが届きました`,
+      body: chatPushPreview(input.text, input.imageUrl),
+      url: friendChatThreadUrl(perEvent[0].eventId, thread.id),
+      iconUrl: '/icon-192x192.png',
+      kind: 'friend-chat',
+      eventId: perEvent[0].eventId,
+    });
+    if (invalidTokens.length > 0) {
+      for (const entry of perEvent) {
+        const remaining = entry.tokens.filter(
+          (token) => !invalidTokens.includes(token),
+        );
+        if (remaining.length === entry.tokens.length) continue;
+        await entry.ref
+          .update({
+            fcmTokens: remaining,
+            fcmToken: remaining[remaining.length - 1] ?? '',
+          })
+          .catch((error) =>
+            console.warn('[chat] 無効トークンの整理をスキップ:', error),
+          );
+      }
+    }
+    return delivered;
+  } catch (error) {
+    console.warn('[chat] 友達チャットプッシュをスキップ:', error);
+    return false;
+  }
+}
+
+function subscriberRef(eventId: string, memberId: string) {
+  return db
+    .collection('events')
+    .doc(eventId)
+    .collection('subscribers')
+    .doc(memberId);
 }
 
 /** スレッドの発言一覧（古い順）。 */
