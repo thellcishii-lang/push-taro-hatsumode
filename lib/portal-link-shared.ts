@@ -75,6 +75,8 @@ export function unifiedPortalSessionUrl(identityKey: string): string {
 export interface PortalBadgeSnapshot {
   unreadCount: number;
   couponCount: number;
+  /** 最後に送信できた日（JST の YYYY-MM-DD）。旧控えには無い */
+  syncedDate?: string;
 }
 
 /** Firestore のデータをバッジの控えに寄せる（欠けていたら null）。 */
@@ -86,19 +88,33 @@ export function parseBadgeSnapshot(
   if (typeof v.unreadCount !== 'number' || typeof v.couponCount !== 'number') {
     return null;
   }
-  return { unreadCount: v.unreadCount, couponCount: v.couponCount };
+  return {
+    unreadCount: v.unreadCount,
+    couponCount: v.couponCount,
+    ...(typeof v.syncedDate === 'string' ? { syncedDate: v.syncedDate } : {}),
+  };
 }
 
-/** 前回送った件数から変わっているか（純粋関数）。控えが無ければ「変わった」扱い。 */
+/**
+ * 前回送った件数から変わっているか（純粋関数）。控えが無ければ「変わった」扱い。
+ * 件数が同じでも、前回送信日が今日（JST）でなければ送り直す。
+ * ポータル側で会員の付け替え等が起きてタイルが移っていない場合でも、
+ * 翌日には本人の画面を開いた時点でタイルが戻るようにするため。
+ */
 export function badgeSnapshotChanged(
   previous: PortalBadgeSnapshot | null,
   next: PortalBadgeSnapshot,
+  todayJst?: string,
 ): boolean {
   if (!previous) return true;
-  return (
+  if (
     previous.unreadCount !== next.unreadCount ||
     previous.couponCount !== next.couponCount
-  );
+  ) {
+    return true;
+  }
+  if (todayJst && previous.syncedDate !== todayJst) return true;
+  return false;
 }
 
 type FetchFn = (url: string, init: RequestInit) => Promise<{ ok: boolean; status: number }>;

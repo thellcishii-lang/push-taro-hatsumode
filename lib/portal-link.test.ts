@@ -157,6 +157,37 @@ describe('バッジの控え', () => {
       true,
     );
   });
+
+  it('badgeSnapshotChanged は件数が同じでも送信日が今日でなければ true', () => {
+    const next = { unreadCount: 1, couponCount: 0 };
+    expect(
+      badgeSnapshotChanged(
+        { unreadCount: 1, couponCount: 0, syncedDate: '2026-12-20' },
+        next,
+        '2026-12-21',
+      ),
+    ).toBe(true);
+    expect(
+      badgeSnapshotChanged(
+        { unreadCount: 1, couponCount: 0, syncedDate: '2026-12-21' },
+        next,
+        '2026-12-21',
+      ),
+    ).toBe(false);
+    // 旧控え（syncedDate なし）は送り直しになる
+    expect(
+      badgeSnapshotChanged({ unreadCount: 1, couponCount: 0 }, next, '2026-12-21'),
+    ).toBe(true);
+  });
+
+  it('parseBadgeSnapshot は syncedDate を保持する', () => {
+    expect(
+      parseBadgeSnapshot({ unreadCount: 1, couponCount: 2, syncedDate: '2026-12-21' }),
+    ).toEqual({ unreadCount: 1, couponCount: 2, syncedDate: '2026-12-21' });
+    expect(
+      parseBadgeSnapshot({ unreadCount: 1, couponCount: 2, syncedDate: 123 }),
+    ).toEqual({ unreadCount: 1, couponCount: 2 });
+  });
 });
 
 describe('サーバー側ヘルパーの無動作ガード', () => {
