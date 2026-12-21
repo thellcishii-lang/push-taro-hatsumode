@@ -12,7 +12,7 @@
 // - 件数の算出はアプリ内ポータル（app/api/portal/home）と同じ規則:
 //   未読 = 最終確認時刻より後のお知らせ、クーポン = 取得済み（claimed）の件数。
 import { db } from './firebase-admin';
-import { EVENT_SUBCOLLECTIONS, type EventConfig } from './event';
+import { EVENT_SUBCOLLECTIONS, jstDateString, type EventConfig } from './event';
 import { buildNotices, listCampaigns } from './event-push';
 import { listClaimsByMember } from './event-coupon';
 import { countUnreadNotices } from './portal';
@@ -89,7 +89,8 @@ async function readMemberBadges(
 
 /**
  * 本人の参加先タイルを共通ポータルへ同期する。
- * 件数が前回の控えから変わっていない場合は送らない（force で常時送る）。
+ * 件数が前回の控えから変わっておらず、今日すでに送れている場合は
+ * 送らない（force で常時送る）。件数が同じでも日が変われば送り直す。
  * 送信できたら控えを購読者レコードへ書き戻す。戻り値は送信したかどうか。
  */
 export async function syncUnifiedPortalTile(
@@ -101,7 +102,11 @@ export async function syncUnifiedPortalTile(
   try {
     const read = await readMemberBadges(event, memberId);
     if (!read) return false;
-    if (!options?.force && !badgeSnapshotChanged(read.previous, read.badges)) {
+    const todayJst = jstDateString(new Date());
+    if (
+      !options?.force &&
+      !badgeSnapshotChanged(read.previous, read.badges, todayJst)
+    ) {
       return false;
     }
     const sent = await upsertUnifiedPortalDestination(memberId, {
@@ -115,7 +120,7 @@ export async function syncUnifiedPortalTile(
     });
     if (!sent) return false;
     await subscriberRef(event.id, memberId)
-      .update({ portalLinkSnapshot: read.badges })
+      .update({ portalLinkSnapshot: { ...read.badges, syncedDate: todayJst } })
       .catch((error) =>
         console.warn('[portal-link] バッジ控えの保存に失敗:', error),
       );
