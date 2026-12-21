@@ -232,10 +232,11 @@ describe('日次リセットとおみくじ・行事予定', () => {
     seedAll();
   });
 
-  it('日次リセットでは購読者・端末情報は消えるが、抽選記録と行事予定は残る', async () => {
+  it('日次リセットでは端末情報は消えるが、プッシュ購読・抽選記録・行事予定は残る', async () => {
     const result = await executeEventReset(event, NOW);
     expect(result.completed).toBe(true);
-    expect(fake.count(`events/${EVENT_ID}/subscribers`)).toBe(0);
+    // プッシュ購読は日次リセットで消さない（閉じている間のプッシュを届けるため）
+    expect(fake.count(`events/${EVENT_ID}/subscribers`)).toBe(2);
     expect(fake.count(`events/${EVENT_ID}/members`)).toBe(0);
     // おみくじ抽選記録は日次リセットの対象外（期間中1回を守る台帳）
     expect(fake.count('omikujiDraws')).toBe(3);

@@ -12,7 +12,11 @@
 //   開く場所（ホーム画面のアプリ／ポータル経由のブラウザ／入れ直した
 //   アイコン）ごとに別のトークンになるため、トークンは集合で保持し、
 //   後から登録した場所が前の場所の通知を止めないようにする（上限
-//   MAX_SUBSCRIBER_TOKENS 件、古い順に外す）。日次リセットで消去される。
+//   MAX_SUBSCRIBER_TOKENS 件、古い順に外す）。日次リセットでは消さない
+//   （閉じている間のプッシュを届けるため）。消去とトピック解除は、
+//   本人の通知オフ・引き継ぎ・終了処理・無効トークンの整理でのみ行う。
+//   本人が通知をオフにした場合は pushOptOut を立て、許可済み端末の
+//   自動付け直し（heal）で勝手に戻らないようにする。
 // - 登録者数の上限では登録を止めない（初詣の決定: 上限なし）。
 //   契約枠（subscriberCap）は料金段階のデータとして保持するだけで、
 //   登録可否には使わない。
@@ -62,7 +66,7 @@ const REJECTION_RESPONSES: Record<
 };
 
 export type RegisterVisitorResult =
-  | { ok: true; memberId: string }
+  | { ok: true; memberId: string; pushEnabled: boolean }
   | { ok: false; status: number; error: string };
 
 function eventRef(eventId: string) {
@@ -173,7 +177,18 @@ async function syncLocaleTopicMembership(
  */
 export async function registerEventVisitor(
   eventId: string,
-  input: { deviceUid: string; fcmToken: string; lang?: string; now?: Date },
+  input: {
+    deviceUid: string;
+    fcmToken: string;
+    lang?: string;
+    now?: Date;
+    /**
+     * 登録のきっかけ。'heal' は許可済み端末が開いたときの自動付け直しで、
+     * 本人が通知をオフにしている（pushOptOut）場合は登録し直さない。
+     * 未指定・'explicit' は本人の明示的な有効化として扱い、オフを解除する。
+     */
+    source?: 'heal' | 'explicit';
+  },
 ): Promise<RegisterVisitorResult> {
   const event = await getEvent(eventId);
   if (!event) {
@@ -216,10 +231,17 @@ export async function registerEventVisitor(
   }
   // 言語は個人の選択を優先し、無ければイベントのデフォルト言語で登録する
   const lang = normalizeLocale(input.lang, event.defaultLocale);
+  const previousData = alreadyRegistered ? subscriberSnap.data() : undefined;
+  // 本人が通知をオフにしている場合、許可済み端末の自動付け直し（heal）では
+  // 勝手に戻さない。本人レコードだけ揃えて、購読には触れずに返す。
+  // 明示的な有効化（バナーのタップ）ではこの分岐に入らず、オフが解除される。
+  if (previousData?.pushOptOut === true && input.source === 'heal') {
+    await batch.commit();
+    return { ok: true, memberId, pushEnabled: false };
+  }
   // トークンは開く場所ごとに別になるため、既存分へ加える形で保持する
   // （後から開いた場所が前の場所の通知を止めない）。上限を超えた古い
   // トークンは外し、トピックからも解除する。
-  const previousData = alreadyRegistered ? subscriberSnap.data() : undefined;
   const { tokens, dropped } = mergeSubscriberTokens(
     subscriberTokens(previousData),
     input.fcmToken,
@@ -233,6 +255,8 @@ export async function registerEventVisitor(
       // 旧形式の読み取り（単一トークン前提の箇所）向けに最新分も残す
       fcmToken: input.fcmToken,
       fcmTokens: tokens,
+      // 明示的な有効化でオフ状態を解除する
+      pushOptOut: false,
       lang,
       registeredDate: today,
       updatedAt: FieldValue.serverTimestamp(),
@@ -266,7 +290,7 @@ export async function registerEventVisitor(
     await syncLocaleTopicMembership(eventId, tokens, lang, dropped);
   }
 
-  return { ok: true, memberId };
+  return { ok: true, memberId, pushEnabled: true };
 }
 
 export type UpdateLanguageResult =
@@ -319,9 +343,9 @@ export type RegistrationStatusResult =
 /**
  * 本人の購読者レコードが「いまの登録分」として残っているかを返す。
  *
- * 判定はトークンの有無そのもの。日次リセットは購読者コレクションを
- * 丸ごと消去するため、残っているレコードは前回のリセット以降に
- * 登録された分だけになる。registeredDate と今日の比較ではいけない:
+ * 判定はトークンの有無そのもの（本人が通知をオフにした場合は除く）。
+ * 購読は日次リセットでは消さないため、残っているレコードはイベント
+ * 期間中ずっと有効な購読になる。registeredDate と今日の比較ではいけない:
  * 年越しの前倒しリセット（12月31日 21:00 実行・対象日は翌1月1日）を
  * またいだ登録は、registeredDate が 12月31日のまま元日の購読者として
  * 保持される（resetDateKeyFor が 1月1日分を済みとして扱うため）。
@@ -341,7 +365,70 @@ export async function getVisitorRegistrationStatus(
     .collection(EVENT_SUBCOLLECTIONS.subscribers)
     .doc(memberId)
     .get();
+  const data = snap.exists ? snap.data() : undefined;
   const pushEnabled =
-    snap.exists && subscriberTokens(snap.data()).length > 0;
+    snap.exists &&
+    data?.pushOptOut !== true &&
+    subscriberTokens(data).length > 0;
   return { ok: true, registered: pushEnabled, pushEnabled };
+}
+
+export type DisablePushResult =
+  | { ok: true }
+  | { ok: false; status: number; error: string };
+
+/**
+ * 本人が通知をオフにする。全トークンを全言語の FCM トピックから外し、
+ * トークンを空にして pushOptOut を立てる（許可済み端末の自動付け直しで
+ * 勝手に戻らないため）。購読者ドキュメント自体は残す（入場用QRの
+ * 保存内容を消さない）。再度オンにする場合は、登録バナーの明示的な
+ * 有効化で pushOptOut が解除され、その端末のトークンが登録される。
+ * トピック解除の失敗は握りつぶし（警告ログのみ）、オフ自体は成立させる。
+ */
+export async function disableEventPush(
+  eventId: string,
+  memberId: string,
+): Promise<DisablePushResult> {
+  const event = await getEvent(eventId);
+  if (!event) {
+    return { ok: false, status: 404, error: 'イベントが見つかりません' };
+  }
+  const ref = eventRef(eventId)
+    .collection(EVENT_SUBCOLLECTIONS.subscribers)
+    .doc(memberId);
+  const snap = await ref.get();
+  const tokens = snap.exists ? subscriberTokens(snap.data()) : [];
+
+  if (tokens.length > 0) {
+    for (const locale of SUPPORTED_LOCALES) {
+      try {
+        await messaging.unsubscribeFromTopic(tokens, localeTopic(eventId, locale));
+      } catch (error) {
+        console.warn('[EVENT] 通知オフのトピック解除をスキップ:', error);
+      }
+    }
+  }
+
+  if (snap.exists) {
+    await ref.update({
+      fcmTokens: [],
+      fcmToken: '',
+      pushOptOut: true,
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+  } else {
+    // レコードが無い場合も、自動付け直しで戻らないようオフ状態を記録する
+    await ref.set(
+      {
+        memberId,
+        fcmTokens: [],
+        fcmToken: '',
+        pushOptOut: true,
+        lang: event.defaultLocale,
+        updatedAt: FieldValue.serverTimestamp(),
+      },
+      { merge: true },
+    );
+  }
+  return { ok: true };
 }

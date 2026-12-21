@@ -55,7 +55,7 @@ import {
   type Locale,
 } from '@/lib/i18n';
 import { uiText } from '@/lib/ui-text';
-import { PORTAL_HOME_URL, unifiedPortalSessionUrl } from '@/lib/portal-link-shared';
+import { PORTAL_HOME_URL } from '@/lib/portal-link-shared';
 import { buildCouponGroups } from '@/lib/coupon-groups';
 import { syncAppBadge } from '@/lib/app-badge';
 import { shouldShowNewYearGreeting } from '@/lib/new-year-greeting';
@@ -337,6 +337,29 @@ const feedbackStyle: React.CSSProperties = {
   whiteSpace: 'pre-wrap',
 };
 
+// 画面上部のイベントアイコン。主催者が設定したアイコン（appIconUrl）が
+// あればそれを出し、未設定のときだけ既定のピンにする（ホーム画面の
+// アイコンと同じ規則）。
+function EventHeaderIcon({ appIconUrl }: { appIconUrl?: string | null }) {
+  if (!appIconUrl) return <PinLogo />;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={appIconUrl}
+      alt=""
+      aria-hidden="true"
+      style={{
+        width: 44,
+        height: 44,
+        borderRadius: 12,
+        objectFit: 'cover',
+        flexShrink: 0,
+        boxShadow: '0 3px 8px rgba(179, 53, 43, 0.35)',
+      }}
+    />
+  );
+}
+
 function PinLogo() {
   return (
     <div
@@ -370,12 +393,13 @@ export default function EventVisitorPage() {
   const [event, setEvent] = useState<PublicEvent | null>(null);
   const [phase, setPhase] = useState<Phase>('loading');
   const [user, setUser] = useState<User | null>(null);
-  // 共通ポータル（本家）の入口リンクに使う本人キー。登録状態の確認や
-  // 登録の応答で返ってきたら保持する（分からない間は従来の /portal）。
-  const [memberId, setMemberId] = useState<string | null>(null);
   // 本人の実際の購読（サーバー側トークン）の有無。通知の有効表示は
   // 現在の開き方ではなくこちらで出す。
   const [pushEnabled, setPushEnabled] = useState(false);
+  // 通知オフの確認表示と実行中・失敗の状態
+  const [pushOffConfirmOpen, setPushOffConfirmOpen] = useState(false);
+  const [pushOffBusy, setPushOffBusy] = useState(false);
+  const [pushOffFailed, setPushOffFailed] = useState(false);
   // 共通ポータルのタイルから開かれたか（「マイポータルに戻る」導線と
   // 通知案内の出し分けに使う。セッション中は保持する）
   const [fromPortal, setFromPortal] = useState(false);
@@ -602,9 +626,6 @@ export default function EventVisitorPage() {
           headers: { Authorization: `Bearer ${idToken}` },
         });
         const data = await res.json().catch(() => ({}));
-        if (!cancelled && typeof data.memberId === 'string' && data.memberId) {
-          setMemberId(data.memberId);
-        }
         if (cancelled || !res.ok) return;
         const registered = data.registered === true;
         if (!cancelled) {
@@ -642,11 +663,20 @@ export default function EventVisitorPage() {
               'Content-Type': 'application/json',
               Authorization: `Bearer ${healToken}`,
             },
-            body: JSON.stringify({ fcmToken, lang: locale }),
+            // 自動付け直しであることを伝える（本人が通知をオフにしている
+            // 場合はサーバー側で登録し直さない）
+            body: JSON.stringify({ fcmToken, lang: locale, source: 'heal' }),
           });
           if (!cancelled && healRes.ok) {
-            setPushEnabled(true);
-            setPhase('done');
+            const healData = await healRes.json().catch(() => ({}));
+            // 本人がオフにしている場合は pushEnabled: false が返る。
+            // そのときは登録バナー（再度オンにする入口）を出したままにする。
+            if (healData.pushEnabled === false) {
+              setPushEnabled(false);
+            } else {
+              setPushEnabled(true);
+              setPhase('done');
+            }
           }
         } catch {
           // 付け直しに失敗しても画面は止めない（次に開いたとき再試行される）
@@ -749,15 +779,13 @@ export default function EventVisitorPage() {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${idToken}`,
         },
-        body: JSON.stringify({ fcmToken, lang: locale }),
+        // 明示的な有効化（通知オフ状態があれば解除される）
+        body: JSON.stringify({ fcmToken, lang: locale, source: 'explicit' }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setMessage(data.error ?? uiText(locale, 'registerFailed'));
         return;
-      }
-      if (typeof data.memberId === 'string' && data.memberId) {
-        setMemberId(data.memberId);
       }
       setPushEnabled(true);
       setPhase('done');
@@ -765,6 +793,32 @@ export default function EventVisitorPage() {
       setMessage(uiText(locale, 'registerRetry'));
     } finally {
       setBusy(false);
+    }
+  };
+
+  // 通知をオフにする。全トークンの解除とオフ状態の記録はサーバー側で行い、
+  // 成功したら登録バナー（再度オンにする入口）に戻す。
+  const handlePushOff = async () => {
+    if (!user || pushOffBusy) return;
+    setPushOffBusy(true);
+    setPushOffFailed(false);
+    try {
+      const idToken = await user.getIdToken();
+      const res = await fetch(`/api/events/${eventId}/notifications/off`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${idToken}` },
+      });
+      if (!res.ok) {
+        setPushOffFailed(true);
+        return;
+      }
+      setPushEnabled(false);
+      setPushOffConfirmOpen(false);
+      setPhase('register');
+    } catch {
+      setPushOffFailed(true);
+    } finally {
+      setPushOffBusy(false);
     }
   };
 
@@ -1226,7 +1280,7 @@ export default function EventVisitorPage() {
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <PinLogo />
+          <EventHeaderIcon appIconUrl={event.appIconUrl} />
           <div>
             {/* 最上部には製品名ではなくイベント名を出す（2026-12-09 仕様変更）。
                 下の帯には表示名（未設定ならイベント名）が出る。 */}
@@ -1741,24 +1795,8 @@ export default function EventVisitorPage() {
             locale={locale}
             mode={phase === 'done' ? 'registered' : 'unregistered'}
           />
-          <a
-            href={memberId ? unifiedPortalSessionUrl(memberId) : '/portal'}
-            style={{
-              display: 'block',
-              marginTop: 12,
-              padding: '12px 0',
-              textAlign: 'center',
-              borderRadius: 12,
-              backgroundColor: '#ffffff',
-              border: '1px solid rgba(146, 42, 32, 0.28)',
-              color: ACCENT,
-              fontSize: 14,
-              fontWeight: 700,
-              textDecoration: 'none',
-            }}
-          >
-            {uiText(locale, 'authPortalOpenButton')}
-          </a>
+          {/* 共通ポータルへの入口は VisitorAuthenticatorLink 側に一本化した
+              （以前はここにも同じボタンがあり、入口が2つ並んでいた） */}
         </div>
       )}
 
@@ -1871,6 +1909,79 @@ export default function EventVisitorPage() {
                 {uiText(locale, 'pushEnabledNote')}
               </p>
             ))}
+          {/* 通知のオフ。オンにしたあと止める場所が無い、という指摘への
+              対応。確認を挟んでから全トークンを解除する。 */}
+          {pushEnabled && !pushOffConfirmOpen && (
+            <button
+              type="button"
+              onClick={() => {
+                setPushOffFailed(false);
+                setPushOffConfirmOpen(true);
+              }}
+              style={{
+                marginTop: 10,
+                padding: '8px 14px',
+                fontSize: 13,
+                fontWeight: 700,
+                color: '#475569',
+                backgroundColor: '#ffffff',
+                border: '1px solid #cbd5e1',
+                borderRadius: 999,
+                cursor: 'pointer',
+              }}
+            >
+              {uiText(locale, 'pushOffButton')}
+            </button>
+          )}
+          {pushEnabled && pushOffConfirmOpen && (
+            <div style={{ marginTop: 10 }}>
+              <p style={{ fontSize: 13, color: '#334155', lineHeight: 1.7, margin: 0 }}>
+                {uiText(locale, 'pushOffConfirm')}
+              </p>
+              {pushOffFailed && (
+                <p style={{ fontSize: 13, color: ACCENT, margin: '8px 0 0' }}>
+                  {uiText(locale, 'pushOffFailed')}
+                </p>
+              )}
+              <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+                <button
+                  type="button"
+                  onClick={() => void handlePushOff()}
+                  disabled={pushOffBusy}
+                  style={{
+                    padding: '8px 16px',
+                    fontSize: 13.5,
+                    fontWeight: 700,
+                    color: '#ffffff',
+                    backgroundColor: ACCENT,
+                    border: 'none',
+                    borderRadius: 999,
+                    cursor: pushOffBusy ? 'default' : 'pointer',
+                    opacity: pushOffBusy ? 0.6 : 1,
+                  }}
+                >
+                  {uiText(locale, 'pushOffConfirmYes')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPushOffConfirmOpen(false)}
+                  disabled={pushOffBusy}
+                  style={{
+                    padding: '8px 16px',
+                    fontSize: 13.5,
+                    fontWeight: 700,
+                    color: '#475569',
+                    backgroundColor: '#ffffff',
+                    border: '1px solid #cbd5e1',
+                    borderRadius: 999,
+                    cursor: pushOffBusy ? 'default' : 'pointer',
+                  }}
+                >
+                  {uiText(locale, 'pushOffCancel')}
+                </button>
+              </div>
+            </div>
+          )}
           {/* リセット・消去の説明はここ1か所だけに統一する（設定連動の文言）。
               常時表示はせず、ボタンで開いたときだけ出す。 */}
           <button

@@ -54,6 +54,7 @@ const fixture = vi.hoisted(() => ({
   gachaEnabled: false,
   admissionQrEnabled: false,
   appIconUrl: null as string | null,
+  pushOffCalls: 0,
   bandDisplayName: null as string | null,
   notices: [] as unknown[],
   claims: [] as unknown[],
@@ -161,6 +162,7 @@ beforeEach(() => {
   fixture.gachaEnabled = false;
   fixture.admissionQrEnabled = false;
   fixture.appIconUrl = null;
+  fixture.pushOffCalls = 0;
   fixture.bandDisplayName = null;
   fixture.notices = [];
   fixture.claims = [];
@@ -176,6 +178,10 @@ beforeEach(() => {
       const url = String(input);
       if (url.includes('/registration-status')) {
         return jsonResponse({ registered: true, memberId: 'member-1' });
+      }
+      if (url.includes('/notifications/off')) {
+        fixture.pushOffCalls += 1;
+        return jsonResponse({ ok: true, pushEnabled: false });
       }
       if (url.includes('info-pdfs')) {
         return jsonResponse({ pdfs: fixture.pdfs });
@@ -269,16 +275,18 @@ async function openInfo(container: HTMLElement) {
 }
 
 describe('参拝者登録画面の完了表示', () => {
-  it('full-daily: 説明はボタンで開くまで出ず、開くと毎日の消去文言だけが出る', async () => {
+  it('full-daily: 説明はボタンで開くまで出ず、開くと記録リセットと通知保持の文言が出る', async () => {
     eventState.resetMode = 'full-daily';
     const { container, root } = await renderPage();
     expect(container.textContent).toContain('登録が完了しました');
-    // 閉じている間は消去の説明は出ない
-    expect(container.textContent).not.toContain('登録情報は毎日すべて消去されます');
+    // 閉じている間はリセットの説明は出ない
+    expect(container.textContent).not.toContain('来場とクーポンの記録は毎日リセットされます');
     // 重複していた設定無関係の毎日リセット説明は、開いても出ない
     expect(container.textContent).not.toContain('通知登録は毎日リセットされます');
     await openInfo(container);
-    expect(container.textContent).toContain('登録情報は毎日すべて消去されます');
+    expect(container.textContent).toContain('来場とクーポンの記録は毎日リセットされます');
+    // 通知の登録は日次リセットで消えない
+    expect(container.textContent).toContain('通知の登録はイベント期間中保持され');
     expect(container.textContent).not.toContain('通知登録は毎日リセットされます');
     expect(container.textContent).not.toContain('電話番号');
     await act(async () => root.unmount());
@@ -289,7 +297,7 @@ describe('参拝者登録画面の完了表示', () => {
     const { container, root } = await renderPage();
     await openInfo(container);
     expect(container.textContent).toContain('会期中保持され');
-    expect(container.textContent).not.toContain('登録情報は毎日すべて消去されます');
+    expect(container.textContent).not.toContain('来場とクーポンの記録は毎日リセットされます');
     expect(container.textContent).not.toContain('電話番号');
     await act(async () => root.unmount());
   });
@@ -707,10 +715,15 @@ describe('参拝者トップのセクションタイル', () => {
     // 引き継ぎ・連携タイルを開くとカードとポータル入口が出る
     await click(findTile(container, '引き継ぎ・連携'));
     expect(container.querySelector('[role="switch"]')).not.toBeNull();
-    const portalEntry = Array.from(container.querySelectorAll('a')).find(
+    const portalEntries = Array.from(container.querySelectorAll('a')).filter(
       (a) => a.textContent === '共通ポータルを開く',
     );
-    expect(portalEntry).toBeTruthy();
+    // 入口は1つだけ（画面側とカード側で重なっていた分を一本化した）
+    expect(portalEntries).toHaveLength(1);
+    const aboutButton = Array.from(container.querySelectorAll('button')).find(
+      (b) => (b.textContent || '').includes('共通ポータルとは？'),
+    );
+    expect(aboutButton).toBeTruthy();
 
     await act(async () => root.unmount());
   });
@@ -984,6 +997,42 @@ describe('ホーム画面アイコン（apple-touch-icon）', () => {
   it('アイコン未設定なら apple-touch-icon は差し込まれない', async () => {
     const { root } = await renderPage();
     expect(appleTouchIconLinks()).toEqual([]);
+    await act(async () => root.unmount());
+  });
+
+  it('アイコン設定済みなら、画面上部のイベントアイコンもその画像になる', async () => {
+    fixture.appIconUrl = 'https://example.com/custom-icon.png';
+    const { container, root } = await renderPage();
+    const headerIcon = container.querySelector(
+      'img[src="https://example.com/custom-icon.png"]',
+    );
+    expect(headerIcon).toBeTruthy();
+    await act(async () => root.unmount());
+  });
+
+  it('通知が有効ならオフにするボタンが出て、確認してオフにすると登録バナーに戻る', async () => {
+    const click = async (el: Element) => {
+      await act(async () => {
+        el.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      });
+    };
+    const { container, root } = await renderPage();
+    const offButton = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent === '通知をオフにする',
+    );
+    expect(offButton).toBeTruthy();
+    await click(offButton as Element);
+    expect(container.textContent).toContain('通知をオフにしますか？');
+    const yesButton = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent === 'オフにする',
+    );
+    await click(yesButton as Element);
+    expect(fixture.pushOffCalls).toBe(1);
+    // オフ後は登録フェーズに戻り、再度オンにする入口が出る
+    const registerButton = Array.from(container.querySelectorAll('button')).find(
+      (b) => (b.textContent ?? '').includes('今すぐ有効化'),
+    );
+    expect(registerButton).toBeTruthy();
     await act(async () => root.unmount());
   });
 

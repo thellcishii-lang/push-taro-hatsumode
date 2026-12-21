@@ -33,6 +33,13 @@ vi.mock('./firebase-admin', () => {
       const current = storeFor(kind).get(id);
       if (current) Object.assign(current, patch);
     },
+    set: async (
+      data: Record<string, unknown>,
+      options?: { merge?: boolean },
+    ) => {
+      const current = options?.merge ? storeFor(kind).get(id) : undefined;
+      storeFor(kind).set(id, { ...current, ...data });
+    },
   });
   return {
     db: {
@@ -88,7 +95,9 @@ vi.mock('./event-store', () => ({
 }));
 
 import {
+  disableEventPush,
   evaluateRegistration,
+  getVisitorRegistrationStatus,
   MAX_SUBSCRIBER_TOKENS,
   mergeSubscriberTokens,
   registerEventVisitor,
@@ -213,7 +222,7 @@ describe('registerEventVisitor のトピック所属の揃え直し', () => {
       lang: 'ja',
       now: NOW,
     });
-    expect(result).toEqual({ ok: true, memberId: MEMBER_ID });
+    expect(result).toEqual({ ok: true, memberId: MEMBER_ID, pushEnabled: true });
     // 両トークンとも自分の言語以外からだけ外れ、自分の言語に登録される
     const otherTopics = SUPPORTED_LOCALES.filter((locale) => locale !== 'ja')
       .map((locale) => localeTopic(EVENT_ID, locale))
@@ -340,5 +349,86 @@ describe('updateSubscriberLanguage のトピック所属の揃え直し', () => 
       [['token-1'], localeTopic(EVENT_ID, 'en')],
     ]);
     expect(mocks.subscribers.get(MEMBER_ID)?.lang).toBe('en');
+  });
+});
+
+describe('通知オフ（disableEventPush）とオフ状態の扱い', () => {
+  it('オフにすると全トークンを全言語のトピックから外し、トークンを空にする', async () => {
+    mocks.subscribers.set(MEMBER_ID, {
+      memberId: MEMBER_ID,
+      fcmToken: 'token-2',
+      fcmTokens: ['token-1', 'token-2'],
+      lang: 'ja',
+      admissionQrContent: 'qr-content',
+    });
+    const result = await disableEventPush(EVENT_ID, MEMBER_ID);
+    expect(result).toEqual({ ok: true });
+    expect(unsubscribedTopics('token-1')).toEqual(
+      SUPPORTED_LOCALES.map((locale) => localeTopic(EVENT_ID, locale)).sort(),
+    );
+    expect(unsubscribedTopics('token-2')).toEqual(
+      SUPPORTED_LOCALES.map((locale) => localeTopic(EVENT_ID, locale)).sort(),
+    );
+    const doc = mocks.subscribers.get(MEMBER_ID);
+    expect(doc?.fcmTokens).toEqual([]);
+    expect(doc?.pushOptOut).toBe(true);
+    // 入場用QRの保存内容は消さない
+    expect(doc?.admissionQrContent).toBe('qr-content');
+    const status = await getVisitorRegistrationStatus(EVENT_ID, MEMBER_ID);
+    expect(status).toEqual({ ok: true, registered: false, pushEnabled: false });
+  });
+
+  it('オフのあとは自動付け直し（heal）で勝手に戻らない', async () => {
+    mocks.subscribers.set(MEMBER_ID, {
+      memberId: MEMBER_ID,
+      fcmToken: '',
+      fcmTokens: [],
+      pushOptOut: true,
+      lang: 'ja',
+    });
+    mocks.members.set(MEMBER_ID, { authMethod: 'device', deviceUid: 'device-1' });
+    const result = await registerEventVisitor(EVENT_ID, {
+      deviceUid: 'device-1',
+      fcmToken: 'token-1',
+      lang: 'ja',
+      now: NOW,
+      source: 'heal',
+    });
+    expect(result).toEqual({ ok: true, memberId: MEMBER_ID, pushEnabled: false });
+    expect(mocks.subscribeToTopic).not.toHaveBeenCalled();
+    expect(mocks.subscribers.get(MEMBER_ID)?.fcmTokens).toEqual([]);
+    expect(mocks.subscribers.get(MEMBER_ID)?.pushOptOut).toBe(true);
+  });
+
+  it('明示的な有効化でオフ状態が解除され、トークンが登録される', async () => {
+    mocks.subscribers.set(MEMBER_ID, {
+      memberId: MEMBER_ID,
+      fcmToken: '',
+      fcmTokens: [],
+      pushOptOut: true,
+      lang: 'ja',
+    });
+    mocks.members.set(MEMBER_ID, { authMethod: 'device', deviceUid: 'device-1' });
+    const result = await registerEventVisitor(EVENT_ID, {
+      deviceUid: 'device-1',
+      fcmToken: 'token-1',
+      lang: 'ja',
+      now: NOW,
+      source: 'explicit',
+    });
+    expect(result).toEqual({ ok: true, memberId: MEMBER_ID, pushEnabled: true });
+    expect(mocks.subscribers.get(MEMBER_ID)?.fcmTokens).toEqual(['token-1']);
+    expect(mocks.subscribers.get(MEMBER_ID)?.pushOptOut).toBe(false);
+    expect(mocks.subscribeToTopic.mock.calls).toEqual([
+      [['token-1'], localeTopic(EVENT_ID, 'ja')],
+    ]);
+  });
+
+  it('レコードが無くてもオフは成功し、オフ状態が記録される', async () => {
+    const result = await disableEventPush(EVENT_ID, MEMBER_ID);
+    expect(result).toEqual({ ok: true });
+    expect(mocks.subscribers.get(MEMBER_ID)?.pushOptOut).toBe(true);
+    const status = await getVisitorRegistrationStatus(EVENT_ID, MEMBER_ID);
+    expect(status).toEqual({ ok: true, registered: false, pushEnabled: false });
   });
 });
