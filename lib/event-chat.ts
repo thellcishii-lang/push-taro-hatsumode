@@ -32,6 +32,7 @@
 import { db, messaging } from './firebase-admin';
 import { isPortalEventMuted } from './portal';
 import { subscriberTokens } from './event-register';
+import { relayPortalNotification } from './portal-notify-relay';
 import { SUPPORTED_LOCALES, type Locale } from './i18n';
 import type { SiteChatSettings } from './event-site';
 
@@ -651,12 +652,21 @@ export async function notifyMemberOfChatReply(
       .doc(memberId);
     const snap = await ref.get();
     if (!snap.exists) return false;
-    const tokens = subscriberTokens(snap.data());
-    if (tokens.length === 0) return false;
+    // 本人がこのイベントの通知をオフにしていたら、ポータル分も送らない
+    if (snap.data()?.pushOptOut === true) return false;
     const muted = await isPortalEventMuted(memberId, eventId).catch(
       () => false,
     );
     if (muted) return false;
+    // マイポータルの購読へも中継する（初詣側のトークンが無くても、
+    // ポータルだけ入れた人にはこちらで届く）。失敗しても本処理は止めない。
+    const relayed = await relayPortalNotification(memberId, {
+      title: input.title,
+      body: input.body,
+      destinationId: eventId,
+    });
+    const tokens = subscriberTokens(snap.data());
+    if (tokens.length === 0) return relayed;
     const { delivered, invalidTokens } = await sendChatPushToTokens(tokens, {
       title: input.title,
       body: input.body,
@@ -678,7 +688,7 @@ export async function notifyMemberOfChatReply(
           console.warn('[chat] 無効トークンの整理をスキップ:', error),
         );
     }
-    return delivered;
+    return delivered || relayed;
   } catch (error) {
     console.warn('[chat] 返信プッシュをスキップ:', error);
     return false;
