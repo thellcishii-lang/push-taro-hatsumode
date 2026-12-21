@@ -20,6 +20,7 @@ import {
 } from './event-chat';
 import { subscriberTokens } from './event-register';
 import { isPortalEventMuted } from './portal';
+import { relayPortalNotification } from './portal-notify-relay';
 import {
   MEMBER_CHAT_MESSAGE_LIST_LIMIT,
   MEMBER_CHAT_MESSAGES_SUBCOLLECTION,
@@ -234,6 +235,8 @@ export async function notifyMemberOfFriendChat(
       ref: ReturnType<typeof subscriberRef>;
       tokens: string[];
     }[] = [];
+    // 中継の宛先として使えるイベント（ミュート・通知オフでないもの）
+    let relayEventId: string | null = null;
     for (const eventId of thread.sharedEventIds) {
       const muted = await isPortalEventMuted(recipientId, eventId).catch(
         () => false,
@@ -242,14 +245,25 @@ export async function notifyMemberOfFriendChat(
       const ref = subscriberRef(eventId, recipientId);
       const snap = await ref.get();
       if (!snap.exists) continue;
+      if (snap.data()?.pushOptOut === true) continue;
+      if (!relayEventId) relayEventId = eventId;
       const tokens = subscriberTokens(snap.data());
       if (tokens.length > 0) perEvent.push({ eventId, ref, tokens });
     }
-    if (perEvent.length === 0) return false;
+    if (!relayEventId) return false;
+    const title = `${senderName}｜チャットにメッセージが届きました`;
+    const body = chatPushPreview(input.text, input.imageUrl);
+    // マイポータルの購読へも中継する（初詣側のトークンが無くても届く）
+    const relayed = await relayPortalNotification(recipientId, {
+      title,
+      body,
+      destinationId: relayEventId,
+    });
+    if (perEvent.length === 0) return relayed;
     const allTokens = [...new Set(perEvent.flatMap((entry) => entry.tokens))];
     const { delivered, invalidTokens } = await sendChatPushToTokens(allTokens, {
-      title: `${senderName}｜チャットにメッセージが届きました`,
-      body: chatPushPreview(input.text, input.imageUrl),
+      title,
+      body,
       url: friendChatThreadUrl(perEvent[0].eventId, thread.id),
       iconUrl: '/icon-192x192.png',
       kind: 'friend-chat',
@@ -271,7 +285,7 @@ export async function notifyMemberOfFriendChat(
           );
       }
     }
-    return delivered;
+    return delivered || relayed;
   } catch (error) {
     console.warn('[chat] 友達チャットプッシュをスキップ:', error);
     return false;
