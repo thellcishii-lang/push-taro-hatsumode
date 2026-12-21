@@ -47,8 +47,17 @@ vi.mock('./firebase-admin', () => {
       batch: () => {
         const ops: Array<() => void> = [];
         return {
-          set: (ref: DocRef, data: Record<string, unknown>) => {
-            ops.push(() => storeFor(ref.__kind).set(ref.__id, { ...data }));
+          set: (
+            ref: DocRef,
+            data: Record<string, unknown>,
+            options?: { merge?: boolean },
+          ) => {
+            ops.push(() => {
+              const current = options?.merge
+                ? storeFor(ref.__kind).get(ref.__id)
+                : undefined;
+              storeFor(ref.__kind).set(ref.__id, { ...current, ...data });
+            });
           },
           update: (ref: DocRef, data: Record<string, unknown>) => {
             ops.push(() => {
@@ -80,7 +89,10 @@ vi.mock('./event-store', () => ({
 
 import {
   evaluateRegistration,
+  MAX_SUBSCRIBER_TOKENS,
+  mergeSubscriberTokens,
   registerEventVisitor,
+  subscriberTokens,
   updateSubscriberLanguage,
 } from './event-register';
 import { memberIdForDevice } from './event-coupon';
@@ -152,7 +164,7 @@ function seedSubscriber(fcmToken: string, lang: string) {
 
 function unsubscribedTopics(token: string): string[] {
   return mocks.unsubscribeFromTopic.mock.calls
-    .filter((call) => call[0][0] === token)
+    .filter((call) => call[0].includes(token))
     .map((call) => call[1])
     .sort();
 }
@@ -166,8 +178,34 @@ beforeEach(() => {
   mocks.unsubscribeFromTopic.mockResolvedValue({});
 });
 
+describe('subscriberTokens / mergeSubscriberTokens', () => {
+  it('旧形式の単一トークンも読める', () => {
+    expect(subscriberTokens({ fcmToken: 'a' })).toEqual(['a']);
+    expect(subscriberTokens({})).toEqual([]);
+    expect(subscriberTokens(null)).toEqual([]);
+  });
+  it('新形式と旧形式を重複なく合わせる', () => {
+    expect(
+      subscriberTokens({ fcmTokens: ['a', 'b', 'a', 1, ''], fcmToken: 'c' }),
+    ).toEqual(['a', 'b', 'c']);
+  });
+  it('新しいトークンは末尾へ置き、上限超過は古い順に外す', () => {
+    expect(mergeSubscriberTokens(['a', 'b'], 'a')).toEqual({
+      tokens: ['b', 'a'],
+      dropped: [],
+    });
+    const full = Array.from({ length: MAX_SUBSCRIBER_TOKENS }, (_, i) =>
+      `t${i}`,
+    );
+    expect(mergeSubscriberTokens(full, 'new')).toEqual({
+      tokens: [...full.slice(1), 'new'],
+      dropped: ['t0'],
+    });
+  });
+});
+
 describe('registerEventVisitor のトピック所属の揃え直し', () => {
-  it('トークンが変わった再登録では、旧トークンを全言語のトピックから外す', async () => {
+  it('別の開き方のトークンが加わっても、前のトークンの通知は止めない', async () => {
     seedSubscriber('old-token', 'ja');
     const result = await registerEventVisitor(EVENT_ID, {
       deviceUid: 'device-1',
@@ -176,19 +214,68 @@ describe('registerEventVisitor のトピック所属の揃え直し', () => {
       now: NOW,
     });
     expect(result).toEqual({ ok: true, memberId: MEMBER_ID });
-    // 旧トークンは全言語から解除される
-    expect(unsubscribedTopics('old-token')).toEqual(
+    // 両トークンとも自分の言語以外からだけ外れ、自分の言語に登録される
+    const otherTopics = SUPPORTED_LOCALES.filter((locale) => locale !== 'ja')
+      .map((locale) => localeTopic(EVENT_ID, locale))
+      .sort();
+    expect(unsubscribedTopics('old-token')).toEqual(otherTopics);
+    expect(unsubscribedTopics('new-token')).toEqual(otherTopics);
+    expect(mocks.subscribeToTopic.mock.calls).toEqual([
+      [['old-token', 'new-token'], localeTopic(EVENT_ID, 'ja')],
+    ]);
+    // 両トークンが保持され、旧形式の単一分は最新を指す
+    expect(mocks.subscribers.get(MEMBER_ID)?.fcmTokens).toEqual([
+      'old-token',
+      'new-token',
+    ]);
+    expect(mocks.subscribers.get(MEMBER_ID)?.fcmToken).toBe('new-token');
+  });
+
+  it('上限を超えた古いトークンだけ全言語のトピックから外す', async () => {
+    const full = Array.from({ length: MAX_SUBSCRIBER_TOKENS }, (_, i) =>
+      `t${i}`,
+    );
+    mocks.subscribers.set(MEMBER_ID, {
+      memberId: MEMBER_ID,
+      fcmToken: full[full.length - 1],
+      fcmTokens: full,
+      lang: 'ja',
+    });
+    mocks.members.set(MEMBER_ID, { authMethod: 'device', deviceUid: 'device-1' });
+    const result = await registerEventVisitor(EVENT_ID, {
+      deviceUid: 'device-1',
+      fcmToken: 'new-token',
+      lang: 'ja',
+      now: NOW,
+    });
+    expect(result.ok).toBe(true);
+    expect(unsubscribedTopics('t0')).toEqual(
       SUPPORTED_LOCALES.map((locale) => localeTopic(EVENT_ID, locale)).sort(),
     );
-    // 新トークンは自分の言語以外から外れ、自分の言語に登録される
-    expect(unsubscribedTopics('new-token')).toEqual(
-      SUPPORTED_LOCALES.filter((locale) => locale !== 'ja')
-        .map((locale) => localeTopic(EVENT_ID, locale))
-        .sort(),
-    );
-    expect(mocks.subscribeToTopic.mock.calls).toEqual([
-      [['new-token'], localeTopic(EVENT_ID, 'ja')],
+    expect(mocks.subscribers.get(MEMBER_ID)?.fcmTokens).toEqual([
+      ...full.slice(1),
+      'new-token',
     ]);
+  });
+
+  it('再登録で入場用QRの保存内容を消さない', async () => {
+    mocks.subscribers.set(MEMBER_ID, {
+      memberId: MEMBER_ID,
+      fcmToken: 'token-1',
+      lang: 'ja',
+      admissionQrContent: 'qr-content',
+    });
+    mocks.members.set(MEMBER_ID, { authMethod: 'device', deviceUid: 'device-1' });
+    const result = await registerEventVisitor(EVENT_ID, {
+      deviceUid: 'device-1',
+      fcmToken: 'token-1',
+      lang: 'ja',
+      now: NOW,
+    });
+    expect(result.ok).toBe(true);
+    expect(mocks.subscribers.get(MEMBER_ID)?.admissionQrContent).toBe(
+      'qr-content',
+    );
   });
 
   it('同じトークン・同じ言語の再登録でも、他の言語のトピックから外して修復する', async () => {
