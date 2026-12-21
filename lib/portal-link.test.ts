@@ -180,6 +180,41 @@ describe('バッジの控え', () => {
     ).toBe(true);
   });
 
+  it('badgeSnapshotChanged はアイコンが変わったら件数が同じでも true', () => {
+    const next = {
+      unreadCount: 1,
+      couponCount: 0,
+      iconUrl: 'https://example.com/icon.png',
+    };
+    // 旧控え（iconUrl なし）はアイコン付きで送り直しになる
+    expect(badgeSnapshotChanged({ unreadCount: 1, couponCount: 0 }, next)).toBe(
+      true,
+    );
+    expect(
+      badgeSnapshotChanged(
+        { unreadCount: 1, couponCount: 0, iconUrl: 'https://example.com/old.png' },
+        next,
+      ),
+    ).toBe(true);
+    expect(
+      badgeSnapshotChanged(
+        { unreadCount: 1, couponCount: 0, iconUrl: 'https://example.com/icon.png' },
+        next,
+      ),
+    ).toBe(false);
+    expect(
+      parseBadgeSnapshot({
+        unreadCount: 1,
+        couponCount: 0,
+        iconUrl: 'https://example.com/icon.png',
+      }),
+    ).toEqual({
+      unreadCount: 1,
+      couponCount: 0,
+      iconUrl: 'https://example.com/icon.png',
+    });
+  });
+
   it('parseBadgeSnapshot は syncedDate を保持する', () => {
     expect(
       parseBadgeSnapshot({ unreadCount: 1, couponCount: 2, syncedDate: '2026-12-21' }),

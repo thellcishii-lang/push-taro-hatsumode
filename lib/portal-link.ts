@@ -82,7 +82,7 @@ async function readMemberBadges(
   const claims = await listClaimsByMember(event.id, memberId);
   const couponCount = claims.filter((c) => c.status === 'claimed').length;
   return {
-    badges: { unreadCount, couponCount },
+    badges: { unreadCount, couponCount, iconUrl: event.appIconUrl ?? '' },
     previous: parseBadgeSnapshot(sub.portalLinkSnapshot),
   };
 }
@@ -112,7 +112,10 @@ export async function syncUnifiedPortalTile(
     const sent = await upsertUnifiedPortalDestination(memberId, {
       destinationId: event.id,
       name: event.name,
-      iconUrl: '',
+      // タイルのアイコンは主催者が設定したアプリ用アイコン（参拝者
+      // ページのホーム画面アイコンと同じ画像）。未設定なら空で、
+      // ポータル側は文字タイルになる。
+      iconUrl: event.appIconUrl ?? '',
       themeColor: event.siteSettings?.themeColor ?? null,
       url: eventVisitorUrl(event.id),
       unreadCount: read.badges.unreadCount,
@@ -120,7 +123,13 @@ export async function syncUnifiedPortalTile(
     });
     if (!sent) return false;
     await subscriberRef(event.id, memberId)
-      .update({ portalLinkSnapshot: { ...read.badges, syncedDate: todayJst } })
+      .update({
+        portalLinkSnapshot: {
+          ...read.badges,
+          iconUrl: event.appIconUrl ?? '',
+          syncedDate: todayJst,
+        },
+      })
       .catch((error) =>
         console.warn('[portal-link] バッジ控えの保存に失敗:', error),
       );

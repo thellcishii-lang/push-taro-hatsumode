@@ -21,6 +21,8 @@ export const PORTAL_LINK_PRODUCT = 'hatsumode' as const;
 
 export const PORTAL_LINK_API_URL = 'https://push-taro.com/api/portal/link';
 export const PORTAL_SESSION_URL = 'https://push-taro.com/api/portal/session';
+/** 共通ポータルの画面そのもの（マイポータルに戻る導線の飛び先） */
+export const PORTAL_HOME_URL = 'https://push-taro.com/portal';
 
 /** 登録 API の upsert で送る参加先タイル（本家 LinkRequestDestination と同形） */
 export interface PortalLinkDestination {
@@ -75,6 +77,8 @@ export function unifiedPortalSessionUrl(identityKey: string): string {
 export interface PortalBadgeSnapshot {
   unreadCount: number;
   couponCount: number;
+  /** 前回送ったタイルアイコン URL。旧控えには無い */
+  iconUrl?: string;
   /** 最後に送信できた日（JST の YYYY-MM-DD）。旧控えには無い */
   syncedDate?: string;
 }
@@ -91,6 +95,7 @@ export function parseBadgeSnapshot(
   return {
     unreadCount: v.unreadCount,
     couponCount: v.couponCount,
+    ...(typeof v.iconUrl === 'string' ? { iconUrl: v.iconUrl } : {}),
     ...(typeof v.syncedDate === 'string' ? { syncedDate: v.syncedDate } : {}),
   };
 }
@@ -111,6 +116,10 @@ export function badgeSnapshotChanged(
     previous.unreadCount !== next.unreadCount ||
     previous.couponCount !== next.couponCount
   ) {
+    return true;
+  }
+  // アイコンが変わったら件数が同じでも送り直す（旧控えは未設定扱い）
+  if (next.iconUrl !== undefined && (previous.iconUrl ?? '') !== next.iconUrl) {
     return true;
   }
   if (todayJst && previous.syncedDate !== todayJst) return true;

@@ -148,6 +148,9 @@ function jsonResponse(body: unknown) {
 beforeEach(() => {
   // 言語切り替えテストが localStorage に残した選択を引き継がない
   window.localStorage.clear();
+  // ポータル入口のテストが残したセッション印と URL を引き継がない
+  window.sessionStorage.clear();
+  window.history.replaceState(null, '', `/e/${EVENT_ID}`);
   eventState.resetMode = 'full-daily';
   fixture.siteEnabled = true;
   fixture.chatVisible = true;
@@ -941,6 +944,30 @@ describe('参拝者トップの条件タイル（タイル完成形）', () => {
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
 
+    await act(async () => root.unmount());
+  });
+});
+
+describe('共通ポータルからの入口', () => {
+  it('ポータルから開かれたら「マイポータルに戻る」が出て、トークンは URL から消える', async () => {
+    window.history.replaceState(
+      null,
+      '',
+      `/e/${EVENT_ID}?from=portal&portal_handoff=test-token`,
+    );
+    const { container, root } = await renderPage();
+    const back = Array.from(container.querySelectorAll('a')).find((a) =>
+      (a.textContent ?? '').includes('マイポータルに戻る'),
+    );
+    expect(back, '戻り導線がある').toBeTruthy();
+    expect(back?.getAttribute('href')).toBe('https://push-taro.com/portal');
+    expect(window.location.search).not.toContain('portal_handoff');
+    await act(async () => root.unmount());
+  });
+
+  it('直接開いた場合は戻り導線が出ない', async () => {
+    const { container, root } = await renderPage();
+    expect(container.textContent).not.toContain('マイポータルに戻る');
     await act(async () => root.unmount());
   });
 });
