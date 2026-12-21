@@ -25,6 +25,9 @@ const mocks = vi.hoisted(() => {
     updateExhibitorProfile: vi.fn(),
     updateExhibitorChatComment: vi.fn(),
     updateExhibitorIntroSections: vi.fn(),
+    updateExhibitorCompany: vi.fn(),
+    updateExhibitorLpPage: vi.fn(),
+    updateAdvertiserPageStyle: vi.fn(),
     recordAiEditLog: vi.fn(),
     ExhibitorAccessError,
   };
@@ -62,9 +65,20 @@ vi.mock('@/lib/event-coupon', () => ({
     if (input.length > 2) throw new Error('紹介セクションは2段までです');
     return input;
   },
+  normalizeAdvertiserPageStyle: (input: unknown) => {
+    if (input === 'basic' || input === 'lp') return input;
+    throw new Error('ページの形の指定が不正です');
+  },
+  mergeExhibitorCompanyInput: (
+    current: Record<string, unknown>,
+    raw: Record<string, unknown>,
+  ) => ({ ...current, ...raw }),
   updateExhibitorIntroSections: mocks.updateExhibitorIntroSections,
   updateExhibitorProfile: mocks.updateExhibitorProfile,
   updateExhibitorChatComment: mocks.updateExhibitorChatComment,
+  updateExhibitorCompany: mocks.updateExhibitorCompany,
+  updateExhibitorLpPage: mocks.updateExhibitorLpPage,
+  updateAdvertiserPageStyle: mocks.updateAdvertiserPageStyle,
 }));
 vi.mock('@/lib/exhibitor-access', () => ({
   ExhibitorAccessError: mocks.ExhibitorAccessError,
@@ -88,6 +102,9 @@ const EXHIBITOR = {
   chatComment: '',
   imageUrl: null,
   introSections: [],
+  company: { overview: '', address: null, url: null, email: null, phone: null },
+  pageStyle: 'basic',
+  lpPage: null,
   email: 'exhibitor@example.com',
   hasAccessCode: true,
   lang: 'ja',
@@ -125,6 +142,9 @@ beforeEach(() => {
   mocks.updateExhibitorProfile.mockResolvedValue(undefined);
   mocks.updateExhibitorChatComment.mockResolvedValue(undefined);
   mocks.updateExhibitorIntroSections.mockResolvedValue(undefined);
+  mocks.updateExhibitorCompany.mockResolvedValue(undefined);
+  mocks.updateExhibitorLpPage.mockResolvedValue(undefined);
+  mocks.updateAdvertiserPageStyle.mockResolvedValue(undefined);
   mocks.recordAiEditLog.mockResolvedValue(undefined);
 });
 
@@ -150,6 +170,8 @@ describe('GET /api/ai/v1/events/[eventId]/exhibitors/[exhibitorId]', () => {
     const body = await response.json();
     expect(body.exhibitor.id).toBe(EXHIBITOR_ID);
     expect(body.exhibitor.email).toBe(EXHIBITOR.email);
+    // LP必須スロットの不足も一緒に出る
+    expect(body.lpMissing).toContain('キャッチコピー');
   });
 });
 
@@ -242,6 +264,45 @@ describe('PATCH /api/ai/v1/events/[eventId]/exhibitors/[exhibitorId]', () => {
       EVENT_ID,
       EXHIBITOR_ID,
       '今年もよろしく',
+    );
+  });
+
+  it('LP必須スロット不足のまま pageStyle を lp にすると 400 で保存しない', async () => {
+    const response = await PATCH(
+      request('PATCH', { pageStyle: 'lp' }),
+      params,
+    );
+    expect(response.status).toBe(400);
+    const body = await response.json();
+    expect(body.lpMissing).toContain('キャッチコピー');
+    expect(mocks.updateAdvertiserPageStyle).not.toHaveBeenCalled();
+    expect(mocks.recordAiEditLog).not.toHaveBeenCalled();
+  });
+
+  it('lpPage と pageStyle を同時に送れば変更後の状態で判定して保存する', async () => {
+    const response = await PATCH(
+      request('PATCH', {
+        lpPage: {
+          catchCopy: '焼きたて熱々',
+          shop: {
+            menuItems: [{ name: 'たこ焼き8個', price: 600, couponPrice: 500 }],
+            shopInfo: { hours: '9:00〜17:00', location: '境内・屋台エリア3番' },
+          },
+        },
+        pageStyle: 'lp',
+      }),
+      params,
+    );
+    expect(response.status).toBe(200);
+    expect(mocks.updateExhibitorLpPage).toHaveBeenCalledWith(
+      EVENT_ID,
+      EXHIBITOR_ID,
+      expect.objectContaining({ catchCopy: '焼きたて熱々' }),
+    );
+    expect(mocks.updateAdvertiserPageStyle).toHaveBeenCalledWith(
+      EVENT_ID,
+      EXHIBITOR_ID,
+      'lp',
     );
   });
 

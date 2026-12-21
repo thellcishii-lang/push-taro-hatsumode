@@ -25,6 +25,9 @@ import { getEvent } from './event-store';
 import { normalizeLocale, parseLocalizedTexts, pickLocalizedText, resolveLocale, type Locale } from './i18n';
 import { translateText } from './translate';
 import { uiText } from './ui-text';
+import { parseLpPage, type ExhibitorLpPage } from './event-lp-page';
+
+export type { ExhibitorLpPage } from './event-lp-page';
 
 // exhibitors / coupons はリセット・終了削除の対象外（個人情報を含まない台帳）。
 // 削除対象は EVENT_SUBCOLLECTIONS の4つ（subscribers/members/claims/redemptions）。
@@ -45,13 +48,16 @@ export function parseExhibitorKind(value: unknown): ExhibitorKind {
 }
 
 /**
- * 広告主ページの形（2026-12-12）。
+ * ページの形（2026-12-12 広告主で導入、2026-12-21 出店者へ拡大）。
  * - 'basic': ベーシック（今までの素朴な形。既定）。
- * - 'lp': LP風。部品（ヒーロー画像・紹介セクション・会社情報・
- *   広告・クーポン）の組み合わせで短いLPのように作り、表示にも
- *   動きを持たせる。自由なHTMLではなく部品の組み合わせまで。
- * 広告主本人が自分の画面で選び、連携したAIがこの選択を読んで
- * 作り分ける。未設定（旧ドキュメント）は 'basic' に倒す。
+ * - 'lp': LP風。LPスロット（lib/event-lp-page.ts。キャッチ・メニュー・
+ *   価格・店舗情報／魅力・プラン・アクセス・CTA）と部品（ヒーロー画像・
+ *   紹介セクション・会社情報・広告・クーポン）の組み合わせで短いLPの
+ *   ように作り、表示にも動きを持たせる。自由なHTMLではなく部品の
+ *   組み合わせまで。'lp' への切替には必須スロットの充足が要る
+ *   （missingLpSlots。API側のゲート）。
+ * 本人が自分の画面で選び、連携したAIがこの選択を読んで作り分ける。
+ * 未設定（旧ドキュメント）は 'basic' に倒す。
  */
 export type AdvertiserPageStyle = 'basic' | 'lp';
 
@@ -257,10 +263,17 @@ export interface EventExhibitor {
    */
   company: ExhibitorCompany;
   /**
-   * 広告主ページの形（ベーシック／LP風）。広告主本人が選び、
-   * 連携したAIが読んで作り分ける。未設定は 'basic'。
+   * ページの形（ベーシック／LP風）。本人が選び、連携したAIが読んで
+   * 作り分ける。未設定は 'basic'。LP風は広告主だけでなく出店者も
+   * 選べる（2026-12-21 LP風テンプレート）。
    */
   pageStyle: AdvertiserPageStyle;
+  /**
+   * LP風ページのスロット（キャッチ・メニュー・価格・店舗情報等。
+   * lib/event-lp-page.ts）。pageStyle が 'lp' のときに表示へ使う。
+   * 未設定（旧ドキュメント含む）は null。
+   */
+  lpPage: ExhibitorLpPage | null;
   /** 消込ログイン用メールアドレス。旧ドキュメント（Auth 方式時代）は null */
   email: string | null;
   /** アクセスコード（画面表記「パスワード」）が発行済みかどうか。
@@ -398,6 +411,7 @@ function mapExhibitor(
     ),
     company: parseExhibitorCompany(data.company),
     pageStyle: parseAdvertiserPageStyle(data.pageStyle),
+    lpPage: parseLpPage(data.lpPage, parseExhibitorKind(data.kind)),
     email:
       typeof data.email === 'string' && data.email ? data.email : null,
     hasAccessCode:
@@ -783,6 +797,18 @@ export async function updateExhibitorChatIconUrl(
     .update({ chatIconUrl });
 }
 
+/** LP風ページのスロットを保存する（null でクリア）。 */
+export async function updateExhibitorLpPage(
+  eventId: string,
+  exhibitorId: string,
+  lpPage: ExhibitorLpPage | null,
+): Promise<void> {
+  await eventRef(eventId)
+    .collection(EVENT_EXHIBITORS_COLLECTION)
+    .doc(exhibitorId)
+    .update({ lpPage });
+}
+
 /** お店ページの紹介セクション（画像＋文章）を保存する。 */
 export async function updateExhibitorIntroSections(
   eventId: string,
@@ -1004,6 +1030,7 @@ export async function createExhibitor(
     introSections: [],
     company: emptyExhibitorCompany(),
     pageStyle: 'basic',
+    lpPage: null,
     email,
     hasAccessCode: false,
     lang: resolveLocale(input.lang, event?.defaultLocale),

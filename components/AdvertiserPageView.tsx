@@ -16,7 +16,8 @@
 // 紹介セクション。お店ページ（ShopPageView）と同じく、素朴な形への
 // 統一は向きが逆だったため、2026-12-08 の E2E 指摘でヒーローの形に
 // 合わせ直した。
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+// pageStyle が 'lp' のときは LP風描画（AdvertiserLpPageView）へ
+// 渡し、ここではベーシックの形だけを描く。
 import type { Locale } from '@/lib/i18n';
 import { redeemText, uiText } from '@/lib/ui-text';
 import {
@@ -26,38 +27,7 @@ import {
   type PublicAd,
 } from '@/components/AdsPublic';
 import { PageBackLink, PageBar, PageHero } from '@/components/PageHero';
-
-/** LP風の段の出し方: スクロールで画面に入ったらふわっと出す。 */
-function LpReveal({ children }: { children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = useState(false);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || typeof IntersectionObserver === 'undefined') {
-      setVisible(true);
-      return;
-    }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          setVisible(true);
-          observer.disconnect();
-        }
-      },
-      { threshold: 0.12 },
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-  return (
-    <div
-      ref={ref}
-      className={`advertiser-lp-reveal${visible ? ' is-visible' : ''}`}
-    >
-      {children}
-    </div>
-  );
-}
+import AdvertiserLpPageView from '@/components/AdvertiserLpPageView';
 
 const COMPANY_LINK_STYLE: React.CSSProperties = {
   color: '#B3352B',
@@ -83,29 +53,36 @@ export default function AdvertiserPageView({
   hasLiveAd?: boolean;
 }) {
   const showAdsBlock = preview ? hasLiveAd && ad !== null : ad !== null;
-  // LP風（広告主本人の選択）だけ動きを付ける。ベーシックは今まで通り。
+  // LP風（広告主本人の選択）はLP描画へ。ベーシックは今まで通り。
   const lp = ad?.pageStyle === 'lp';
-  const wrap = (node: ReactNode, key?: number) =>
-    lp ? <LpReveal key={key}>{node}</LpReveal> : node;
+  // 中身の無い紹介セクション（画像も文章も無い）は出さない。
+  const introSections = (ad?.introSections ?? []).filter(
+    (section) => section.imageUrl || section.text.trim(),
+  );
   return (
     <main
       style={
         preview ? { ...adContainerStyle, minHeight: 'auto' } : adContainerStyle
       }
     >
-      {ad && (
+      {ad && lp && (
+        <AdvertiserLpPageView
+          eventId={eventId}
+          locale={locale}
+          eventName={eventName}
+          ad={ad}
+          preview={preview}
+          hasLiveAd={hasLiveAd}
+        />
+      )}
+      {ad && !lp && (
         <>
-          <div
-            className={lp ? 'advertiser-lp-hero' : undefined}
-            style={lp ? { overflow: 'hidden' } : undefined}
-          >
-            <PageHero
-              imageUrl={ad.imageUrl}
-              sub={eventName}
-              title={ad.advertiserName}
-              description={ad.company?.overview ?? ''}
-            />
-          </div>
+          <PageHero
+            imageUrl={ad.imageUrl}
+            sub={eventName}
+            title={ad.advertiserName}
+            description={ad.company?.overview ?? ''}
+          />
           <PageBar name={ad.advertiserName} sub={eventName} />
           <PageBackLink
             href={`/e/${eventId}/ads`}
@@ -130,29 +107,22 @@ export default function AdvertiserPageView({
           </p>
         </section>
       )}
-      {showAdsBlock &&
-        ad &&
-        wrap(
-          <>
-            <h2 style={{ fontSize: 16, fontWeight: 800, marginTop: 22 }}>
-              {uiText(locale, 'advertiserPageAds')}
-            </h2>
-            <AdCard
-              eventId={eventId}
-              ad={ad}
-              locale={locale}
-              linkless={preview}
-            />
-          </>,
-        )}
+      {!lp && showAdsBlock && ad && (
+        <>
+          <h2 style={{ fontSize: 16, fontWeight: 800, marginTop: 22 }}>
+            {uiText(locale, 'advertiserPageAds')}
+          </h2>
+          <AdCard eventId={eventId} ad={ad} locale={locale} linkless={preview} />
+        </>
+      )}
 
-      {ad?.company &&
+      {!lp &&
+        ad?.company &&
         (ad.company.overview ||
           ad.company.address ||
           ad.company.url ||
           ad.company.email ||
-          ad.company.phone) &&
-        wrap(
+          ad.company.phone) && (
           <section style={{ ...adCardStyle, padding: 18, marginTop: 16 }}>
             <h2 style={{ fontSize: 16, fontWeight: 800, margin: 0 }}>
               {redeemText(locale, 'companySectionTitle')}
@@ -233,14 +203,13 @@ export default function AdvertiserPageView({
                 )}
               </p>
             )}
-          </section>,
+          </section>
         )}
 
-      {ad && ad.introSections && ad.introSections.length > 0 && (
+      {!lp && ad && introSections.length > 0 && (
         <section style={{ marginTop: 16 }}>
-          {ad.introSections.map((section, index) =>
-            wrap(
-              <article
+          {introSections.map((section, index) => (
+            <article
               key={index}
               style={{ ...adCardStyle, overflow: 'hidden', marginTop: index === 0 ? 0 : 14 }}
             >
@@ -265,10 +234,8 @@ export default function AdvertiserPageView({
                   {section.text}
                 </p>
               )}
-              </article>,
-              index,
-            ),
-          )}
+            </article>
+          ))}
         </section>
       )}
     </main>

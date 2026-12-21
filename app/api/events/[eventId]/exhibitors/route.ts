@@ -13,13 +13,21 @@ import {
   getExhibitor,
   listExhibitors,
   mergeExhibitorCompanyInput,
+  normalizeAdvertiserPageStyle,
   normalizeExhibitorImageUrl,
   normalizeIntroSectionsInput,
   parseExhibitorKind,
+  updateAdvertiserPageStyle,
   updateExhibitorCompany,
   updateExhibitorIntroSections,
+  updateExhibitorLpPage,
   type ExhibitorCompany,
 } from '@/lib/event-coupon';
+import {
+  missingLpSlots,
+  normalizeLpPageInput,
+  type ExhibitorLpPage,
+} from '@/lib/event-lp-page';
 import {
   ExhibitorAccessError,
   deleteExhibitorByOrganizer,
@@ -85,10 +93,19 @@ export async function POST(
       id: result.exhibitorId,
       kind: parseExhibitorKind(body.kind),
       name: name.trim(),
+      description: '',
+      chatComment: '',
+      chatIconUrl: null,
+      imageUrl,
+      introSections: [],
+      company: { overview: '', address: null, url: null, email: null, phone: null },
+      pageStyle: 'basic' as const,
+      lpPage: null,
       email: result.email,
       hasAccessCode: true,
       lang: guard.event.defaultLocale,
       billingSuspended: false,
+      couponPaid: false,
     };
     // コード自体はレスポンスに含めない（メールでのみ出店者に渡る）。
     // メール送信の成否は mailSent で返す（失敗しても登録は成立しているので、
@@ -206,6 +223,59 @@ export async function PATCH(
     }
   }
 
+  // LP風ページのスロットとページの形が来ていれば、先に検証し、
+  // 変更後の状態でLP必須スロットのゲートを通す（AI編集APIと同じ判定）。
+  let lpPage: ExhibitorLpPage | null = null;
+  const touchesLpPage = body.lpPage !== undefined;
+  if (touchesLpPage) {
+    try {
+      lpPage = normalizeLpPageInput(body.lpPage, kind);
+    } catch (e) {
+      return NextResponse.json(
+        { error: e instanceof Error ? e.message : '入力が不正です' },
+        { status: 400 },
+      );
+    }
+  }
+  let pageStyle: ReturnType<typeof normalizeAdvertiserPageStyle> | null =
+    null;
+  if (body.pageStyle !== undefined) {
+    try {
+      pageStyle = normalizeAdvertiserPageStyle(body.pageStyle);
+    } catch (e) {
+      return NextResponse.json(
+        { error: e instanceof Error ? e.message : '入力が不正です' },
+        { status: 400 },
+      );
+    }
+  }
+  if (touchesLpPage || pageStyle) {
+    const current = await getExhibitor(eventId, exhibitorId);
+    if (!current) {
+      return NextResponse.json(
+        { error: '出店者が見つかりません' },
+        { status: 404 },
+      );
+    }
+    const nextPageStyle = pageStyle ?? current.pageStyle;
+    if (nextPageStyle === 'lp') {
+      const lpMissing = missingLpSlots(
+        touchesLpPage ? lpPage : current.lpPage,
+        kind,
+        company ?? current.company,
+      );
+      if (lpMissing.length > 0) {
+        return NextResponse.json(
+          {
+            error: `LP風ページにするには必須項目が不足しています: ${lpMissing.join('、')}。不足分を埋めてからLP風にしてください。`,
+            lpMissing,
+          },
+          { status: 400 },
+        );
+      }
+    }
+  }
+
   try {
     const result = await updateExhibitorByOrganizer({
       eventId,
@@ -220,6 +290,12 @@ export async function PATCH(
     }
     if (company) {
       await updateExhibitorCompany(eventId, exhibitorId, company);
+    }
+    if (touchesLpPage) {
+      await updateExhibitorLpPage(eventId, exhibitorId, lpPage);
+    }
+    if (pageStyle) {
+      await updateAdvertiserPageStyle(eventId, exhibitorId, pageStyle);
     }
     const exhibitors = await listExhibitors(eventId);
     const exhibitor = exhibitors.find((e) => e.id === result.exhibitorId) ?? null;

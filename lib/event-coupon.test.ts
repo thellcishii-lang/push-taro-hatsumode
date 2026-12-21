@@ -173,6 +173,7 @@ describe('visibleCatalogCoupons（課金停止中の出店者をカタログか�
     introSections: [],
     company: { overview: '', address: null, url: null, email: null, phone: null },
     pageStyle: 'basic',
+    lpPage: null,
     email: `${id}@example.com`,
     hasAccessCode: true,
     lang: 'ja',

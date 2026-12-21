@@ -52,6 +52,20 @@ beforeEach(() => {
     description: '紹介文',
     imageUrl: null,
     introSections: INTRO_SECTIONS,
+    pageStyle: 'lp',
+    lpPage: {
+      catchCopy: '焼きたて熱々',
+      shop: {
+        sellingPoints: [],
+        menuItems: [
+          { name: 'たこ焼き8個', description: '', price: 600, couponPrice: 500, imageUrl: null, badge: '' },
+        ],
+        story: null,
+        galleryImages: [],
+        shopInfo: { hours: '9:00〜17:00', location: '境内', access: '', payment: '', period: '' },
+      },
+      advertiser: null,
+    },
     billingSuspended: false,
   });
   mocks.getEvent.mockResolvedValue({
@@ -77,6 +91,10 @@ describe('GET /api/events/[eventId]/exhibitors/[exhibitorId]', () => {
     expect(response.status).toBe(200);
     const body = await response.json();
     expect(body.exhibitor.introSections).toEqual(INTRO_SECTIONS);
+    // LP風ページの形とスロットも公開ペイロードに入る
+    expect(body.exhibitor.pageStyle).toBe('lp');
+    expect(body.exhibitor.lpPage.catchCopy).toBe('焼きたて熱々');
+    expect(body.exhibitor.lpPage.shop.menuItems[0].price).toBe(600);
     // 非公開項目は出ない
     expect(body.exhibitor).not.toHaveProperty('email');
     expect(body.exhibitor).not.toHaveProperty('accessCode');
