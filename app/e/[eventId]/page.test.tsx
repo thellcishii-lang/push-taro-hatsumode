@@ -505,7 +505,7 @@ describe('参拝者トップのセクションタイル', () => {
     });
   }
 
-  it('タイルは チャット→取得済みクーポン→クーポンカタログ→お知らせ→行事予定→言語 の順に並ぶ', async () => {
+  it('タイルは チャット→取得済みクーポン→クーポンカタログ→お知らせ→行事予定→言語→引き継ぎ・連携 の順に並ぶ', async () => {
     seedSections();
     const { container, root } = await renderPage();
 
@@ -519,6 +519,7 @@ describe('参拝者トップのセクションタイル', () => {
       'お知らせ',
       '行事予定',
       '言語',
+      '引き継ぎ・連携',
     ];
     let lastIndex = -1;
     for (const label of order) {
@@ -687,6 +688,30 @@ describe('参拝者トップのセクションタイル', () => {
     await act(async () => root.unmount());
   });
 
+  it('引き継ぎ・連携は言語タイルとは別で、押すと連携カードとポータル入口が出る', async () => {
+    const { container, root } = await renderPage();
+
+    // 上部の「連携」ピルは無い（ポータル入口は引き継ぎ・連携の中へ移した）
+    const portalPill = Array.from(container.querySelectorAll('a')).find(
+      (a) => a.textContent === '連携',
+    );
+    expect(portalPill).toBeFalsy();
+
+    // 言語タイルを開いても連携カードは出ない
+    await click(findTile(container, '言語'));
+    expect(container.querySelector('[role="switch"]')).toBeNull();
+
+    // 引き継ぎ・連携タイルを開くとカードとポータル入口が出る
+    await click(findTile(container, '引き継ぎ・連携'));
+    expect(container.querySelector('[role="switch"]')).not.toBeNull();
+    const portalEntry = Array.from(container.querySelectorAll('a')).find(
+      (a) => a.textContent === '共通ポータルを開く',
+    );
+    expect(portalEntry).toBeTruthy();
+
+    await act(async () => root.unmount());
+  });
+
   it('おみくじが有効ならタイルが出て、押すと開閉する', async () => {
     fixture.omikujiEnabled = true;
     const { container, root } = await renderPage();
@@ -784,14 +809,14 @@ describe('参拝者トップの条件タイル（タイル完成形）', () => {
     await act(async () => root.unmount());
   });
 
-  it('条件が揃うと12タイルが決まった順序で並び、全タイルの高さが112pxでそろう', async () => {
+  it('条件が揃うと13タイルが決まった順序で並び、全タイルの高さが112pxでそろう', async () => {
     seedAll();
     const { container, root } = await renderPage();
 
     const row = tileRow(container);
     expect(row).not.toBeNull();
     const tiles = Array.from(row!.children) as HTMLElement[];
-    expect(tiles.length).toBe(12);
+    expect(tiles.length).toBe(13);
     const order = [
       'チャット',
       'ご案内',
@@ -805,6 +830,7 @@ describe('参拝者トップの条件タイル（タイル完成形）', () => {
       'ガチャ',
       '入場用QR',
       '言語',
+      '引き継ぎ・連携',
     ];
     const labels = tiles.map((el) => el.textContent ?? '');
     let lastIndex = -1;

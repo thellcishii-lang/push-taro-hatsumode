@@ -21,6 +21,7 @@ import {
 import { createThemePost, listThemePosts } from '@/lib/event-site-pages';
 import { enqueueThemePostForSocial } from '@/lib/event-social';
 import { listBlockedOtherMemberIds } from '@/lib/member-friend-store';
+import { recordMemberDisplayName } from '@/lib/member-display-name';
 
 export const dynamic = 'force-dynamic';
 
@@ -151,6 +152,15 @@ export async function POST(
     );
   }
   if (exhibitorName) input = { ...input, name: exhibitorName };
+
+  // 名前入力は正本へ書き戻し、友達一覧などへも反映させる（参拝者のみ）
+  if (!exhibitorName) {
+    await recordMemberDisplayName({
+      eventId,
+      memberId: authorId,
+      name: input.name,
+    });
+  }
 
   const post = await createThemePost(eventId, authorId, input);
 

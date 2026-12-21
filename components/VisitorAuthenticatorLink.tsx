@@ -5,7 +5,7 @@
 //
 // 本家（Push-taro本体）の AuthenticatorLink と同じ作法:
 //   - トグル1つ＋認証画面（モーダル）1つに統一する。
-//       初めての人 … QRコード表示＋6桁コード入力 → 連携が付く
+//       初めての人 … Authenticatorアプリで開く（otpauth）＋6桁コード入力 → 連携が付く
 //       機種変更の人 … 復旧ID＋6桁コード入力 → 以前の情報が移動して蘇る
 //   - オフにする = 連携の解除（確認を挟み、サーバー側の種を削除する）
 //   - 連携は任意。登録フローには干渉しない（認証の初期化は操作時にだけ行う）。
@@ -28,7 +28,6 @@
 //     サーバー側がポータルへ回す）。
 import { useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
-import { QRCodeSVG } from 'qrcode.react';
 import { auth } from '@/lib/firebase-client';
 import { ensureVisitorUser } from '@/lib/visitor-session';
 import { uiText } from '@/lib/ui-text';
@@ -108,6 +107,8 @@ export function VisitorAuthenticatorLink({ locale, mode }: Props) {
   const [branch, setBranch] = useState<Branch>(mode === 'unregistered' ? 'recover' : 'link');
   const [setup, setSetup] = useState<{ recoveryId: string; otpauthUri: string; secretBase32: string } | null>(null);
   const [secretCopied, setSecretCopied] = useState(false);
+  const [recoveryCopied, setRecoveryCopied] = useState(false);
+  const [justLinkedId, setJustLinkedId] = useState<string | null>(null);
   const [linkCode, setLinkCode] = useState('');
   const [recoverId, setRecoverId] = useState('');
   const [recoverCode, setRecoverCode] = useState('');
@@ -186,6 +187,7 @@ export function VisitorAuthenticatorLink({ locale, mode }: Props) {
   const openAuthModal = () => {
     setError('');
     setDoneMessage('');
+    setJustLinkedId(null);
     setRecovered(false);
     setBranch(mode === 'unregistered' ? 'recover' : 'link');
     setModalOpen(true);
@@ -229,6 +231,17 @@ export function VisitorAuthenticatorLink({ locale, mode }: Props) {
     }
   };
 
+  // 復旧IDのコピー（連携済み表示から。失敗時は表示中のテキストを選択してもらう）
+  const handleCopyRecoveryId = async (id: string) => {
+    try {
+      await navigator.clipboard.writeText(id);
+      setRecoveryCopied(true);
+      setTimeout(() => setRecoveryCopied(false), 2000);
+    } catch {
+      setRecoveryCopied(false);
+    }
+  };
+
   const handleConfirmLink = async () => {
     setBusy(true);
     setError('');
@@ -236,6 +249,7 @@ export function VisitorAuthenticatorLink({ locale, mode }: Props) {
       const data = await callApi('/api/authenticator/confirm', { code: linkCode });
       setLinkState('on');
       setLinkedRecoveryId(data.recoveryId || setup?.recoveryId || null);
+      setJustLinkedId(data.recoveryId || setup?.recoveryId || null);
       setDoneMessage(t('authLinkDone'));
     } catch (err: any) {
       setError(err.message);
@@ -304,7 +318,8 @@ export function VisitorAuthenticatorLink({ locale, mode }: Props) {
     setLinkCode('');
     setRecoverCode('');
     setError('');
-    // 連携が付かなかった場合は、次に開いた時に QR を発行し直す
+    setJustLinkedId(null);
+    // 連携が付かなかった場合は、次に開いた時に連携の種を発行し直す
     if (linkState !== 'on') setSetup(null);
     // 引き継ぎ後は本人キーが切り替わっているため、画面を読み直して
     // 登録状態の判定からやり直す
@@ -317,6 +332,13 @@ export function VisitorAuthenticatorLink({ locale, mode }: Props) {
   const portalUrl = memberId
     ? unifiedPortalSessionUrl(memberId)
     : 'https://push-taro.com/portal';
+
+  // iOS は otpauth リンクを標準の「パスワード」アプリで開くため、
+  // Authenticator への登録はセットアップキー入力を主案内にする。
+  const isIos =
+    typeof navigator !== 'undefined' &&
+    (/iPhone|iPad|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
 
   return (
     <div style={cardStyle}>
@@ -350,16 +372,6 @@ export function VisitorAuthenticatorLink({ locale, mode }: Props) {
                   ? t('authStatusOn')
                   : t('authStatusOff')}
           </span>
-          {locallyLinked && linkedRecoveryId && (
-            <p style={{ fontSize: 11, color: '#94a3b8', margin: '4px 0 0' }}>
-              {t('authRecoveryIdLine', { id: linkedRecoveryId })}
-            </p>
-          )}
-          {portalOnlyLinked && portalRecoveryId && (
-            <p style={{ fontSize: 11, color: '#94a3b8', margin: '4px 0 0' }}>
-              {t('authRecoveryIdLine', { id: portalRecoveryId })}
-            </p>
-          )}
         </div>
         <button
           type="button"
@@ -396,6 +408,61 @@ export function VisitorAuthenticatorLink({ locale, mode }: Props) {
           />
         </button>
       </div>
+
+      {/* 連携済み: 復旧IDは機種変更時に要るので、大きく出して控えてもらう */}
+      {((locallyLinked && linkedRecoveryId) ||
+        (portalOnlyLinked && portalRecoveryId)) && (
+        <div
+          style={{
+            backgroundColor: '#fdf3f2',
+            padding: 14,
+            borderRadius: 14,
+            marginTop: 12,
+            textAlign: 'center',
+          }}
+        >
+          <p
+            style={{
+              fontFamily: 'monospace',
+              fontWeight: 800,
+              fontSize: 20,
+              letterSpacing: 2,
+              color: '#1e293b',
+              margin: '0 0 6px',
+              wordBreak: 'break-all',
+            }}
+          >
+            {t('authRecoveryIdLine', {
+              id: (locallyLinked ? linkedRecoveryId : portalRecoveryId) ?? '',
+            })}
+          </p>
+          <p style={{ fontSize: 12, color: '#475569', margin: '0 0 10px' }}>
+            {t('authRecoveryIdKeepNote')}
+          </p>
+          <button
+            type="button"
+            onClick={() =>
+              void handleCopyRecoveryId(
+                (locallyLinked ? linkedRecoveryId : portalRecoveryId) ?? '',
+              )
+            }
+            style={{
+              ...primaryButtonStyle,
+              width: 'auto',
+              padding: '10px 20px',
+              fontSize: 13,
+            }}
+          >
+            {recoveryCopied ? t('authCopied') : t('authCopy')}
+          </button>
+          <p style={{ fontSize: 11, color: '#475569', lineHeight: 1.7, margin: '12px 0 0' }}>
+            {t('authRecoveryNeedsBoth')}
+          </p>
+          <p style={{ fontSize: 11, color: '#94a3b8', lineHeight: 1.7, margin: '6px 0 0' }}>
+            {t('authAuthenticatorSyncNote')}
+          </p>
+        </div>
+      )}
 
       {/* ポータル連携済み: 製品側の手順は出さず、ポータルへの入口だけ出す */}
       {portalOnlyLinked && (
@@ -479,6 +546,51 @@ export function VisitorAuthenticatorLink({ locale, mode }: Props) {
               <div style={{ textAlign: 'center' }}>
                 <div style={{ fontSize: 38, marginBottom: 10 }}>✅</div>
                 <p style={{ fontSize: 14, fontWeight: 700, color: '#1e293b', margin: '0 0 16px' }}>{doneMessage}</p>
+                {justLinkedId && (
+                  <div
+                    style={{
+                      backgroundColor: '#fdf3f2',
+                      padding: 16,
+                      borderRadius: 16,
+                      marginBottom: 16,
+                    }}
+                  >
+                    <p
+                      style={{
+                        fontFamily: 'monospace',
+                        fontWeight: 800,
+                        fontSize: 22,
+                        letterSpacing: 2,
+                        color: '#1e293b',
+                        margin: '0 0 8px',
+                        wordBreak: 'break-all',
+                      }}
+                    >
+                      {t('authRecoveryIdLine', { id: justLinkedId })}
+                    </p>
+                    <p style={{ fontSize: 12.5, fontWeight: 700, color: '#1e293b', lineHeight: 1.7, margin: '0 0 6px' }}>
+                      {t('authRecoveryIdKeepNote')}
+                    </p>
+                    <p style={{ fontSize: 12, color: '#475569', lineHeight: 1.7, margin: '0 0 12px' }}>
+                      {t('authSaveScreenshotNote')}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyRecoveryId(justLinkedId)}
+                      style={{
+                        ...primaryButtonStyle,
+                        width: 'auto',
+                        padding: '10px 20px',
+                        fontSize: 13,
+                      }}
+                    >
+                      {recoveryCopied ? t('authCopied') : t('authCopy')}
+                    </button>
+                    <p style={{ fontSize: 11, color: '#94a3b8', lineHeight: 1.7, margin: '12px 0 0' }}>
+                      {t('authAuthenticatorSyncNote')}
+                    </p>
+                  </div>
+                )}
                 <button onClick={closeModal} style={primaryButtonStyle}>
                   {t('authClose')}
                 </button>
@@ -524,6 +636,19 @@ export function VisitorAuthenticatorLink({ locale, mode }: Props) {
 
                 {branch === 'link' ? (
                   <div>
+                    <ol
+                      style={{
+                        fontSize: 12.5,
+                        color: '#1e293b',
+                        lineHeight: 1.8,
+                        margin: '0 0 12px',
+                        paddingLeft: 20,
+                      }}
+                    >
+                      <li>{t('authStep1')}</li>
+                      <li>{t('authStep2')}</li>
+                      <li>{t('authStep3')}</li>
+                    </ol>
                     <p style={{ fontSize: 12, color: '#475569', lineHeight: 1.7, margin: '0 0 12px' }}>
                       {t('authLinkIntro')}
                     </p>
@@ -543,7 +668,7 @@ export function VisitorAuthenticatorLink({ locale, mode }: Props) {
                         <a
                           href={setup.otpauthUri}
                           style={{
-                            ...primaryButtonStyle,
+                            ...(isIos ? ghostButtonStyle : primaryButtonStyle),
                             display: 'block',
                             textAlign: 'center',
                             textDecoration: 'none',
@@ -554,11 +679,8 @@ export function VisitorAuthenticatorLink({ locale, mode }: Props) {
                           {t('authOpenAppButton')}
                         </a>
                         <p style={{ textAlign: 'center', fontSize: 11, color: '#94a3b8', margin: '0 0 12px' }}>
-                          {t('authOpenAppBody')}
+                          {isIos ? t('authIosNote') : t('authOpenAppBody')}
                         </p>
-                        <div style={{ backgroundColor: '#fdf3f2', padding: 16, borderRadius: 16, textAlign: 'center', marginBottom: 12 }}>
-                          <QRCodeSVG value={setup.otpauthUri} size={176} />
-                        </div>
                         <p style={{ textAlign: 'center', fontSize: 12, color: '#64748b', margin: '0 0 4px' }}>
                           {t('authRecoveryIdCaption')}
                         </p>
@@ -579,14 +701,10 @@ export function VisitorAuthenticatorLink({ locale, mode }: Props) {
                             type="button"
                             onClick={handleCopySecret}
                             style={{
-                              padding: '8px 16px',
-                              backgroundColor: '#ffffff',
-                              border: '1px solid #f0c6c0',
-                              color: ACCENT,
-                              fontSize: 12,
-                              fontWeight: 700,
-                              borderRadius: 9,
-                              cursor: 'pointer',
+                              ...primaryButtonStyle,
+                              width: 'auto',
+                              padding: '10px 20px',
+                              fontSize: 13,
                             }}
                           >
                             {secretCopied ? t('authCopied') : t('authCopy')}
@@ -620,8 +738,11 @@ export function VisitorAuthenticatorLink({ locale, mode }: Props) {
                   </div>
                 ) : (
                   <div>
-                    <p style={{ fontSize: 12, color: '#475569', lineHeight: 1.7, margin: '0 0 12px' }}>
+                    <p style={{ fontSize: 12, color: '#475569', lineHeight: 1.7, margin: '0 0 8px' }}>
                       {t('authRecoverIntro')}
+                    </p>
+                    <p style={{ fontSize: 12.5, fontWeight: 700, color: '#92400e', lineHeight: 1.7, margin: '0 0 12px' }}>
+                      {t('authRecoverMoveNote')}
                     </p>
                     <p style={{ fontSize: 11, color: '#94a3b8', lineHeight: 1.7, margin: '0 0 12px' }}>
                       {t('authPortalRecoverNote')}

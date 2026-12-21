@@ -16,6 +16,7 @@ import {
   destinationsForPost,
   parseSocialPostInput,
 } from '@/lib/event-social';
+import { recordMemberDisplayName } from '@/lib/member-display-name';
 
 export const dynamic = 'force-dynamic';
 
@@ -90,6 +91,15 @@ export async function POST(
       },
       { status: 429 },
     );
+  }
+
+  // 名前入力は正本へ書き戻し、友達一覧などへも反映させる（参拝者のみ）
+  if (auth.poster.kind !== 'exhibitor') {
+    await recordMemberDisplayName({
+      eventId,
+      memberId: auth.poster.memberId,
+      name: authorName,
+    });
   }
 
   const post = await createVisitorSocialPost(db, eventId, {
