@@ -24,8 +24,14 @@
 import { useState } from 'react';
 import type { Locale } from '@/lib/i18n';
 import { uiText } from '@/lib/ui-text';
+import {
+  hasShopLpContent,
+  type ExhibitorLpPage,
+} from '@/lib/event-lp-page';
+import type { AdvertiserPageStyle } from '@/lib/event-coupon';
 import { adCardStyle, adContainerStyle } from '@/components/AdsPublic';
 import { PageBackLink, PageBar, PageHero } from '@/components/PageHero';
+import ShopLpPageView from '@/components/ShopLpPageView';
 import {
   redeemEntryTileIconStyle,
   redeemEntryTileStyle,
@@ -37,6 +43,10 @@ export interface ShopPageExhibitor {
   description: string;
   imageUrl: string | null;
   introSections?: { imageUrl: string | null; text: string }[];
+  /** ページの形（ベーシック／LP風）。公開APIが返す。未設定はベーシック。 */
+  pageStyle?: AdvertiserPageStyle;
+  /** LP風ページのスロット（lib/event-lp-page.ts）。未設定は null。 */
+  lpPage?: ExhibitorLpPage | null;
 }
 
 export interface ShopPageCoupon {
@@ -101,6 +111,10 @@ export default function ShopPageView({
   const chatVisible = Boolean(
     chatInfo?.visible && (chatInfo.inquiryAvailable || chatInfo.openAvailable),
   );
+  // LP風（本人の選択、またはLPスロットに中身がある）はLP描画へ。
+  const isLp =
+    exhibitor !== null &&
+    (exhibitor.pageStyle === 'lp' || hasShopLpContent(exhibitor.lpPage));
   // クーポンは参拝者トップのセクションタイルと同じ作法で畳む
   // （既定は閉じた状態、タイルを押すと下に展開する）。
   const [couponsOpen, setCouponsOpen] = useState(false);
@@ -122,7 +136,18 @@ export default function ShopPageView({
           </h2>
         </section>
       )}
-      {exhibitor && (
+      {exhibitor && isLp && (
+        <ShopLpPageView
+          eventId={eventId}
+          locale={locale}
+          eventName={eventName}
+          exhibitor={exhibitor}
+          coupons={coupons}
+          chatInfo={chatInfo}
+          preview={preview}
+        />
+      )}
+      {exhibitor && !isLp && (
         <>
           <PageHero
             imageUrl={exhibitor.imageUrl}

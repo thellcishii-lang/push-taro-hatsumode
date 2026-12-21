@@ -79,10 +79,14 @@ export async function POST(
       chatIconUrl: null,
       imageUrl: null,
       introSections: [],
+      company: { overview: '', address: null, url: null, email: null, phone: null },
+      pageStyle: 'basic' as const,
+      lpPage: null,
       email: result.email,
       hasAccessCode: true,
       lang: guard.event.defaultLocale,
       billingSuspended: false,
+      couponPaid: false,
     };
     // 履歴の要約にはパスワードを含めない（台帳に平文を残さない）。
     const summary = `出店者を登録しました（「${exhibitor.name}」・${result.email}）`;

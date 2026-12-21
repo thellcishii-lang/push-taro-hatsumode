@@ -124,6 +124,26 @@ describe('buildAiEditGuide（接続ガイド本文）', () => {
     expect(guide).not.toContain('クーポンはこのキーでは扱いません');
   });
 
+  it('LP風ページのスロット仕様が入っている', () => {
+    const guide = buildAiEditGuide('https://example.com');
+    // スロット表と必須・任意の区別
+    expect(guide).toContain('LP風ページのスロット（lpPage）');
+    expect(guide).toContain('shop.menuItems[]');
+    expect(guide).toContain('advertiser.benefits[]');
+    expect(guide).toContain('advertiser.plans[]');
+    expect(guide).toContain('必須（価格つき1件以上）');
+    // 不足は本人に質問して埋める・推測で作らない決め
+    expect(guide).toContain('不足は本人に質問して埋める');
+    expect(guide).toContain('推測で作らず');
+    expect(guide).toContain('lpMissing');
+    // クーポンの価格表示の標準（元価格・期間・条件）
+    expect(guide).toContain('元価格・有効期間・条件');
+    // 空の任意スロットは自動で非表示
+    expect(guide).toContain('空の任意スロットは自動で非表示');
+    // 主催者章にも lpPage / pageStyle の案内がある
+    expect(guide).toContain('LP風ページのスロット `lpPage`');
+  });
+
   it('サイトの色（colors）の案内が入っている', () => {
     const guide = buildAiEditGuide('https://example.com');
     expect(guide).toContain('colors');

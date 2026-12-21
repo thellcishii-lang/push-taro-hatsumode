@@ -37,6 +37,7 @@ import {
   type AdvertiserPageStyle,
   type ExhibitorKind,
 } from './event-coupon';
+import { parseLpPage, type ExhibitorLpPage } from './event-lp-page';
 import { isHttpsUrl, type EventConfig } from './event';
 import { findOrganizerByOwnerUid } from './organizers';
 import { translateText } from './translate';
@@ -399,6 +400,8 @@ export interface PublicAd {
   introSections: ExhibitorIntroSection[];
   /** 広告主ページの形（ベーシック／LP風）。LP風は動き付きで出す。 */
   pageStyle: AdvertiserPageStyle;
+  /** LP風ページのスロット（lib/event-lp-page.ts）。未設定は null。 */
+  lpPage: ExhibitorLpPage | null;
 }
 
 export interface PublicAdCandidate {
@@ -412,6 +415,8 @@ export interface PublicAdCandidate {
   introSections: ExhibitorIntroSection[];
   /** 広告主ページの形（公開用）。 */
   pageStyle: AdvertiserPageStyle;
+  /** LP風ページのスロット（公開用）。未設定は null。 */
+  lpPage: ExhibitorLpPage | null;
   /** 公開一覧に載る出店者かどうか（課金停止でない） */
   listed: boolean;
   paymentStatus: AdPlacementStatus | null;
@@ -458,6 +463,7 @@ export function selectPublicAds(
       company: candidate.company,
       introSections: candidate.introSections,
       pageStyle: candidate.pageStyle,
+      lpPage: candidate.lpPage,
       coupon:
         candidate.ad.live!.coupon && candidate.ad.couponId && candidate.couponActive
           ? {
@@ -958,6 +964,7 @@ export async function listPublicAds(eventId: string): Promise<PublicAd[]> {
       company: parseExhibitorCompany(doc.data().company),
       introSections: parseIntroSections(doc.data().introSections, kind),
       pageStyle: parseAdvertiserPageStyle(doc.data().pageStyle),
+      lpPage: parseLpPage(doc.data().lpPage, kind),
       listed: doc.data().billingSuspended !== true,
       paymentStatus: placements.get(doc.id)?.status ?? null,
       couponActive: ad.couponId
@@ -1014,6 +1021,8 @@ export interface AdminAdvertiserEntry {
   company: ExhibitorCompany;
   /** 広告主ページの形（ベーシック／LP風。一覧のバッジ表示用）。 */
   pageStyle: AdvertiserPageStyle;
+  /** LP風ページのスロット（編集フォーム・プレビューの初期値）。未設定は null。 */
+  lpPage: ExhibitorLpPage | null;
   /** 広告の状態（未申請 / 承認待ち / 掲載中・承認済み） */
   adStatus: ShopAdStatus;
   /** ログインできるかどうか（広告主応募の支払い待ちは false） */
@@ -1057,6 +1066,7 @@ export async function listAdvertisersForAdmin(
       introSections: parseIntroSections(doc.data().introSections, 'advertiser'),
       company: parseExhibitorCompany(doc.data().company),
       pageStyle: parseAdvertiserPageStyle(doc.data().pageStyle),
+      lpPage: parseLpPage(doc.data().lpPage, 'advertiser'),
       adStatus: adStatusOf(parseShopAd(doc.data().ad)),
       loginEnabled: doc.data().loginEnabled !== false,
       placement: placements.get(doc.id) ?? null,

@@ -1,8 +1,10 @@
 // app/api/events/[eventId]/exhibitor-me/route.ts
 // 出店者画面用: 出店者セッション（カスタムトークン）の所属出店者を返す。
 // PATCH は出店者本人の表示言語の変更と、出店者ページのプロフィール
-// （紹介文・写真URL・紹介セクション）、チャット用ひとこと・
-// チャット用アイコンの保存。
+// （紹介文・写真URL・紹介セクション・ページの形・LP風ページの
+// スロット）、チャット用ひとこと・チャット用アイコンの保存。
+// pageStyle を 'lp' にするときはLP必須スロットのゲートを通す
+// （AI編集APIと同じ判定）。
 // どれかだけの更新もできる。
 // 認可はトークンのクレーム（eventId / exhibitorId）が正本で、ドキュメントの
 // 存在も確認する。旧方式の Auth アカウント（authUid）照合は廃止した。
@@ -21,8 +23,14 @@ import {
   updateExhibitorChatIconUrl,
   updateExhibitorIntroSections,
   updateExhibitorLanguage,
+  updateExhibitorLpPage,
   updateExhibitorProfile,
 } from '@/lib/event-coupon';
+import {
+  missingLpSlots,
+  normalizeLpPageInput,
+  type ExhibitorLpPage,
+} from '@/lib/event-lp-page';
 import type { ExhibitorIntroSection } from '@/lib/event-coupon';
 import type { EventExhibitor } from '@/lib/event-coupon';
 import { isLocale } from '@/lib/i18n';
@@ -167,26 +175,51 @@ export async function PATCH(
     updated = { ...updated, introSections };
   }
 
-  // 広告主ページの形（ベーシック／LP風）。広告主本人の選択で、
-  // 連携したAIが読んで作り分ける。出店者には無い項目。
-  if (body.pageStyle !== undefined) {
-    if (exhibitor.kind !== 'advertiser') {
-      return NextResponse.json(
-        { error: 'ページの形は広告主だけが選べます' },
-        { status: 400 },
-      );
-    }
+  // ページの形（ベーシック／LP風）とLP風ページのスロット。
+  // 本人の選択で、連携したAIが読んで作り分ける。出店者・広告主とも
+  // 選べる。'lp' にするときは必須スロットがそろっていないと断る
+  // （同じリクエストの lpPage は変更後の状態として判定に数える）。
+  if (body.lpPage !== undefined || body.pageStyle !== undefined) {
+    let lpPage: ExhibitorLpPage | null = null;
     let pageStyle;
     try {
-      pageStyle = normalizeAdvertiserPageStyle(body.pageStyle);
+      if (body.lpPage !== undefined) {
+        lpPage = normalizeLpPageInput(body.lpPage, exhibitor.kind);
+      }
+      if (body.pageStyle !== undefined) {
+        pageStyle = normalizeAdvertiserPageStyle(body.pageStyle);
+      }
     } catch (e) {
       return NextResponse.json(
         { error: e instanceof Error ? e.message : '入力が不正です' },
         { status: 400 },
       );
     }
-    await updateAdvertiserPageStyle(eventId, exhibitor.id, pageStyle);
-    updated = { ...updated, pageStyle };
+    const nextPageStyle = pageStyle ?? updated.pageStyle;
+    if (nextPageStyle === 'lp') {
+      const lpMissing = missingLpSlots(
+        body.lpPage !== undefined ? lpPage : updated.lpPage,
+        exhibitor.kind,
+        updated.company,
+      );
+      if (lpMissing.length > 0) {
+        return NextResponse.json(
+          {
+            error: `LP風ページにするには必須項目が不足しています: ${lpMissing.join('、')}。不足分を埋めてからLP風にしてください。`,
+            lpMissing,
+          },
+          { status: 400 },
+        );
+      }
+    }
+    if (body.lpPage !== undefined) {
+      await updateExhibitorLpPage(eventId, exhibitor.id, lpPage);
+      updated = { ...updated, lpPage };
+    }
+    if (pageStyle !== undefined) {
+      await updateAdvertiserPageStyle(eventId, exhibitor.id, pageStyle);
+      updated = { ...updated, pageStyle };
+    }
   }
 
   return NextResponse.json({ exhibitor: updated });

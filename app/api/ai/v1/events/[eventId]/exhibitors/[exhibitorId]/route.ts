@@ -3,7 +3,10 @@
 // 変更は管理画面の出店者編集（名前・メールアドレス・種類:
 // lib/exhibitor-access.ts の updateExhibitorByOrganizer）と、出店者
 // ページのプロフィール（紹介文・写真URL・紹介セクション・チャットの
-// ひとこと: lib/event-coupon.ts）を、送った項目だけ差し替える形で扱う。
+// ひとこと・ページの形・LP風ページのスロット: lib/event-coupon.ts /
+// lib/event-lp-page.ts）を、送った項目だけ差し替える形で扱う。
+// pageStyle を 'lp' にする（結果として 'lp' になる）ときは、
+// LP必須スロットがそろっていないと 400 で断る（自分専用キー側と同等）。
 // 削除は管理画面と同じ deleteExhibitorByOrganizer を通し、
 // クーポン・店舗課金・広告の履歴がある出店者は 409 で理由を返して
 // 断る（履歴保護は lib 側のガード）。
@@ -14,16 +17,23 @@ import { db } from '@/lib/firebase-admin';
 import { requireAiEditKey } from '@/lib/event-auth';
 import {
   getExhibitor,
+  normalizeAdvertiserPageStyle,
   normalizeExhibitorChatComment,
   mergeExhibitorCompanyInput,
   normalizeExhibitorProfileInput,
   normalizeIntroSectionsInput,
   parseExhibitorKind,
+  updateAdvertiserPageStyle,
   updateExhibitorChatComment,
   updateExhibitorCompany,
   updateExhibitorIntroSections,
+  updateExhibitorLpPage,
   updateExhibitorProfile,
 } from '@/lib/event-coupon';
+import {
+  missingLpSlots,
+  normalizeLpPageInput,
+} from '@/lib/event-lp-page';
 import {
   ExhibitorAccessError,
   deleteExhibitorByOrganizer,
@@ -48,7 +58,15 @@ export async function GET(
   if (!exhibitor) {
     return NextResponse.json({ error: NOT_FOUND_ERROR }, { status: 404 });
   }
-  return NextResponse.json({ exhibitor });
+  return NextResponse.json({
+    exhibitor,
+    // LP公開に必須の不足項目（AIが主催者・本人へ確認して埋める用）。
+    lpMissing: missingLpSlots(
+      exhibitor.lpPage,
+      exhibitor.kind,
+      exhibitor.company,
+    ),
+  });
 }
 
 export async function PATCH(
@@ -81,23 +99,83 @@ export async function PATCH(
   const touchesIntroSections = body.introSections !== undefined;
   const touchesChatComment = body.chatComment !== undefined;
   const touchesCompany = body.company !== undefined;
+  const touchesPageStyle = body.pageStyle !== undefined;
+  const touchesLpPage = body.lpPage !== undefined;
   if (
     !touchesAccount &&
     !touchesProfile &&
     !touchesIntroSections &&
     !touchesChatComment &&
-    !touchesCompany
+    !touchesCompany &&
+    !touchesPageStyle &&
+    !touchesLpPage
   ) {
     return NextResponse.json(
       {
         error:
-          '変更する項目がありません。name・email・kind・description・imageUrl・introSections・chatComment・company のいずれかを送ってください。',
+          '変更する項目がありません。name・email・kind・description・imageUrl・introSections・chatComment・company・pageStyle・lpPage のいずれかを送ってください。',
       },
       { status: 400 },
     );
   }
 
   try {
+    // 先に全部検証し、変更後の状態でLP必須スロットのゲートを通してから
+    // 保存する（途中で弾かれて一部だけ変わる形にしない）。
+    const resultKind =
+      body.kind !== undefined ? parseExhibitorKind(body.kind) : current.kind;
+    const profile = touchesProfile
+      ? normalizeExhibitorProfileInput({
+          description:
+            body.description !== undefined ? body.description : current.description,
+          imageUrl:
+            body.imageUrl !== undefined
+              ? body.imageUrl
+              : (current.imageUrl ?? undefined),
+        })
+      : null;
+    const introSections = touchesIntroSections
+      ? normalizeIntroSectionsInput(body.introSections, resultKind)
+      : null;
+    let company = null;
+    if (touchesCompany) {
+      if (!body.company || typeof body.company !== 'object') {
+        return NextResponse.json(
+          { error: 'company の形式が不正です' },
+          { status: 400 },
+        );
+      }
+      const raw = body.company as Record<string, unknown>;
+      company = mergeExhibitorCompanyInput(current.company, raw);
+    }
+    const chatComment = touchesChatComment
+      ? normalizeExhibitorChatComment(body.chatComment)
+      : null;
+    const lpPage = touchesLpPage
+      ? normalizeLpPageInput(body.lpPage, resultKind)
+      : null;
+    const pageStyle = touchesPageStyle
+      ? normalizeAdvertiserPageStyle(body.pageStyle)
+      : null;
+
+    const nextPageStyle = pageStyle ?? current.pageStyle;
+    if (nextPageStyle === 'lp') {
+      const lpMissing = missingLpSlots(
+        touchesLpPage ? lpPage : current.lpPage,
+        resultKind,
+        company ?? current.company,
+      );
+      if (lpMissing.length > 0) {
+        return NextResponse.json(
+          {
+            error: `LP風ページにするには必須項目が不足しています: ${lpMissing.join('、')}。不足分を埋めてから pageStyle を 'lp' にしてください。`,
+            lpMissing,
+          },
+          { status: 400 },
+        );
+      }
+    }
+
     const changed: string[] = [];
     if (touchesAccount) {
       // 管理画面の編集と同じ検証・重複チェックを通す。送られなかった
@@ -114,47 +192,30 @@ export async function PATCH(
       });
       changed.push('名前・メールアドレス・種類');
     }
-    if (touchesProfile) {
-      const profile = normalizeExhibitorProfileInput({
-        description:
-          body.description !== undefined ? body.description : current.description,
-        imageUrl:
-          body.imageUrl !== undefined
-            ? body.imageUrl
-            : (current.imageUrl ?? undefined),
-      });
+    if (profile) {
       await updateExhibitorProfile(eventId, exhibitorId, profile);
       changed.push('プロフィール');
     }
-    if (touchesIntroSections) {
-      // 段数の上限は変更後の種類で判定する（種類も同時に変わる場合）。
-      const resultKind =
-        body.kind !== undefined
-          ? parseExhibitorKind(body.kind)
-          : current.kind;
-      const introSections = normalizeIntroSectionsInput(
-        body.introSections,
-        resultKind,
-      );
+    if (introSections) {
+      // 段数の上限は変更後の種類で判定済み（種類も同時に変わる場合）。
       await updateExhibitorIntroSections(eventId, exhibitorId, introSections);
       changed.push('紹介セクション');
     }
-    if (touchesCompany) {
-      if (!body.company || typeof body.company !== 'object') {
-        return NextResponse.json(
-          { error: 'company の形式が不正です' },
-          { status: 400 },
-        );
-      }
-      const raw = body.company as Record<string, unknown>;
-      const company = mergeExhibitorCompanyInput(current.company, raw);
+    if (company) {
       await updateExhibitorCompany(eventId, exhibitorId, company);
       changed.push('会社情報');
     }
-    if (touchesChatComment) {
-      const chatComment = normalizeExhibitorChatComment(body.chatComment);
+    if (chatComment !== null) {
       await updateExhibitorChatComment(eventId, exhibitorId, chatComment);
       changed.push('ひとこと');
+    }
+    if (touchesLpPage) {
+      await updateExhibitorLpPage(eventId, exhibitorId, lpPage);
+      changed.push('LPページ');
+    }
+    if (pageStyle) {
+      await updateAdvertiserPageStyle(eventId, exhibitorId, pageStyle);
+      changed.push('ページの形');
     }
 
     const exhibitor = (await getExhibitor(eventId, exhibitorId)) ?? current;
@@ -166,7 +227,15 @@ export async function PATCH(
       target: `exhibitors/${exhibitorId}`,
       summary,
     });
-    return NextResponse.json({ exhibitor, summary });
+    return NextResponse.json({
+      exhibitor,
+      lpMissing: missingLpSlots(
+        exhibitor.lpPage,
+        exhibitor.kind,
+        exhibitor.company,
+      ),
+      summary,
+    });
   } catch (error) {
     if (error instanceof ExhibitorAccessError) {
       return NextResponse.json(

@@ -31,6 +31,8 @@ export interface PublicAd {
   introSections?: import('@/lib/event-coupon').ExhibitorIntroSection[];
   /** 広告主ページの形（ベーシック／LP風）。未設定はベーシック。 */
   pageStyle?: import('@/lib/event-coupon').AdvertiserPageStyle;
+  /** LP風ページのスロット（lib/event-lp-page.ts）。未設定は null。 */
+  lpPage?: import('@/lib/event-lp-page').ExhibitorLpPage | null;
 }
 
 export const AD_ACCENT = '#B3352B';

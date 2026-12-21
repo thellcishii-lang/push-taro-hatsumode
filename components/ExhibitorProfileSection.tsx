@@ -160,6 +160,7 @@ export default function ExhibitorProfileSection({
               ...data.exhibitor,
               introSections: data.exhibitor.introSections ?? [],
               pageStyle: data.exhibitor.pageStyle ?? 'basic',
+              lpPage: data.exhibitor.lpPage ?? null,
               company: data.exhibitor.company ?? {
                 overview: '',
                 address: null,
@@ -355,6 +356,7 @@ export default function ExhibitorProfileSection({
     company: exhibitor.company,
     introSections: exhibitor.introSections,
     pageStyle: exhibitor.pageStyle,
+    lpPage: exhibitor.lpPage,
   });
 
   return (
@@ -562,6 +564,8 @@ export default function ExhibitorProfileSection({
                   description: exhibitor.description,
                   imageUrl: exhibitor.imageUrl,
                   introSections: exhibitor.introSections,
+                  pageStyle: exhibitor.pageStyle,
+                  lpPage: exhibitor.lpPage,
                 }
               }
               coupons={shopPublic?.coupons ?? []}
@@ -601,6 +605,7 @@ export default function ExhibitorProfileSection({
                     company: exhibitor.company,
                     introSections: exhibitor.introSections,
                     pageStyle: exhibitor.pageStyle,
+                    lpPage: exhibitor.lpPage,
                   }),
               // ヒーロー画像は広告の画像、無ければ広告主本人の画像。
               // 公開API経由だと申請中の広告や編集中の会社情報・紹介
@@ -609,6 +614,7 @@ export default function ExhibitorProfileSection({
               company: exhibitor.company,
               introSections: exhibitor.introSections,
               pageStyle: exhibitor.pageStyle,
+              lpPage: exhibitor.lpPage,
             }}
             loading={false}
             hasLiveAd={ownAd?.live != null}

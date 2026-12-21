@@ -290,8 +290,9 @@ describe('ExhibitorProfileSection の広告主プレビュー', () => {
     expect(
       previewDialog.querySelector('img[src="https://example.com/advertiser.jpg"]'),
     ).not.toBeNull();
-    // LP風の選択がプレビューにも渡り、動き付きの段になる
-    expect(previewDialog.querySelector('.advertiser-lp-reveal')).not.toBeNull();
+    // LP風の選択がプレビューにも渡り、LP描画（動き付きの段）になる
+    expect(previewDialog.querySelector('.lpp-root')).not.toBeNull();
+    expect(previewDialog.querySelector('.lp-reveal')).not.toBeNull();
 
     root.unmount();
   });

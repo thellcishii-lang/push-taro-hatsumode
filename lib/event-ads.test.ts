@@ -251,6 +251,7 @@ describe('selectPublicAds（公開一覧の選定）', () => {
     company: { overview: '', address: null, url: null, email: null, phone: null },
     introSections: [],
     pageStyle: 'basic',
+    lpPage: null,
     listed: true,
     paymentStatus: 'active',
     couponActive: true,
@@ -436,7 +437,19 @@ describe('parseExhibitorKind', () => {
 });
 
 describe('selectPublicAds（広告主ページの形）', () => {
-  it('pageStyle が公開広告にそのまま出る', () => {
+  it('pageStyle と lpPage が公開広告にそのまま出る', () => {
+    const lpPage = {
+      catchCopy: '参拝の帰り道に',
+      shop: null,
+      advertiser: {
+        benefits: [{ title: '源泉かけ流し', body: '', imageUrl: null, dataTags: ['泉温42℃'] }],
+        plans: [
+          { name: '日帰り入浴', description: '', price: 1000, priceBefore: null, unit: '1名', recommended: true },
+        ],
+        access: { transport: 'バス10分', busTimes: '', hours: '' },
+        cta: { heading: '', body: '', buttonLabel: '予約する', buttonUrl: 'https://example.com' },
+      },
+    };
     const ads = selectPublicAds(
       [
         {
@@ -447,6 +460,7 @@ describe('selectPublicAds（広告主ページの形）', () => {
           company: { overview: '', address: null, url: null, email: null, phone: null },
           introSections: [],
           pageStyle: 'lp',
+          lpPage,
           listed: true,
           paymentStatus: 'active',
           couponActive: false,
@@ -456,5 +470,6 @@ describe('selectPublicAds（広告主ページの形）', () => {
     );
     expect(ads).toHaveLength(1);
     expect(ads[0].pageStyle).toBe('lp');
+    expect(ads[0].lpPage).toEqual(lpPage);
   });
 });
