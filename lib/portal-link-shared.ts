@@ -51,9 +51,27 @@ export function buildUpsertLinkBody(
 }
 
 /**
+ * ポータル統合コード発行のリクエストボディを組み立てる（純粋関数）。
+ * 主案内の逆向き（2026-12-22）: このアプリ側でコードを発行し、
+ * 残したいポータル（ホーム画面のマイポータル）の設定画面に
+ * 貼ってもらう。貼った側の会員が残り、本人の会員が吸収される
+ * （本家 lib/portal-merge-code.ts）。
+ * 本人キーが未連携なら本家は会員を作らず code: 'not_linked' で弾く。
+ */
+export function buildMergeCodeIssueLinkBody(
+  identityKey: string,
+): Record<string, unknown> {
+  return {
+    action: 'merge-code-issue',
+    product: PORTAL_LINK_PRODUCT,
+    identityKey,
+  };
+}
+
+/**
  * ポータル統合コード入力のリクエストボディを組み立てる（純粋関数）。
- * 開く場所ごとにポータルが分かれてしまったとき、残したいポータルで
- * 発行したコードをこのアプリで入力し、本人の会員をそちらへ統合する
+ * 従来の向き（予備）: 残したいポータルで発行したコードをこの
+ * アプリで入力し、本人の会員をそちらへ統合する
  * （本家 lib/portal-merge-code.ts）。
  */
 export function buildMergeCodeLinkBody(
@@ -276,5 +294,49 @@ export async function postPortalLink(
   } catch (error) {
     console.warn('[portal-link] 共通ポータルへの送信でエラー:', error);
     return false;
+  }
+}
+
+type FetchJsonFn = (
+  url: string,
+  init: RequestInit,
+) => Promise<{ ok: boolean; status: number; json: () => Promise<unknown> }>;
+
+/**
+ * 登録 API へ POST し、応答 JSON も返す（統合コード発行のように
+ * 戻り値が要る場合用）。シークレット未設定・通信失敗では
+ * { ok: false, status: 0, data: null }。例外は投げない。
+ */
+export async function postPortalLinkJson(
+  body: Record<string, unknown>,
+  options?: { secret?: string | null; fetchFn?: FetchJsonFn },
+): Promise<{ ok: boolean; status: number; data: Record<string, unknown> | null }> {
+  const secret =
+    options?.secret ??
+    (typeof process !== 'undefined'
+      ? process.env.PORTAL_LINK_SECRET?.trim() || null
+      : null);
+  if (!secret) return { ok: false, status: 0, data: null };
+  const doFetch: FetchJsonFn =
+    options?.fetchFn ?? ((url, init) => fetch(url, init));
+  try {
+    const res = await doFetch(PORTAL_LINK_API_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-portal-secret': secret,
+      },
+      body: JSON.stringify(body),
+    });
+    const data = (await res.json().catch(() => null)) as
+      | Record<string, unknown>
+      | null;
+    if (!res.ok) {
+      console.warn('[portal-link] 共通ポータルへの送信が失敗:', res.status);
+    }
+    return { ok: res.ok, status: res.status, data };
+  } catch (error) {
+    console.warn('[portal-link] 共通ポータルへの送信でエラー:', error);
+    return { ok: false, status: 0, data: null };
   }
 }
