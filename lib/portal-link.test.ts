@@ -6,6 +6,7 @@ import {
   badgeSnapshotChanged,
   buildRemoveLinkBody,
   buildUpsertLinkBody,
+  isParticipationAddedToPortal,
   parseBadgeSnapshot,
   postPortalLink,
   unifiedPortalSessionUrl,
@@ -130,6 +131,44 @@ describe('unifiedPortalSessionUrl', () => {
     expect(unifiedPortalSessionUrl('member-1')).toBe(
       'https://push-taro.com/api/portal/session?link_product=hatsumode&link_key=member-1',
     );
+  });
+
+  it('1タップ追加の遷移では added_destination も付ける', () => {
+    expect(
+      unifiedPortalSessionUrl('member-1', { addedDestinationId: 'event-1' }),
+    ).toBe(
+      'https://push-taro.com/api/portal/session?link_product=hatsumode&link_key=member-1&added_destination=event-1',
+    );
+  });
+});
+
+describe('isParticipationAddedToPortal（追加済み判定）', () => {
+  it('portalAddedAt があれば追加済み', () => {
+    expect(
+      isParticipationAddedToPortal({
+        portalAddedAt: '2026-12-22T03:00:00.000Z',
+      }),
+    ).toBe(true);
+  });
+
+  it('自動同期時代の控え（portalLinkSnapshot）があれば追加済みとして扱う', () => {
+    expect(
+      isParticipationAddedToPortal({
+        portalLinkSnapshot: { unreadCount: 0, couponCount: 1 },
+      }),
+    ).toBe(true);
+  });
+
+  it('控えが無ければ未追加（空文字・壊れた控えも未追加）', () => {
+    expect(isParticipationAddedToPortal({})).toBe(false);
+    expect(isParticipationAddedToPortal(null)).toBe(false);
+    expect(isParticipationAddedToPortal(undefined)).toBe(false);
+    expect(isParticipationAddedToPortal({ portalAddedAt: '  ' })).toBe(false);
+    expect(
+      isParticipationAddedToPortal({
+        portalLinkSnapshot: { unreadCount: '0', couponCount: 1 },
+      }),
+    ).toBe(false);
   });
 });
 

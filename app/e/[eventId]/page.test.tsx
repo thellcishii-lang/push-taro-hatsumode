@@ -179,6 +179,9 @@ beforeEach(() => {
       if (url.includes('/registration-status')) {
         return jsonResponse({ registered: true, memberId: 'member-1' });
       }
+      if (url.includes('/api/portal/add')) {
+        return jsonResponse({ registered: true, added: false, memberId: 'member-1' });
+      }
       if (url.includes('/notifications/off')) {
         fixture.pushOffCalls += 1;
         return jsonResponse({ ok: true, pushEnabled: false });
@@ -716,7 +719,7 @@ describe('参拝者トップのセクションタイル', () => {
     await click(findTile(container, '引き継ぎ・連携'));
     expect(container.querySelector('[role="switch"]')).not.toBeNull();
     const portalEntries = Array.from(container.querySelectorAll('a')).filter(
-      (a) => a.textContent === '共通ポータルを開く',
+      (a) => a.textContent === 'マイポータルに追加',
     );
     // 入口は1つだけ（画面側とカード側で重なっていた分を一本化した）
     expect(portalEntries).toHaveLength(1);
