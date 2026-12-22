@@ -6,6 +6,9 @@ import {
   DEFAULT_PRIVACY_TEXT,
   DEFAULT_SNS_FILTERS,
   DEFAULT_TERMS_TEXT,
+  MAX_ORGANIZER_CONTACT_LENGTH,
+  MAX_ORGANIZER_NAME_LENGTH,
+  MAX_ORGANIZER_PROFILE_LENGTH,
   defaultSiteSeo,
   emptySiteLegal,
   emptySiteSeo,
@@ -204,6 +207,44 @@ describe('settings', () => {
     expect(settings.notices[0].text).toBe('元日の交通規制');
     expect(settings.theme.title).toBe('今年の抱負');
     expect(parseSiteSettings(settings)).toEqual(settings);
+  });
+
+  it('主催者ページの項目（主催者名・紹介文・連絡先）を正規化して往復できる', () => {
+    const settings = normalizeSiteSettings({
+      organizerName: ' 森里神社 ',
+      organizerProfile: ' 森里の鎮守です。 ',
+      organizerContact: ' 042-000-0000 ',
+    });
+    expect(settings.organizerName).toBe('森里神社');
+    expect(settings.organizerProfile).toBe('森里の鎮守です。');
+    expect(settings.organizerContact).toBe('042-000-0000');
+    expect(parseSiteSettings(settings)).toEqual(settings);
+    // 未設定・型違いは空文字に倒れる（導入前のイベント互換）
+    expect(emptySiteSettings().organizerName).toBe('');
+    expect(emptySiteSettings().organizerProfile).toBe('');
+    expect(emptySiteSettings().organizerContact).toBe('');
+    expect(parseSiteSettings({ organizerName: 42 }).organizerName).toBe('');
+    // 上限を超えたら保存時に弾き、読み取り時は上限で切る
+    expect(() =>
+      normalizeSiteSettings({
+        organizerName: 'あ'.repeat(MAX_ORGANIZER_NAME_LENGTH + 1),
+      }),
+    ).toThrow();
+    expect(() =>
+      normalizeSiteSettings({
+        organizerProfile: 'あ'.repeat(MAX_ORGANIZER_PROFILE_LENGTH + 1),
+      }),
+    ).toThrow();
+    expect(() =>
+      normalizeSiteSettings({
+        organizerContact: 'あ'.repeat(MAX_ORGANIZER_CONTACT_LENGTH + 1),
+      }),
+    ).toThrow();
+    expect(
+      parseSiteSettings({
+        organizerProfile: 'あ'.repeat(MAX_ORGANIZER_PROFILE_LENGTH + 20),
+      }).organizerProfile,
+    ).toHaveLength(MAX_ORGANIZER_PROFILE_LENGTH);
   });
 
   it('スクラブ画像が8枚なら弾く', () => {

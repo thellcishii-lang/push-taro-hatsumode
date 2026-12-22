@@ -222,6 +222,15 @@ export interface SiteSettings {
   mapAddress: string;
   /** 地図ブロックの補足（駐車場など） */
   mapNote: string;
+  /**
+   * 主催者ページ（特設サイト左カラム「主催者」）に出す主催者名。
+   * 未設定は空文字で、本家側がイベント名などに倒す想定。
+   */
+  organizerName: string;
+  /** 主催者ページに出す紹介文。未設定は空文字。 */
+  organizerProfile: string;
+  /** 主催者ページに出す連絡先（電話・メール・住所などの自由文）。未設定は空文字。 */
+  organizerContact: string;
   notices: SiteNotice[];
   /** タイムテーブル（当日の予定）。空ならサイトに出さない。 */
   timetable: SiteTimetableEntry[];
@@ -316,6 +325,12 @@ export const MAX_TIMETABLE_TITLE_LENGTH = 40;
 export const MAX_TIMETABLE_NOTE_LENGTH = 80;
 export const MAX_MAP_ADDRESS_LENGTH = 120;
 export const MAX_MAP_NOTE_LENGTH = 200;
+/** 主催者名の文字数上限（住所と同じ120文字。要確認）。 */
+export const MAX_ORGANIZER_NAME_LENGTH = 120;
+/** 主催者の紹介文の文字数上限（本文ブロックと同じ1000文字。要確認）。 */
+export const MAX_ORGANIZER_PROFILE_LENGTH = 1000;
+/** 主催者の連絡先の文字数上限（地図の補足と同じ200文字。要確認）。 */
+export const MAX_ORGANIZER_CONTACT_LENGTH = 200;
 export const MAX_THEME_TITLE_LENGTH = 60;
 export const MAX_SITE_PAGE_TITLE_LENGTH = 60;
 export const MAX_THEME_POST_TEXT_LENGTH = 200;
@@ -469,6 +484,9 @@ export function emptySiteSettings(): SiteSettings {
     topBlocks: [],
     mapAddress: '',
     mapNote: '',
+    organizerName: '',
+    organizerProfile: '',
+    organizerContact: '',
     notices: [],
     timetable: [],
     theme: { enabled: false, title: '' },
@@ -1129,6 +1147,9 @@ export function normalizeSiteSettings(input: unknown): SiteSettings {
     topBlocks: normalizeSiteBlocks(record.topBlocks),
     mapAddress: normalizeShortText(record.mapAddress, '住所', MAX_MAP_ADDRESS_LENGTH),
     mapNote: normalizeShortText(record.mapNote, '地図の補足', MAX_MAP_NOTE_LENGTH),
+    organizerName: normalizeShortText(record.organizerName, '主催者名', MAX_ORGANIZER_NAME_LENGTH),
+    organizerProfile: normalizeShortText(record.organizerProfile, '主催者の紹介文', MAX_ORGANIZER_PROFILE_LENGTH),
+    organizerContact: normalizeShortText(record.organizerContact, '主催者の連絡先', MAX_ORGANIZER_CONTACT_LENGTH),
     notices: normalizeNotices(record.notices),
     timetable: normalizeTimetable(record.timetable),
     theme: normalizeTheme(record.theme),
@@ -1153,6 +1174,9 @@ export function parseSiteSettings(value: unknown): SiteSettings {
     topBlocks: parseSiteBlocks(record.topBlocks),
     mapAddress: parseShortText(record.mapAddress, MAX_MAP_ADDRESS_LENGTH),
     mapNote: parseShortText(record.mapNote, MAX_MAP_NOTE_LENGTH),
+    organizerName: parseShortText(record.organizerName, MAX_ORGANIZER_NAME_LENGTH),
+    organizerProfile: parseShortText(record.organizerProfile, MAX_ORGANIZER_PROFILE_LENGTH),
+    organizerContact: parseShortText(record.organizerContact, MAX_ORGANIZER_CONTACT_LENGTH),
     notices: parseNotices(record.notices),
     timetable: parseTimetable(record.timetable),
     theme: parseTheme(record.theme),

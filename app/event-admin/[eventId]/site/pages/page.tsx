@@ -4,7 +4,8 @@
 // Push-taro 初詣 主催者向けの特設サイト「サイト編集」画面。
 // サイトの「構造」を編集する画面: 先頭に公開サイトのプレビューと
 // 入り口を置き、説明ページ（タグで開くページ群）、テーマカラー、
-// トップ画像・トップの説明ブロック、SNS投稿、地図、法務、SEO を扱う。
+// トップ画像・トップの説明ブロック、SNS投稿、地図、主催者ページ、
+// 法務、SEO を扱う。
 // 運営側（有効化・告知・タイムテーブル・お題・チャット・独自ドメイン）は
 // 設定TOP（../page = 特設サイト設定）に分けた。
 // 説明ページの保存先は events/{eventId}/sitePages
@@ -904,6 +905,39 @@ export default function EventSitePagesAdminPage() {
                 style={siteInputStyle}
                 value={settings.mapNote}
                 onChange={(e) => patch({ mapNote: e.target.value })}
+              />
+            </label>
+          </section>
+
+          <h2 style={sectionTitleStyle}>
+            {adminText(locale, 'siteOrganizerTitle')}
+          </h2>
+          <p style={{ fontSize: 13, color: '#475569', marginTop: 2 }}>
+            {adminText(locale, 'siteOrganizerNote')}
+          </p>
+          <section style={{ ...siteCardStyle, padding: '16px 20px', marginTop: 8 }}>
+            <label style={{ ...siteLabelStyle, marginBottom: 0 }}>
+              {adminText(locale, 'siteOrganizerNameLabel')}
+              <input
+                style={siteInputStyle}
+                value={settings.organizerName ?? ''}
+                onChange={(e) => patch({ organizerName: e.target.value })}
+              />
+            </label>
+            <label style={{ ...siteLabelStyle, marginTop: 14, marginBottom: 0 }}>
+              {adminText(locale, 'siteOrganizerProfileLabel')}
+              <textarea
+                style={{ ...siteInputStyle, minHeight: 96, resize: 'vertical' }}
+                value={settings.organizerProfile ?? ''}
+                onChange={(e) => patch({ organizerProfile: e.target.value })}
+              />
+            </label>
+            <label style={{ ...siteLabelStyle, marginTop: 14, marginBottom: 0 }}>
+              {adminText(locale, 'siteOrganizerContactLabel')}
+              <input
+                style={siteInputStyle}
+                value={settings.organizerContact ?? ''}
+                onChange={(e) => patch({ organizerContact: e.target.value })}
               />
             </label>
           </section>
