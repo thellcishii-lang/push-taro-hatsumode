@@ -348,8 +348,10 @@ describe('VisitorAuthenticatorLink', () => {
     const { container, root } = await renderLink('registered');
     expect(container.textContent).toContain('マイポータルに追加済み');
     expect(container.textContent).toContain(
-      'このイベントはマイポータルに入っています',
+      'ホーム画面のポータルに入っていない場合は',
     );
+    // 分かれたポータルをまとめる導線も出る
+    expect(container.textContent).toContain('ポータルが分かれてしまったら');
     const portalLink = [...container.querySelectorAll('a')].find((a) =>
       (a.textContent || '').includes('マイポータルに追加済み'),
     );

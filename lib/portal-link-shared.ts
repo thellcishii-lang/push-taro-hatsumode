@@ -50,6 +50,24 @@ export function buildUpsertLinkBody(
   };
 }
 
+/**
+ * ポータル統合コード入力のリクエストボディを組み立てる（純粋関数）。
+ * 開く場所ごとにポータルが分かれてしまったとき、残したいポータルで
+ * 発行したコードをこのアプリで入力し、本人の会員をそちらへ統合する
+ * （本家 lib/portal-merge-code.ts）。
+ */
+export function buildMergeCodeLinkBody(
+  identityKey: string,
+  code: string,
+): Record<string, unknown> {
+  return {
+    action: 'merge-code',
+    product: PORTAL_LINK_PRODUCT,
+    identityKey,
+    code,
+  };
+}
+
 /** remove のリクエストボディを組み立てる（純粋関数）。 */
 export function buildRemoveLinkBody(
   identityKey: string,
