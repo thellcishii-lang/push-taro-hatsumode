@@ -66,13 +66,49 @@ export function buildRemoveLinkBody(
 /**
  * 共通ポータルの入口 URL。本人の memberId を本人キーとして渡し、
  * 共通会員への紐付けまで済ませてからポータルを開く。
+ *
+ * addedDestinationId を渡すと「この参加先をマイポータルに追加した」
+ * 遷移になる。本家は紐付け後にそのタイルが実際に会員へ入っている
+ * ことを確認してから、ポータル画面へ追加完了の確認表示を渡す
+ * （タイルが無ければ確認表示は出ない＝嘘の完了表示をしない）。
  */
-export function unifiedPortalSessionUrl(identityKey: string): string {
+export function unifiedPortalSessionUrl(
+  identityKey: string,
+  options?: { addedDestinationId?: string },
+): string {
   const params = new URLSearchParams({
     link_product: PORTAL_LINK_PRODUCT,
     link_key: identityKey,
   });
+  if (options?.addedDestinationId) {
+    params.set('added_destination', options.addedDestinationId);
+  }
   return `${PORTAL_SESSION_URL}?${params.toString()}`;
+}
+
+/**
+ * この参加先がマイポータルへ追加済みか（純粋関数）。
+ *
+ * 正はサーバー側の購読者レコード:
+ * - portalAddedAt … 本人が「マイポータルに追加」を押してタイル送信が
+ *   成功した時刻（ISO 文字列）
+ * - portalLinkSnapshot … タイル送信の控え。明示追加の形になる前に
+ *   自動同期で既にタイルが入っている人は、控えがあれば追加済みとして
+ *   扱う（既存の人のタイルを取り上げない）
+ * どちらも無ければ未追加。端末側の保存（localStorage 等）では判定しない。
+ */
+export function isParticipationAddedToPortal(subscriber: {
+  portalAddedAt?: unknown;
+  portalLinkSnapshot?: unknown;
+} | null | undefined): boolean {
+  if (!subscriber) return false;
+  if (
+    typeof subscriber.portalAddedAt === 'string' &&
+    subscriber.portalAddedAt.trim()
+  ) {
+    return true;
+  }
+  return parseBadgeSnapshot(subscriber.portalLinkSnapshot) !== null;
 }
 
 /** バッジ件数の控え（購読者レコードに保存するスナップショット） */
