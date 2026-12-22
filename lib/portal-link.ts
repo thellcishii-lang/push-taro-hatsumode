@@ -22,6 +22,7 @@ import { eventVisitorUrl } from './app-origin';
 import { resolveLocale } from './i18n';
 import {
   badgeSnapshotChanged,
+  buildMergeCodeLinkBody,
   buildRemoveLinkBody,
   buildUpsertLinkBody,
   isParticipationAddedToPortal,
@@ -153,6 +154,42 @@ export async function addParticipationToPortal(
   if (result.status === 'not-registered') return 'not-registered';
   if (!result.sent) return 'failed';
   return result.wasAdded ? 'already-added' : 'added';
+}
+
+export type PortalMergeCodeResult = 'merged' | 'not-registered' | 'failed';
+
+/**
+ * ポータル統合コードを本家へ送り、本人の会員をコード発行側の
+ * ポータルへ統合する。
+ *
+ * 起きる場面: ホーム画面のポータルと、このアプリから開くポータル表示が
+ * 別々の共通会員になってしまった場合（iOS は開く場所ごとに Cookie の
+ * 保存領域が分かれるため、入口の自動統合が効かないことがある）。
+ * 残したいポータルの設定画面で発行したコードをここで入力すると、
+ * タイル・通知・チャット集約の宛先がそちらへ寄る。
+ *
+ * 統合後はタイルを明示追加として送り直す。統合でタイルが移っていても
+ * 送り直しは上書きで無害で、未追加だった人のタイルも統合先へ入る
+ * （「追加済み」の表示と、実際に開くポータルの中身を一致させる）。
+ */
+export async function redeemPortalMergeCode(
+  event: EventConfig,
+  memberId: string,
+  code: string,
+): Promise<PortalMergeCodeResult> {
+  if (!isPortalLinkEnabled()) return 'failed';
+  const state = await getPortalAddedState(event.id, memberId);
+  if (!state.registered) return 'not-registered';
+  const sent = await postPortalLink(buildMergeCodeLinkBody(memberId, code));
+  if (!sent) return 'failed';
+  // 統合自体は完了している。タイル送り直しはベストエフォート
+  // （失敗しても次回画面を開いたときの日次再送で戻る。ここで失敗と
+  //   言うと、使用済みコードの再入力を促してしまう）。
+  await syncPortalTileInternal(event, memberId, {
+    force: true,
+    explicitAdd: true,
+  }).catch(() => null);
+  return 'merged';
 }
 
 async function syncPortalTileInternal(

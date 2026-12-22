@@ -121,6 +121,12 @@ export function VisitorAuthenticatorLink({ locale, mode, eventId }: Props) {
   const [modalOpen, setModalOpen] = useState(false);
   // 「共通ポータルとは？」の説明の開閉
   const [portalAboutOpen, setPortalAboutOpen] = useState(false);
+  // ポータル統合コードの入力（分かれたポータルを1つにまとめる）
+  const [portalMergeOpen, setPortalMergeOpen] = useState(false);
+  const [portalMergeCode, setPortalMergeCode] = useState('');
+  const [portalMergeBusy, setPortalMergeBusy] = useState(false);
+  const [portalMergeMessage, setPortalMergeMessage] = useState('');
+  const [portalMergeError, setPortalMergeError] = useState('');
   const [branch, setBranch] = useState<Branch>(mode === 'unregistered' ? 'recover' : 'link');
   const [setup, setSetup] = useState<{ recoveryId: string; otpauthUri: string; secretBase32: string } | null>(null);
   const [secretCopied, setSecretCopied] = useState(false);
@@ -416,6 +422,31 @@ export function VisitorAuthenticatorLink({ locale, mode, eventId }: Props) {
     })();
   };
 
+  // ポータル統合コードの入力: 残したいポータル（ホーム画面のポータル等）
+  // で発行したコードを送り、本人の会員をそちらへ統合する。統合後は
+  // このイベントもそのポータルに入るため、追加済み表示に切り替える。
+  const handlePortalMerge = () => {
+    if (portalMergeBusy || !portalMergeCode.trim()) return;
+    setPortalMergeBusy(true);
+    setPortalMergeError('');
+    setPortalMergeMessage('');
+    void (async () => {
+      try {
+        await callApi('/api/portal/merge-code', {
+          eventId,
+          code: portalMergeCode.trim(),
+        });
+        setPortalAdded(true);
+        setPortalMergeCode('');
+        setPortalMergeMessage(t('portalMergeDone'));
+      } catch {
+        setPortalMergeError(t('portalMergeFailed'));
+      } finally {
+        setPortalMergeBusy(false);
+      }
+    })();
+  };
+
   // ボタンの表示（登録済みビューは追加の状態で出し分ける）
   const portalButtonLabel =
     mode !== 'registered'
@@ -666,6 +697,114 @@ export function VisitorAuthenticatorLink({ locale, mode, eventId }: Props) {
           >
             {t('portalAboutBody')}
           </p>
+        )}
+        {mode === 'registered' && (
+          <>
+            <button
+              type="button"
+              onClick={() => setPortalMergeOpen((open) => !open)}
+              aria-expanded={portalMergeOpen}
+              style={{
+                display: 'block',
+                margin: '8px auto 0',
+                padding: '6px 12px',
+                fontSize: 12.5,
+                fontWeight: 700,
+                color: ACCENT,
+                backgroundColor: '#ffffff',
+                border: `1px solid ${ACCENT}`,
+                borderRadius: 999,
+                cursor: 'pointer',
+              }}
+            >
+              {t('portalMergeButton')} {portalMergeOpen ? '▲' : '▼'}
+            </button>
+            {portalMergeOpen && (
+              <div style={{ marginTop: 10 }}>
+                <p
+                  style={{
+                    fontSize: 12.5,
+                    color: '#334155',
+                    lineHeight: 1.8,
+                    margin: 0,
+                  }}
+                >
+                  {t('portalMergeBody')}
+                </p>
+                <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+                  <input
+                    type="text"
+                    value={portalMergeCode}
+                    onChange={(e) =>
+                      setPortalMergeCode(e.target.value.toUpperCase())
+                    }
+                    placeholder={t('portalMergePlaceholder')}
+                    autoCapitalize="characters"
+                    autoComplete="off"
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      boxSizing: 'border-box',
+                      border: '1.5px solid #cbd5e1',
+                      borderRadius: 10,
+                      padding: '10px 12px',
+                      fontSize: 15,
+                      fontWeight: 700,
+                      letterSpacing: '0.08em',
+                      color: '#1e293b',
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={handlePortalMerge}
+                    disabled={portalMergeBusy || !portalMergeCode.trim()}
+                    style={{
+                      flex: 'none',
+                      border: 'none',
+                      borderRadius: 10,
+                      padding: '10px 16px',
+                      fontSize: 14,
+                      fontWeight: 800,
+                      color: '#ffffff',
+                      backgroundColor: ACCENT,
+                      cursor: 'pointer',
+                      opacity:
+                        portalMergeBusy || !portalMergeCode.trim() ? 0.5 : 1,
+                    }}
+                  >
+                    {portalMergeBusy
+                      ? t('portalMergeBusy')
+                      : t('portalMergeSubmit')}
+                  </button>
+                </div>
+                {portalMergeMessage && (
+                  <p
+                    style={{
+                      fontSize: 12.5,
+                      color: '#15803d',
+                      fontWeight: 700,
+                      lineHeight: 1.7,
+                      margin: '8px 0 0',
+                    }}
+                  >
+                    {portalMergeMessage}
+                  </p>
+                )}
+                {portalMergeError && (
+                  <p
+                    style={{
+                      fontSize: 12.5,
+                      color: '#dc2626',
+                      fontWeight: 700,
+                      margin: '8px 0 0',
+                    }}
+                  >
+                    {portalMergeError}
+                  </p>
+                )}
+              </div>
+            )}
+          </>
         )}
       </div>
 
