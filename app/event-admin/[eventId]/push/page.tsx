@@ -35,6 +35,7 @@ import { adminText, uiText } from '@/lib/ui-text';
 import { AdminShell } from '@/components/AdminShell';
 import { CapWarningBanner } from '@/components/CapWarningBanner';
 import { AdminNav } from '../AdminNav';
+import { useAdminRefresh } from '@/components/useAdminRefresh';
 
 interface CampaignAttachment {
   url: string;
@@ -227,6 +228,11 @@ export default function EventPushAdminPage() {
   useEffect(() => {
     if (user) void loadCampaigns();
   }, [user, loadCampaigns]);
+
+  // 開いたまま配信テストをしても、戻った時点で履歴を最新にする。
+  useAdminRefresh(() => {
+    if (user) void loadCampaigns();
+  });
 
   // サイドバーにイベント名を出すためだけの取得（失敗しても画面は止めない）。
   const loadEventName = useCallback(async () => {
