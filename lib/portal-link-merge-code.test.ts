@@ -1,9 +1,11 @@
 // lib/portal-link-merge-code.test.ts
-// ポータル統合コード入力（分かれたポータルを1つにまとめる）の検証:
-// - コードを本家へ送り（action: merge-code）、成功後にタイルを
-//   明示追加として送り直す（統合先にタイルが入る）
-// - コードが弾かれたらタイルは送らず failed
-// - 未登録なら何も送らず not-registered
+// ポータル統合コード（分かれたポータルを1つにまとめる）の検証:
+// - 発行（主案内の逆向き）: action: merge-code-issue を本家へ送り、
+//   コードを受け取る。未連携は not-linked、未登録は not-registered
+// - 入力（予備）: コードを本家へ送り（action: merge-code）、成功後に
+//   タイルを明示追加として送り直す（統合先にタイルが入る）
+// - コードが弾かれたらタイルは送らず failed。アプリ発行コードの
+//   入力は wrong-direction
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const fake = vi.hoisted(() => {
@@ -57,7 +59,7 @@ vi.mock('./i18n', () => ({
   resolveLocale: () => 'ja',
 }));
 
-const { redeemPortalMergeCode } = await import('./portal-link');
+const { issuePortalMergeCode, redeemPortalMergeCode } = await import('./portal-link');
 
 const event = {
   id: 'event-1',
@@ -68,12 +70,20 @@ const event = {
 } as Parameters<typeof redeemPortalMergeCode>[0];
 
 const SUB_PATH = 'events/event-1/subscribers/member-1';
-const fetchFn = vi.fn(async () => ({ ok: true, status: 200 }));
+const fetchFn = vi.fn(async () => ({
+  ok: true,
+  status: 200,
+  json: async () => ({ success: true }),
+}));
 
 beforeEach(() => {
   fake.store.clear();
   fetchFn.mockClear();
-  fetchFn.mockImplementation(async () => ({ ok: true, status: 200 }));
+  fetchFn.mockImplementation(async () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({ success: true }),
+  }));
   process.env['PORTAL_LINK_' + 'SECRET'] = 'test-value';
   vi.stubGlobal('fetch', fetchFn);
 });
@@ -119,7 +129,11 @@ describe('ポータル統合コードの入力', () => {
 
   it('コードが弾かれたらタイルを送らず failed', async () => {
     fake.store.set(SUB_PATH, { lang: 'ja' });
-    fetchFn.mockImplementation(async () => ({ ok: false, status: 400 }));
+    fetchFn.mockImplementation(async () => ({
+      ok: false,
+      status: 400,
+      json: async () => ({ success: false, code: 'invalid' }),
+    }));
     await expect(
       redeemPortalMergeCode(event, 'member-1', 'XXXX-9999'),
     ).resolves.toBe('failed');
@@ -132,5 +146,70 @@ describe('ポータル統合コードの入力', () => {
       redeemPortalMergeCode(event, 'member-1', 'ABCD-2345'),
     ).resolves.toBe('not-registered');
     expect(fetchFn).not.toHaveBeenCalled();
+  });
+});
+
+describe('ポータル統合コードの発行（逆向き・主案内）', () => {
+  it('merge-code-issue を送り、コードを受け取る', async () => {
+    fake.store.set(SUB_PATH, {
+      lang: 'ja',
+      portalAddedAt: '2026-12-22T03:00:00.000Z',
+    });
+    fetchFn.mockImplementation(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        success: true,
+        code: 'ABCD-2345',
+        expiresAt: '2026-12-22T09:10:00.000Z',
+      }),
+    }));
+    await expect(issuePortalMergeCode(event, 'member-1')).resolves.toEqual({
+      status: 'issued',
+      code: 'ABCD-2345',
+      expiresAt: '2026-12-22T09:10:00.000Z',
+    });
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    const body = JSON.parse(
+      (fetchFn.mock.calls[0] as unknown as [string, RequestInit])[1]
+        .body as string,
+    );
+    expect(body).toEqual({
+      action: 'merge-code-issue',
+      product: 'hatsumode',
+      identityKey: 'member-1',
+    });
+  });
+
+  it('本家側で未連携なら not-linked', async () => {
+    fake.store.set(SUB_PATH, { lang: 'ja' });
+    fetchFn.mockImplementation(async () => ({
+      ok: false,
+      status: 400,
+      json: async () => ({ success: false, code: 'not_linked' }),
+    }));
+    await expect(issuePortalMergeCode(event, 'member-1')).resolves.toEqual({
+      status: 'not-linked',
+    });
+  });
+
+  it('未登録なら何も送らず not-registered', async () => {
+    await expect(issuePortalMergeCode(event, 'member-1')).resolves.toEqual({
+      status: 'not-registered',
+    });
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+
+  it('アプリ発行コードを入力すると wrong-direction（タイルは送らない）', async () => {
+    fake.store.set(SUB_PATH, { lang: 'ja' });
+    fetchFn.mockImplementation(async () => ({
+      ok: false,
+      status: 400,
+      json: async () => ({ success: false, code: 'wrong_direction' }),
+    }));
+    await expect(
+      redeemPortalMergeCode(event, 'member-1', 'ABCD-2345'),
+    ).resolves.toBe('wrong-direction');
+    expect(fetchFn).toHaveBeenCalledTimes(1);
   });
 });

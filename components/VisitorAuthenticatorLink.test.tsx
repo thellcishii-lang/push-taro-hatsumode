@@ -41,6 +41,7 @@ const fetchState = vi.hoisted(() => ({
   memberId: 'member-1' as string | null,
   portalAdded: false,
   addCalls: [] as string[],
+  mergeIssueCode: 'ABCD-2345' as string | null,
 }));
 
 beforeEach(() => {
@@ -51,6 +52,7 @@ beforeEach(() => {
   fetchState.memberId = 'member-1';
   fetchState.portalAdded = false;
   fetchState.addCalls = [];
+  fetchState.mergeIssueCode = 'ABCD-2345';
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: unknown, init?: RequestInit) => {
@@ -58,7 +60,11 @@ beforeEach(() => {
       if (url.includes('/api/portal/add')) {
         fetchState.addCalls.push(init?.method ?? 'GET');
       }
-      const body = url.includes('/api/portal/add')
+      const body = url.includes('/api/portal/merge-code')
+        ? fetchState.mergeIssueCode
+          ? { code: fetchState.mergeIssueCode, expiresAt: '2026-12-22T09:10:00.000Z' }
+          : { error: '先にマイポータルへ追加してください', code: 'not_linked' }
+        : url.includes('/api/portal/add')
         ? init?.method === 'POST'
           ? {
               added: true,
@@ -84,9 +90,11 @@ beforeEach(() => {
               secretBase32: 'JBSWY3DPEHPK3PXP',
             }
           : {};
+      const failed =
+        url.includes('/api/portal/merge-code') && !fetchState.mergeIssueCode;
       return {
-        ok: true,
-        status: 200,
+        ok: !failed,
+        status: failed ? 400 : 200,
         json: async () => body,
       } as Response;
     }),
@@ -357,6 +365,57 @@ describe('VisitorAuthenticatorLink', () => {
     );
     expect(portalLink?.getAttribute('href')).toContain('link_key=member-1');
     expect(portalLink?.getAttribute('href')).not.toContain('added_destination');
+    await act(async () => root.unmount());
+  });
+
+  it('分かれたポータル: ここで統合コードを表示してコピーでき、貼り先が案内される', async () => {
+    fetchState.portalAdded = true;
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+    const { container, root } = await renderLink('registered');
+    const openButton = [...container.querySelectorAll('button')].find((b) =>
+      (b.textContent || '').includes('ポータルが分かれてしまったら'),
+    );
+    await click(openButton as Element);
+    expect(container.textContent).toContain(
+      'ホーム画面のマイポータルを開いて、設定（⚙）の「ポータルをまとめる」に貼ってください',
+    );
+    const issueButton = [...container.querySelectorAll('button')].find(
+      (b) => b.textContent === '統合コードを表示',
+    );
+    expect(issueButton).toBeTruthy();
+    await click(issueButton as Element);
+    expect(container.textContent).toContain('ABCD-2345');
+    expect(container.textContent).toContain('10分以内に1回だけ使えます');
+    // 逆向き（ポータル側で出したコードの入力）も予備として残る
+    expect(container.textContent).toContain('逆向き');
+    const copyButton = [...container.querySelectorAll('button')].find(
+      (b) => b.textContent === 'コピー',
+    );
+    await click(copyButton as Element);
+    expect(writeText).toHaveBeenCalledWith('ABCD-2345');
+    expect(container.textContent).toContain('コピーしました');
+    await act(async () => root.unmount());
+  });
+
+  it('未連携で統合コードを表示すると、先に追加する案内が出る', async () => {
+    fetchState.portalAdded = true;
+    fetchState.mergeIssueCode = null;
+    const { container, root } = await renderLink('registered');
+    const openButton = [...container.querySelectorAll('button')].find((b) =>
+      (b.textContent || '').includes('ポータルが分かれてしまったら'),
+    );
+    await click(openButton as Element);
+    const issueButton = [...container.querySelectorAll('button')].find(
+      (b) => b.textContent === '統合コードを表示',
+    );
+    await click(issueButton as Element);
+    expect(container.textContent).toContain(
+      '先に「マイポータルに追加」してから',
+    );
     await act(async () => root.unmount());
   });
 

@@ -121,8 +121,13 @@ export function VisitorAuthenticatorLink({ locale, mode, eventId }: Props) {
   const [modalOpen, setModalOpen] = useState(false);
   // 「共通ポータルとは？」の説明の開閉
   const [portalAboutOpen, setPortalAboutOpen] = useState(false);
-  // ポータル統合コードの入力（分かれたポータルを1つにまとめる）
+  // ポータル統合コード（分かれたポータルを1つにまとめる）。
+  // 主案内はここで発行してホーム画面のマイポータルに貼る逆向きで、
+  // ポータル側で出したコードの入力は予備として下に残す。
   const [portalMergeOpen, setPortalMergeOpen] = useState(false);
+  const [portalMergeIssuedCode, setPortalMergeIssuedCode] = useState('');
+  const [portalMergeIssueBusy, setPortalMergeIssueBusy] = useState(false);
+  const [portalMergeCopied, setPortalMergeCopied] = useState(false);
   const [portalMergeCode, setPortalMergeCode] = useState('');
   const [portalMergeBusy, setPortalMergeBusy] = useState(false);
   const [portalMergeMessage, setPortalMergeMessage] = useState('');
@@ -169,7 +174,11 @@ export function VisitorAuthenticatorLink({ locale, mode, eventId }: Props) {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      throw new Error(typeof data.error === 'string' && data.error ? data.error : t('authGenericError'));
+      const err = new Error(
+        typeof data.error === 'string' && data.error ? data.error : t('authGenericError'),
+      ) as Error & { code?: string };
+      if (typeof data.code === 'string') err.code = data.code;
+      throw err;
     }
     return data;
   };
@@ -422,7 +431,52 @@ export function VisitorAuthenticatorLink({ locale, mode, eventId }: Props) {
     })();
   };
 
-  // ポータル統合コードの入力: 残したいポータル（ホーム画面のポータル等）
+  // ポータル統合コードの発行（主案内の逆向き）: ここで表示した
+  // コードをホーム画面のマイポータルの設定に貼ってもらうと、
+  // 貼った側の会員が残り、このイベントもそこへまとまる。
+  const handlePortalMergeIssue = () => {
+    if (portalMergeIssueBusy) return;
+    setPortalMergeIssueBusy(true);
+    setPortalMergeError('');
+    setPortalMergeMessage('');
+    setPortalMergeCopied(false);
+    void (async () => {
+      try {
+        const data = await callApi('/api/portal/merge-code', {
+          eventId,
+          action: 'issue',
+        });
+        setPortalMergeIssuedCode(
+          typeof data.code === 'string' ? data.code : '',
+        );
+      } catch (err: any) {
+        setPortalMergeError(
+          err?.code === 'not_linked'
+            ? t('portalMergeNotLinked')
+            : t('portalMergeIssueFailed'),
+        );
+      } finally {
+        setPortalMergeIssueBusy(false);
+      }
+    })();
+  };
+
+  const handlePortalMergeCopy = () => {
+    if (!portalMergeIssuedCode) return;
+    void (async () => {
+      try {
+        await navigator.clipboard.writeText(portalMergeIssuedCode);
+        setPortalMergeCopied(true);
+        setPortalMergeError('');
+      } catch {
+        // コピーできない環境では長押しで写してもらう
+        setPortalMergeCopied(false);
+        setPortalMergeError(t('portalMergeCopyFailed'));
+      }
+    })();
+  };
+
+  // ポータル統合コードの入力（予備・従来の向き）: 残したいポータル
   // で発行したコードを送り、本人の会員をそちらへ統合する。統合後は
   // このイベントもそのポータルに入るため、追加済み表示に切り替える。
   const handlePortalMerge = () => {
@@ -439,8 +493,12 @@ export function VisitorAuthenticatorLink({ locale, mode, eventId }: Props) {
         setPortalAdded(true);
         setPortalMergeCode('');
         setPortalMergeMessage(t('portalMergeDone'));
-      } catch {
-        setPortalMergeError(t('portalMergeFailed'));
+      } catch (err: any) {
+        setPortalMergeError(
+          err?.code === 'wrong_direction'
+            ? t('portalMergeWrongDirection')
+            : t('portalMergeFailed'),
+        );
       } finally {
         setPortalMergeBusy(false);
       }
@@ -730,6 +788,86 @@ export function VisitorAuthenticatorLink({ locale, mode, eventId }: Props) {
                   }}
                 >
                   {t('portalMergeBody')}
+                </p>
+                <button
+                  type="button"
+                  onClick={handlePortalMergeIssue}
+                  disabled={portalMergeIssueBusy}
+                  style={{
+                    display: 'block',
+                    width: '100%',
+                    marginTop: 10,
+                    padding: '12px 0',
+                    fontSize: 14,
+                    fontWeight: 800,
+                    color: '#ffffff',
+                    backgroundColor: ACCENT,
+                    border: 'none',
+                    borderRadius: 12,
+                    cursor: 'pointer',
+                    opacity: portalMergeIssueBusy ? 0.5 : 1,
+                  }}
+                >
+                  {portalMergeIssueBusy
+                    ? t('portalMergeIssueBusy')
+                    : t('portalMergeIssueButton')}
+                </button>
+                {portalMergeIssuedCode && (
+                  <div style={{ marginTop: 10, textAlign: 'center' }}>
+                    <span
+                      style={{
+                        fontSize: 26,
+                        fontWeight: 900,
+                        letterSpacing: '0.12em',
+                        color: '#1e293b',
+                        userSelect: 'all',
+                      }}
+                    >
+                      {portalMergeIssuedCode}
+                    </span>{' '}
+                    <button
+                      type="button"
+                      onClick={handlePortalMergeCopy}
+                      style={{
+                        verticalAlign: 'middle',
+                        padding: '6px 14px',
+                        fontSize: 12.5,
+                        fontWeight: 700,
+                        color: ACCENT,
+                        backgroundColor: '#ffffff',
+                        border: `1px solid ${ACCENT}`,
+                        borderRadius: 999,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {portalMergeCopied
+                        ? t('portalMergeCopied')
+                        : t('portalMergeCopyButton')}
+                    </button>
+                    <p
+                      style={{
+                        fontSize: 12.5,
+                        color: '#334155',
+                        lineHeight: 1.8,
+                        margin: '8px 0 0',
+                        textAlign: 'left',
+                      }}
+                    >
+                      {t('portalMergeIssuedGuide')}
+                    </p>
+                  </div>
+                )}
+                <p
+                  style={{
+                    fontSize: 12.5,
+                    color: '#334155',
+                    lineHeight: 1.8,
+                    margin: '14px 0 0',
+                    borderTop: '1px solid #e2e8f0',
+                    paddingTop: 12,
+                  }}
+                >
+                  {t('portalMergeReverseBody')}
                 </p>
                 <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
                   <input

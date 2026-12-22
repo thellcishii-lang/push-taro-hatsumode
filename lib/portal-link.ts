@@ -22,12 +22,14 @@ import { eventVisitorUrl } from './app-origin';
 import { resolveLocale } from './i18n';
 import {
   badgeSnapshotChanged,
+  buildMergeCodeIssueLinkBody,
   buildMergeCodeLinkBody,
   buildRemoveLinkBody,
   buildUpsertLinkBody,
   isParticipationAddedToPortal,
   parseBadgeSnapshot,
   postPortalLink,
+  postPortalLinkJson,
   type PortalBadgeSnapshot,
   type PortalLinkDestination,
 } from './portal-link-shared';
@@ -156,17 +158,67 @@ export async function addParticipationToPortal(
   return result.wasAdded ? 'already-added' : 'added';
 }
 
-export type PortalMergeCodeResult = 'merged' | 'not-registered' | 'failed';
+export type PortalMergeCodeResult =
+  | 'merged'
+  | 'not-registered'
+  | 'wrong-direction'
+  | 'failed';
+
+export type PortalMergeCodeIssueResult =
+  | { status: 'issued'; code: string; expiresAt: string }
+  | { status: 'not-registered' }
+  | { status: 'not-linked' }
+  | { status: 'failed' };
+
+/**
+ * ポータル統合コードをこのアプリ側で発行する（主案内の逆向き）。
+ *
+ * 起きる場面: ホーム画面のマイポータルと、このアプリの参加先が
+ * 指す共通会員が分かれてしまった場合。ここで表示したコードを
+ * ホーム画面のマイポータルの設定（「ポータルをまとめる」）に
+ * 貼ってもらうと、貼った側＝ホーム画面のポータルの会員が残り、
+ * 本人の会員（タイル・本人キーの索引）がそちらへ吸収される。
+ * ホーム画面のアイコンがそのまま正しくなる。
+ *
+ * 本人キーが本家側で未連携なら not-linked（会員は作られない）。
+ * 先に「マイポータルに追加」してもらう案内を出すこと。
+ * 統合がポータル側で完了した後は、タイルも索引も残った側へ
+ * 移っているため、このアプリ側の追加済み表示（portalAddedAt /
+ * portalLinkSnapshot の控え）はそのまま正しく、次回のタイル同期
+ * （日次再送・バッジ変化時）は本人キーの索引経由で残った側へ
+ * 送られる。控えが同日・同件数で再送を止めても、タイル自体は
+ * 統合で移っているため欠けない。
+ */
+export async function issuePortalMergeCode(
+  event: EventConfig,
+  memberId: string,
+): Promise<PortalMergeCodeIssueResult> {
+  if (!isPortalLinkEnabled()) return { status: 'failed' };
+  const state = await getPortalAddedState(event.id, memberId);
+  if (!state.registered) return { status: 'not-registered' };
+  const res = await postPortalLinkJson(buildMergeCodeIssueLinkBody(memberId));
+  if (!res.ok) {
+    if (res.data?.code === 'not_linked') return { status: 'not-linked' };
+    return { status: 'failed' };
+  }
+  const code = typeof res.data?.code === 'string' ? res.data.code : '';
+  const expiresAt =
+    typeof res.data?.expiresAt === 'string' ? res.data.expiresAt : '';
+  if (!code) return { status: 'failed' };
+  return { status: 'issued', code, expiresAt };
+}
 
 /**
  * ポータル統合コードを本家へ送り、本人の会員をコード発行側の
  * ポータルへ統合する。
  *
- * 起きる場面: ホーム画面のポータルと、このアプリから開くポータル表示が
- * 別々の共通会員になってしまった場合（iOS は開く場所ごとに Cookie の
- * 保存領域が分かれるため、入口の自動統合が効かないことがある）。
- * 残したいポータルの設定画面で発行したコードをここで入力すると、
- * タイル・通知・チャット集約の宛先がそちらへ寄る。
+ * 従来の向き（予備）: 残したいポータルの設定画面で発行したコードを
+ * ここで入力すると、タイル・通知・チャット集約の宛先がそちらへ寄る。
+ * 主案内は逆向き（issuePortalMergeCode でここから発行し、
+ * ホーム画面のポータルに貼る）。このアプリで発行したコードが
+ * ここに入力された場合は本家が wrong_direction で弾くので、
+ * その旨を返してポータル側への貼り直しを案内する（コードは
+ * 使用済みにならない）。
  *
  * 統合後はタイルを明示追加として送り直す。統合でタイルが移っていても
  * 送り直しは上書きで無害で、未追加だった人のタイルも統合先へ入る
@@ -180,8 +232,10 @@ export async function redeemPortalMergeCode(
   if (!isPortalLinkEnabled()) return 'failed';
   const state = await getPortalAddedState(event.id, memberId);
   if (!state.registered) return 'not-registered';
-  const sent = await postPortalLink(buildMergeCodeLinkBody(memberId, code));
-  if (!sent) return 'failed';
+  const res = await postPortalLinkJson(buildMergeCodeLinkBody(memberId, code));
+  if (!res.ok) {
+    return res.data?.code === 'wrong_direction' ? 'wrong-direction' : 'failed';
+  }
   // 統合自体は完了している。タイル送り直しはベストエフォート
   // （失敗しても次回画面を開いたときの日次再送で戻る。ここで失敗と
   //   言うと、使用済みコードの再入力を促してしまう）。
