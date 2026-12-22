@@ -7543,6 +7543,36 @@ export const ADMIN_TEXT = {
     zh: '地图补充（停车场等）',
     ko: '지도 보충(주차장 등)',
   },
+  siteOrganizerTitle: {
+    ja: '主催者ページ',
+    en: 'Organizer page',
+    zh: '主办方页面',
+    ko: '주최자 페이지',
+  },
+  siteOrganizerNote: {
+    ja: '特設サイトの「主催者」ページに表示されます。ひとこととアイコンはチャット設定で編集できます。',
+    en: 'Shown on the organizer page of the special site. The status line and icon are edited in the chat settings.',
+    zh: '显示在特设网站的“主办方”页面。状态一句话和图标可在聊天设置中编辑。',
+    ko: '특설 사이트의 "주최자" 페이지에 표시됩니다. 한마디와 아이콘은 채팅 설정에서 편집할 수 있습니다.',
+  },
+  siteOrganizerNameLabel: {
+    ja: '主催者名',
+    en: 'Organizer name',
+    zh: '主办方名称',
+    ko: '주최자 이름',
+  },
+  siteOrganizerProfileLabel: {
+    ja: '紹介文',
+    en: 'Introduction',
+    zh: '介绍文',
+    ko: '소개글',
+  },
+  siteOrganizerContactLabel: {
+    ja: '連絡先',
+    en: 'Contact',
+    zh: '联系方式',
+    ko: '연락처',
+  },
   siteNoticesLabel: {
     ja: '告知',
     en: 'Notices',

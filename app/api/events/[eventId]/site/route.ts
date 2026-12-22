@@ -181,6 +181,18 @@ export async function GET(
         createdAt: message.createdAt,
       })),
     },
+    // 主催者ページ（特設サイト左カラム「主催者」）の表示データ。
+    // name / profile / contact はサイト設定の主催者項目、
+    // comment / iconUrl はチャット設定の主催者のひとこと・アイコン
+    // （編集場所は管理画面のチャット設定）。未設定は空文字 / null で、
+    // 本家側がイベント名などに倒す。
+    organizer: {
+      name: settings.organizerName,
+      profile: settings.organizerProfile,
+      contact: settings.organizerContact,
+      comment: settings.chat.organizerComment,
+      iconUrl: settings.chat.organizerIconUrl,
+    },
     // 法務情報（利用規約・プライバシーポリシー・FAQ・特商法）。
     // null の項目は未編集で、本家側が既定文面に倒して表示する。
     siteLegal: settings.legal,

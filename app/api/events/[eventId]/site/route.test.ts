@@ -1,6 +1,6 @@
 // app/api/events/[eventId]/site/route.test.ts
 // 特設サイト（本家）向け公開データに法務情報 siteLegal と SEO 設定
-// siteSeo、出店者一覧 exhibitors が含まれること。
+// siteSeo、出店者一覧 exhibitors、主催者 organizer が含まれること。
 // null の項目は未編集で、本家側が既定文面・自動生成に倒す前提の形で渡る。
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -120,6 +120,41 @@ describe('GET /api/events/[eventId]/site', () => {
     expect(response.status).toBe(200);
     const body = await response.json();
     expect(body.siteSeo).toEqual(seo);
+  });
+
+  it('organizer: 主催者項目とチャットのひとこと・アイコンをルートに含める', async () => {
+    // 未設定は空文字 / null のまま渡り、本家側がイベント名などに倒す
+    const defaultBody = await (await callGet()).json();
+    expect(defaultBody.organizer).toEqual({
+      name: '',
+      profile: '',
+      contact: '',
+      comment: '',
+      iconUrl: null,
+    });
+
+    mocks.getEvent.mockResolvedValue(
+      eventWithSocial({
+        organizerName: '森里神社',
+        organizerProfile: '森里の鎮守です。',
+        organizerContact: '042-000-0000',
+        chat: {
+          ...emptySiteChatSettings(),
+          organizerComment: '初詣のご案内',
+          organizerIconUrl: 'https://example.com/org.jpg',
+        },
+      }),
+    );
+    const response = await callGet();
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.organizer).toEqual({
+      name: '森里神社',
+      profile: '森里の鎮守です。',
+      contact: '042-000-0000',
+      comment: '初詣のご案内',
+      iconUrl: 'https://example.com/org.jpg',
+    });
   });
 
   it('colors を保存値のまま site に含める（未設定は null）', async () => {

@@ -123,6 +123,26 @@ describe('PUT /api/ai/v1/events/[eventId]/site-settings', () => {
     expect(patch.siteSettings.seo.title).toBe('AIが書いたタイトル');
   });
 
+  it('主催者ページの項目（organizerName 等）を読み書きできる', async () => {
+    const siteSettings = {
+      ...emptySiteSettings(),
+      organizerName: '森里神社',
+      organizerProfile: '森里の鎮守です。',
+      organizerContact: '042-000-0000',
+    };
+    const response = await PUT(putRequest({ siteSettings }), {
+      params: Promise.resolve({ eventId: EVENT_ID }),
+    });
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.siteSettings.organizerName).toBe('森里神社');
+    expect(body.siteSettings.organizerProfile).toBe('森里の鎮守です。');
+    expect(body.siteSettings.organizerContact).toBe('042-000-0000');
+    expect(body.summary).toContain('主催者ページの表示を変更しました');
+    const [, patch] = mocks.updateEvent.mock.calls[0];
+    expect(patch.siteSettings.organizerName).toBe('森里神社');
+  });
+
   it('サイトの色（colors）を読み書きできる', async () => {
     const siteSettings = {
       ...emptySiteSettings(),

@@ -332,6 +332,21 @@ describe('summarizeSiteSettingsDiff（差分要約）', () => {
     ).toEqual(['サイトの色を変更しました']);
   });
 
+  it('主催者ページの変更を要約する', () => {
+    const after: SiteSettings = {
+      ...base,
+      organizerName: '森里神社',
+      organizerProfile: '森里の鎮守です。',
+      organizerContact: '042-000-0000',
+    };
+    expect(
+      summarizeSiteSettingsDiff(
+        { siteEnabled: true, siteSettings: base },
+        { siteEnabled: true, siteSettings: after },
+      ),
+    ).toEqual(['主催者ページの表示を変更しました']);
+  });
+
   it('SEO設定の変更を要約する（null の項目は「自動」と出す）', () => {
     const after: SiteSettings = {
       ...base,

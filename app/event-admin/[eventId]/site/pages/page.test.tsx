@@ -49,6 +49,9 @@ const settings = parseSiteSettings({
   topBlocks: [],
   mapAddress: '埼玉県日高市新堀833',
   mapNote: 'JR川越線・八高線 高麗川駅から徒歩約20分',
+  organizerName: '森里神社',
+  organizerProfile: '森里の鎮守です。',
+  organizerContact: '042-000-0000',
   notices: [
     {
       date: '2026-12-05',
@@ -132,6 +135,14 @@ describe('site admin screens render', () => {
     const { default: Page } = await import('./page');
     const { container } = await renderPage(React.createElement(Page));
     expect(container.textContent).toContain('高麗神社');
+    // 主催者ページ欄（主催者名・紹介文・連絡先）が保存値で描画される
+    expect(container.textContent).toContain('主催者ページ');
+    const values = [...container.querySelectorAll('input, textarea')].map(
+      (el) => (el as HTMLInputElement | HTMLTextAreaElement).value,
+    );
+    expect(values).toContain('森里神社');
+    expect(values).toContain('森里の鎮守です。');
+    expect(values).toContain('042-000-0000');
   });
 
   it('テーマカラーの浮動パネルが開閉でき、色が反映される', async () => {

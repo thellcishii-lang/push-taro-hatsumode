@@ -244,6 +244,13 @@ export function summarizeSiteSettingsDiff(
   if (b.mapAddress !== a.mapAddress || b.mapNote !== a.mapNote) {
     lines.push('地図・アクセスの表示を変更しました');
   }
+  if (
+    b.organizerName !== a.organizerName ||
+    b.organizerProfile !== a.organizerProfile ||
+    b.organizerContact !== a.organizerContact
+  ) {
+    lines.push('主催者ページの表示を変更しました');
+  }
   if (!same(b.notices, a.notices)) {
     lines.push(`お知らせを ${a.notices.length} 件に変更しました`);
   }
