@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   findActiveLinkByUid: vi.fn(),
   getVerifiedIdentity: vi.fn(),
   fetchPortalCoverage: vi.fn(),
+  getMemberAlias: vi.fn(),
 }));
 
 vi.mock('@/lib/rate-limit', () => ({
@@ -20,6 +21,10 @@ vi.mock('@/lib/authenticator', () => ({
   formatRecoveryId: (raw: string) =>
     raw.length === 10 ? `${raw.slice(0, 5)}-${raw.slice(5)}` : raw,
   getVerifiedIdentity: mocks.getVerifiedIdentity,
+}));
+
+vi.mock('@/lib/member-alias', () => ({
+  getMemberAlias: mocks.getMemberAlias,
 }));
 
 vi.mock('@/lib/portal-authenticator-client', () => ({
@@ -45,6 +50,7 @@ beforeEach(() => {
   mocks.getVerifiedIdentity.mockResolvedValue({ uid: 'uid-1', memberId: 'member-1' });
   mocks.findActiveLinkByUid.mockResolvedValue(null);
   mocks.fetchPortalCoverage.mockResolvedValue(null);
+  mocks.getMemberAlias.mockResolvedValue(null);
 });
 
 describe('POST /api/authenticator/status', () => {
@@ -115,6 +121,19 @@ describe('POST /api/authenticator/status', () => {
       portalCovered: false,
       portalRecoveryId: null,
     });
+  });
+
+  it('別名が付いた端末では、別名解決済みの本人キーを返す（タイル同期と同じキー）', async () => {
+    mocks.getMemberAlias.mockResolvedValue('member-alias-resolved');
+    const response = await POST(postRequest());
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      memberId: 'member-alias-resolved',
+    });
+    expect(mocks.getMemberAlias).toHaveBeenCalledWith('member-1');
+    expect(mocks.fetchPortalCoverage).toHaveBeenCalledWith(
+      'member-alias-resolved',
+    );
   });
 
   it('認証が無ければ 401 で、ポータル確認もしない', async () => {

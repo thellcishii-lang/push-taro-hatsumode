@@ -973,7 +973,9 @@ describe('共通ポータルからの入口', () => {
       (a.textContent ?? '').includes('マイポータルに戻る'),
     );
     expect(back, '戻り導線がある').toBeTruthy();
-    expect(back?.getAttribute('href')).toBe('https://push-taro.com/portal');
+    expect(back?.getAttribute('href')).toBe(
+      'https://push-taro.com/api/portal/session?link_product=hatsumode&link_key=member-1',
+    );
     expect(window.location.search).not.toContain('portal_handoff');
     await act(async () => root.unmount());
   });

@@ -331,9 +331,30 @@ export function VisitorAuthenticatorLink({ locale, mode }: Props) {
   const locallyLinked = linkState === 'on';
   const portalOnlyLinked = portalCovered && !locallyLinked && linkState !== 'loading';
   const isOn = locallyLinked || portalOnlyLinked;
-  const portalUrl = memberId
-    ? unifiedPortalSessionUrl(memberId)
-    : 'https://push-taro.com/portal';
+  // 本人キーが分かるまでは素のポータル URL を出さない。キー無しで開くと
+  // 本家はクッキーが無い場合に別の共通会員を作ってしまうため、押された
+  // 時点で本人キーを取り直してからキー付き入口へ遷移する。
+  const portalUrl = memberId ? unifiedPortalSessionUrl(memberId) : null;
+  const [portalError, setPortalError] = useState('');
+
+  const handlePortalOpen = (clickEvent: React.MouseEvent<HTMLAnchorElement>) => {
+    if (portalUrl) return; // キー付き入口への通常の遷移（クッキーが見える）
+    clickEvent.preventDefault();
+    void (async () => {
+      try {
+        const data = await callApi('/api/authenticator/status');
+        const resolvedMemberId =
+          typeof data.memberId === 'string' && data.memberId
+            ? data.memberId
+            : null;
+        if (!resolvedMemberId) throw new Error(t('authGenericError'));
+        setMemberId(resolvedMemberId);
+        window.location.href = unifiedPortalSessionUrl(resolvedMemberId);
+      } catch (err: any) {
+        setPortalError(err?.message || t('authGenericError'));
+      }
+    })();
+  };
 
   // iOS は otpauth リンクを標準の「パスワード」アプリで開くため、
   // Authenticator への登録はセットアップキー入力を主案内にする。
@@ -494,7 +515,8 @@ export function VisitorAuthenticatorLink({ locale, mode }: Props) {
           共通ポータルの説明を開ける。 */}
       <div style={{ marginTop: 14 }}>
         <a
-          href={portalUrl}
+          href={portalUrl ?? '#'}
+          onClick={handlePortalOpen}
           style={{
             ...primaryButtonStyle,
             display: 'block',
@@ -505,6 +527,11 @@ export function VisitorAuthenticatorLink({ locale, mode }: Props) {
         >
           {t('authPortalOpenButton')}
         </a>
+        {portalError && (
+          <p style={{ fontSize: 12, color: '#dc2626', fontWeight: 700, margin: '8px 0 0', textAlign: 'center' }}>
+            {portalError}
+          </p>
+        )}
         <button
           type="button"
           onClick={() => setPortalAboutOpen((open) => !open)}
@@ -685,7 +712,8 @@ export function VisitorAuthenticatorLink({ locale, mode }: Props) {
                     <p style={{ fontSize: 11, color: '#94a3b8', lineHeight: 1.7, margin: '0 0 12px' }}>
                       {t('authPortalNote')}{' '}
                       <a
-                        href={portalUrl}
+                        href={portalUrl ?? '#'}
+                        onClick={handlePortalOpen}
                         style={{ fontWeight: 700, color: ACCENT, textDecoration: 'underline' }}
                       >
                         {t('authPortalOpenButton')}

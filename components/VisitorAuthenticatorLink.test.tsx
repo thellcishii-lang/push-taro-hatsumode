@@ -281,6 +281,23 @@ describe('VisitorAuthenticatorLink', () => {
     await act(async () => root.unmount());
   });
 
+  it('本人キーが取れない間は素のポータル URL を出さない（別会員を作らない）', async () => {
+    fetchState.memberId = null;
+    const { container, root } = await renderLink('registered');
+    const hrefs = [...container.querySelectorAll('a')].map((a) =>
+      a.getAttribute('href'),
+    );
+    expect(hrefs).not.toContain('https://push-taro.com/portal');
+    expect(
+      hrefs.some((href) => (href || '').includes('push-taro.com/api/portal/session')),
+    ).toBe(false);
+    const portalLink = [...container.querySelectorAll('a')].find(
+      (a) => a.textContent === '共通ポータルを開く',
+    );
+    expect(portalLink?.getAttribute('href')).toBe('#');
+    await act(async () => root.unmount());
+  });
+
   it('製品側とポータルの両方が連携済みなら製品側の表示を優先する', async () => {
     fetchState.linked = true;
     fetchState.recoveryId = '8KQ3Z-9W4MD';
