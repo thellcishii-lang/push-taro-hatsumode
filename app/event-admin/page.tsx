@@ -51,6 +51,7 @@ import { CapWarningBanner } from '@/components/CapWarningBanner';
 import { AdminShell } from '@/components/AdminShell';
 import { VisitorQr } from '@/components/VisitorQr';
 import { AdminNav } from './[eventId]/AdminNav';
+import { useAdminRefresh } from '@/components/useAdminRefresh';
 import { openHonkeLink } from '@/lib/honke-handoff-client';
 import {
   ADMIN_CARD_BORDER,
@@ -375,6 +376,11 @@ export default function EventAdminPage() {
   useEffect(() => {
     if (user && passwordGate === 'clear') void loadEvents();
   }, [user, passwordGate, loadEvents]);
+
+  // 開いたまま端末で登録テストをしても、戻った時点で購読者数を最新にする。
+  useAdminRefresh(() => {
+    if (user && passwordGate === 'clear') void loadEvents();
+  });
 
   // 編集フォーム（#event-form）までスクロールする。カードの
   // 「イベント編集」ボタンと ?edit= ディープリンクで共用する。
