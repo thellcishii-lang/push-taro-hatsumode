@@ -6265,10 +6265,17 @@ export const ADMIN_TEXT = {
     ko: '종류',
   },
   navSite: {
-    ja: '⑦ 特設サイト',
-    en: '⑦ Special site',
-    zh: '⑦ 特设网站',
-    ko: '⑦ 특설 사이트',
+    ja: '⑦ 特設サイト編集',
+    en: '⑦ Special site editing',
+    zh: '⑦ 特设网站编辑',
+    ko: '⑦ 특설 사이트 편집',
+  },
+  // 主催者トップ（番号なしメニュー）用の特設サイト編集ラベル。
+  navSiteEditTitle: {
+    ja: '特設サイト編集',
+    en: 'Special site editing',
+    zh: '特设网站编辑',
+    ko: '특설 사이트 편집',
   },
   navSocial: {
     ja: '⑩ SNS AI連携',

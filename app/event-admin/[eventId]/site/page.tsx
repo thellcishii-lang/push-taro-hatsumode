@@ -232,6 +232,16 @@ export default function EventSiteAdminPage() {
                 {adminText(locale, 'sitePagesLink')}
               </a>
             </p>
+            <p style={{ marginTop: 10 }}>
+              <a
+                href={`https://push-taro.com/hatsumode/site/${eventId}`}
+                target="_blank"
+                rel="noreferrer"
+                style={entranceLinkStyle}
+              >
+                {adminText(locale, 'siteOpenSiteButton')} →
+              </a>
+            </p>
           </section>
 
           <h2 style={sectionTitleStyle}>

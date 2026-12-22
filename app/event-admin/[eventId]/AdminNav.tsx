@@ -10,20 +10,21 @@
 // その下にイベント名（見出し）、続いてイベントメニュー
 // （ダッシュボード → AI連携（番号なし） → ①プッシュ消し込み → ②予約配信 →
 // ③クーポン管理 → ④行事予定 → ⑤参拝者画面設定 → ⑥チャット →
-// ⑦特設サイト → ⑧広告管理 → ⑨課金管理 → ⑩SNS AI連携）
+// ⑦特設サイト編集 → ⑧広告管理 → ⑨課金管理 → ⑩SNS AI連携）
 // を並べ、今どのイベントの中にいるかがサイドバーで分かるようにする。
 // 番号はラベル文言（lib/ui-text.ts の nav* ）に含まれる丸数字と、
 // 現在地判定に使う key の丸数字でそろえる（2026-12-08 の並び替えで確定）。
 // イベントのダッシュボード（/event-admin/[eventId]）を開いた時点で
 // サイドバーがこのイベントメニューに切り替わる。
 // eventId が無い場合（主催者トップ）はイベント設定を現在地として出し、
-// その下に AI連携への導線を出す。AI連携はイベント単位（キーはイベント
-// ごとに発行）なので、トップからは対象イベントを選んで渡す必要があり、
-// aiEvents で受け取ったイベントが1つならそのイベントの AI連携へ直行、
+// その下に AI連携と特設サイト編集への導線を出す。どちらもイベント単位
+// なので、トップからは対象イベントを選んで渡す必要があり、
+// aiEvents で受け取ったイベントが1つならそのイベントの画面へ直行、
 // 複数ならイベント名付きで1行ずつ並べて選べるようにする。
-// イベントが無い場合は AI連携の行自体を出さない。
+// イベントが無い場合はどちらの行も出さない（2026-12-22、主催者トップ
+// から特設サイトへ辿り着けないという指摘で特設サイト編集を追加）。
 // 上限警告バナー（CapWarningBanner）は各画面のコンテンツ側で描画する。
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { adminText } from '@/lib/ui-text';
 import type { Locale } from '@/lib/i18n';
 import { ADMIN_CARD_BORDER, ADMIN_CARD_SHADOW, ADMIN_VIOLET } from '@/components/AdminBrand';
@@ -164,6 +165,20 @@ const plainNavStyle: React.CSSProperties = {
   gap: 4,
 };
 
+// 特設サイト編集の真下に置く「特設サイトを開く」の小さな行
+// （公開サイトを別タブで開く。編集画面の下部にあるボタンと同じ導線を
+// 左カラムにも置く、2026-12-22 の指摘）。
+const itemSubLinkStyle: React.CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: 6,
+  padding: '4px 14px 8px 46px',
+  fontSize: 13,
+  fontWeight: 700,
+  color: '#B3352B',
+  textDecoration: 'none',
+};
+
 const backLinkStyle: React.CSSProperties = {
   display: 'flex',
   alignItems: 'center',
@@ -218,6 +233,8 @@ export function AdminNav({
     href: string;
     label: string;
     icon: ReactNode;
+    /** 行の真下に出す小さな別タブ導線（特設サイトを開く）。 */
+    subLink?: { href: string; label: string };
   }> = eventId
     ? [
         { key: 'ダッシュボード', href: `/event-admin/${eventId}`, label: adminText(locale, 'navDashboard'), icon: dashboardIcon },
@@ -229,7 +246,16 @@ export function AdminNav({
         { key: '④', href: `/event-admin/${eventId}/timetable`, label: adminText(locale, 'navTimetable'), icon: timetableIcon },
         { key: '⑤', href: `/event-admin/${eventId}/settings`, label: adminText(locale, 'navConfig'), icon: gearIcon },
         { key: '⑥', href: `/event-admin/${eventId}/chat`, label: adminText(locale, 'navChat'), icon: pushIcon },
-        { key: '⑦', href: `/event-admin/${eventId}/site`, label: adminText(locale, 'navSite'), icon: dashboardIcon },
+        {
+          key: '⑦',
+          href: `/event-admin/${eventId}/site`,
+          label: adminText(locale, 'navSite'),
+          icon: dashboardIcon,
+          subLink: {
+            href: `https://push-taro.com/hatsumode/site/${eventId}`,
+            label: adminText(locale, 'siteOpenSiteButton'),
+          },
+        },
         { key: '⑧', href: `/event-admin/${eventId}/ads`, label: adminText(locale, 'navAds'), icon: couponsIcon },
         // 課金は別料金オプション。ナビは常時出し、オプション OFF の
         // 契約では課金ページ側で案内文を出す（API が 404 を返す）。
@@ -252,6 +278,21 @@ export function AdminNav({
               : adminText(locale, 'aiSettingsTitle'),
           icon: aiIcon,
         })),
+        // 特設サイト編集もイベント単位。AI連携と同じ対象イベントで、
+        // その下に同じ形（1つなら素のラベル、複数ならイベント名付き）で出す。
+        ...(aiEvents ?? []).map((ev) => ({
+          key: `特設サイト編集:${ev.id}`,
+          href: `/event-admin/${ev.id}/site`,
+          label:
+            (aiEvents ?? []).length > 1
+              ? `${adminText(locale, 'navSiteEditTitle')}（${ev.name}）`
+              : adminText(locale, 'navSiteEditTitle'),
+          icon: dashboardIcon,
+          subLink: {
+            href: `https://push-taro.com/hatsumode/site/${ev.id}`,
+            label: adminText(locale, 'siteOpenSiteButton'),
+          },
+        })),
       ];
   return (
     <nav style={plain ? plainNavStyle : cardNavStyle}>
@@ -268,19 +309,31 @@ export function AdminNav({
           )}
         </>
       )}
-      {items.map((item) =>
-        item.key === current ? (
-          <span key={item.href} style={itemCurrentStyle} aria-current="page">
-            <span style={{ display: 'flex', color: '#ffffff' }}>{item.icon}</span>
-            {item.label}
-          </span>
-        ) : (
-          <a key={item.href} href={item.href} style={itemLinkStyle}>
-            <span style={{ display: 'flex', color: ADMIN_VIOLET }}>{item.icon}</span>
-            {item.label}
-          </a>
-        ),
-      )}
+      {items.map((item) => (
+        <Fragment key={item.href}>
+          {item.key === current ? (
+            <span style={itemCurrentStyle} aria-current="page">
+              <span style={{ display: 'flex', color: '#ffffff' }}>{item.icon}</span>
+              {item.label}
+            </span>
+          ) : (
+            <a href={item.href} style={itemLinkStyle}>
+              <span style={{ display: 'flex', color: ADMIN_VIOLET }}>{item.icon}</span>
+              {item.label}
+            </a>
+          )}
+          {item.subLink && (
+            <a
+              href={item.subLink.href}
+              target="_blank"
+              rel="noreferrer"
+              style={itemSubLinkStyle}
+            >
+              {item.subLink.label} ↗
+            </a>
+          )}
+        </Fragment>
+      ))}
     </nav>
   );
 }

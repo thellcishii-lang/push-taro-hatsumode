@@ -45,6 +45,7 @@ describe('AdminNav（主催者トップ）', () => {
     const c = renderNav(<AdminNav current="設定" locale="ja" aiEvents={[]} />);
     expect(c.textContent).toContain('イベント設定');
     expect(c.textContent).not.toContain('AI連携');
+    expect(c.textContent).not.toContain('特設サイト編集');
     expect(links(c).filter((l) => l.href.endsWith('/ai'))).toHaveLength(0);
   });
 
@@ -61,6 +62,16 @@ describe('AdminNav（主催者トップ）', () => {
     );
     expect(rows[0]).toBe('イベント設定');
     expect(rows[1]).toBe('AI連携');
+    // AI連携の下に特設サイト編集がそのイベントの特設サイト画面へ直行する
+    const site = links(c).filter((l) => l.href === '/event-admin/ev1/site');
+    expect(site).toHaveLength(1);
+    expect(site[0].text).toBe('特設サイト編集');
+    expect(rows[2]).toBe('特設サイト編集');
+    const open = links(c).filter(
+      (l) => l.href === 'https://push-taro.com/hatsumode/site/ev1',
+    );
+    expect(open).toHaveLength(1);
+    expect(open[0].text).toBe('特設サイトを開く ↗');
   });
 
   it('イベントが複数なら、イベント名付きで1行ずつ並ぶ', () => {
@@ -78,6 +89,11 @@ describe('AdminNav（主催者トップ）', () => {
     expect(ai).toEqual([
       { href: '/event-admin/evA/ai', text: 'AI連携（神社A）' },
       { href: '/event-admin/evB/ai', text: 'AI連携（神社B）' },
+    ]);
+    const site = links(c).filter((l) => l.href.endsWith('/site'));
+    expect(site).toEqual([
+      { href: '/event-admin/evA/site', text: '特設サイト編集（神社A）' },
+      { href: '/event-admin/evB/site', text: '特設サイト編集（神社B）' },
     ]);
   });
 });
@@ -111,7 +127,8 @@ describe('AdminNav（イベント内）', () => {
       '④ 行事予定',
       '⑤ 参拝者画面設定',
       '⑥ チャット',
-      '⑦ 特設サイト',
+      '⑦ 特設サイト編集',
+      '特設サイトを開く ↗',
       '⑧ 広告管理',
       '⑨ 課金管理',
       '⑩ SNS AI連携',
