@@ -55,7 +55,7 @@ import {
   type Locale,
 } from '@/lib/i18n';
 import { uiText } from '@/lib/ui-text';
-import { PORTAL_HOME_URL } from '@/lib/portal-link-shared';
+import { unifiedPortalSessionUrl } from '@/lib/portal-link-shared';
 import { buildCouponGroups } from '@/lib/coupon-groups';
 import { syncAppBadge } from '@/lib/app-badge';
 import { shouldShowNewYearGreeting } from '@/lib/new-year-greeting';
@@ -403,6 +403,9 @@ export default function EventVisitorPage() {
   // 共通ポータルのタイルから開かれたか（「マイポータルに戻る」導線と
   // 通知案内の出し分けに使う。セッション中は保持する）
   const [fromPortal, setFromPortal] = useState(false);
+  // 本人キー（別名解決済み）。「マイポータルに戻る」もキー付き入口を通し、
+  // クッキーが見えない開き方でも別の共通会員を作らないために保持する
+  const [portalMemberId, setPortalMemberId] = useState<string | null>(null);
   // ポータル引き継ぎトークン（検証が終わるまで登録状態の確認を待つ）
   const [handoffToken, setHandoffToken] = useState<string | null>(null);
   const [handoffReady, setHandoffReady] = useState(true);
@@ -627,6 +630,9 @@ export default function EventVisitorPage() {
         });
         const data = await res.json().catch(() => ({}));
         if (cancelled || !res.ok) return;
+        if (typeof data.memberId === 'string' && data.memberId) {
+          setPortalMemberId(data.memberId);
+        }
         const registered = data.registered === true;
         if (!cancelled) {
           setPushEnabled(
@@ -689,6 +695,29 @@ export default function EventVisitorPage() {
       cancelled = true;
     };
   }, [user, event, phase, eventId, locale, handoffReady]);
+
+  // 「マイポータルに戻る」: 本人キーがまだ取れていない場合は取り直して
+  // からキー付き入口へ遷移する（素の /portal では別会員を作り得る）
+  const handlePortalReturnClick = async (
+    clickEvent: React.MouseEvent<HTMLAnchorElement>,
+  ) => {
+    if (portalMemberId) return;
+    clickEvent.preventDefault();
+    if (!user) return;
+    try {
+      const idToken = await user.getIdToken();
+      const res = await fetch(`/api/events/${eventId}/registration-status`, {
+        headers: { Authorization: `Bearer ${idToken}` },
+      });
+      const data = res.ok ? await res.json().catch(() => ({})) : {};
+      if (typeof data.memberId === 'string' && data.memberId) {
+        setPortalMemberId(data.memberId);
+        window.location.href = unifiedPortalSessionUrl(data.memberId);
+      }
+    } catch {
+      // キー付き入口が取れないときは遷移しない（別会員を作らない）
+    }
+  };
 
   const handleLocaleChange = async (next: Locale) => {
     setLocale(next);
@@ -1335,7 +1364,10 @@ export default function EventVisitorPage() {
       {fromPortal && (
         <div style={{ marginTop: 10 }}>
           <a
-            href={PORTAL_HOME_URL}
+            href={
+              portalMemberId ? unifiedPortalSessionUrl(portalMemberId) : '#'
+            }
+            onClick={handlePortalReturnClick}
             style={{
               display: 'inline-flex',
               alignItems: 'center',
