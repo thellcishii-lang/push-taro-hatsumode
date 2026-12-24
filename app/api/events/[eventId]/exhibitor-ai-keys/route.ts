@@ -81,10 +81,10 @@ export async function POST(
     session.exhibitor.id,
     parsed.label,
   );
-  // 平文キーはこの一度だけ返す。画面側は接続メッセージとして
-  // その場で表示し、保存はしない。
+  // 画面へ返すのは1回限り・24時間期限の連携URL用トークンだけ
+  // （キー平文は返さない。AIがURLを開いた1回だけ受け取る）。
   return NextResponse.json(
-    { keyId: material.keyId, key: material.key },
+    { keyId: material.keyId, connectToken: material.connectToken.token },
     { status: 201 },
   );
 }

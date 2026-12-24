@@ -37,10 +37,12 @@ export async function POST(
   }
 
   const material = await issueAiEditKey(db, eventId, parsed.label);
+  // 画面へ返すのは1回限り・24時間期限の連携URL用トークンだけ
+  // （キー平文は返さない。AIがURLを開いた1回だけ受け取る）。
   return NextResponse.json({
     ok: true,
     keyId: material.keyId,
-    key: material.key,
+    connectToken: material.connectToken.token,
   });
 }
 

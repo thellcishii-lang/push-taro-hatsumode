@@ -24,6 +24,11 @@ import {
   verifyQueueKeyHash,
 } from './event-social';
 import type { SiteSettings } from './event-site';
+import {
+  aiConnectTokenDoc,
+  createAiConnectTokenMaterial,
+  type AiConnectTokenMaterial,
+} from './ai-connect-token';
 
 export const EVENT_AI_EDIT_KEYS_COLLECTION = 'aiEditKeys';
 export const EVENT_AI_EDIT_LOGS_COLLECTION = 'aiEditLogs';
@@ -52,6 +57,8 @@ export interface AiEditKeySummary {
 export interface AiEditKeyMaterial {
   keyId: string;
   key: string;
+  /** 1回限り・24時間期限のAI連携URL用トークン（画面に出すのはこちら）。 */
+  connectToken: AiConnectTokenMaterial;
 }
 
 export interface AiEditLogEntry {
@@ -68,9 +75,11 @@ export interface AiEditLogEntry {
 
 /** 新しい AI編集キーの素材を生成する（純粋関数）。平文は一度だけ返す。 */
 export function generateAiEditKeyMaterial(): AiEditKeyMaterial {
+  const key = randomBytes(32).toString('base64url');
   return {
     keyId: `aikey_${randomBytes(9).toString('hex')}`,
-    key: randomBytes(32).toString('base64url'),
+    key,
+    connectToken: createAiConnectTokenMaterial(key),
   };
 }
 
@@ -321,6 +330,11 @@ export async function issueAiEditKey(
 ): Promise<AiEditKeyMaterial> {
   const material = generateAiEditKeyMaterial();
   const keyHash = await hashQueueKey(material.key);
+  const tokenDoc = aiConnectTokenDoc(db, material.connectToken, {
+    kind: 'organizer',
+    eventId,
+    keyId: material.keyId,
+  });
   await keysRef(db, eventId).doc(material.keyId).set({
     keyHash,
     // キー単体からイベントを引くための検索用ハッシュ（発見用）。
@@ -331,6 +345,8 @@ export async function issueAiEditKey(
     lastUsedAt: null,
     revokedAt: null,
   });
+  // 1回限り・24時間期限のAI連携URL用トークン（ハッシュ保存）。
+  await tokenDoc.ref.set(tokenDoc.data);
   return material;
 }
 
