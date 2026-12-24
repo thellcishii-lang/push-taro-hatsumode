@@ -81,10 +81,19 @@ export async function POST(
     session.exhibitor.id,
     parsed.label,
   );
-  // 画面へ返すのは1回限り・24時間期限の連携URL用トークンだけ
-  // （キー平文は返さない。AIがURLを開いた1回だけ受け取る）。
+  // 画面へ返すのは、1回限り・24時間期限の連携URL用トークンと、
+  // 接続メッセージ用のキー平文（＋メッセージに明示する自分のID）。
+  // どちらも発行直後のこの応答でだけ返し、保存はハッシュ／暗号文
+  // のみ（再表示はできない）。連携URLを開けないAIには、接続
+  // メッセージを貼って渡せる。
   return NextResponse.json(
-    { keyId: material.keyId, connectToken: material.connectToken.token },
+    {
+      keyId: material.keyId,
+      key: material.key,
+      connectToken: material.connectToken.token,
+      eventId,
+      exhibitorId: session.exhibitor.id,
+    },
     { status: 201 },
   );
 }

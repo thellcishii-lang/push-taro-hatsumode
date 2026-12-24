@@ -8,20 +8,49 @@ import {
   buildAiConnectionMessage,
   buildAiEditGuide,
   buildExhibitorAiConnectDocument,
+  buildExhibitorAiConnectionMessage,
 } from './event-ai-edit-guide';
 
 describe('buildAiConnectionMessage（AIへの接続メッセージ）', () => {
-  it('ベースURL・ガイドURL・キーが1つの文に入る', () => {
+  it('ガイドURL・実ID入りベースURL・ID・キー・setup-status・ガイド付きセットアップが1つの文に入る', () => {
     const message = buildAiConnectionMessage({
       origin: 'https://example.com/',
       eventId: 'evt-1',
       key: 'ai-key-123',
     });
     expect(message).toContain('https://example.com/ai-edit-guide');
+    expect(message).toContain('- イベントID: evt-1');
     expect(message).toContain(
-      'https://example.com/api/ai/v1/events/evt-1',
+      '- APIのベースURL: https://example.com/api/ai/v1/events/evt-1',
     );
-    expect(message).toContain('X-AI-Key: ai-key-123');
+    expect(message).toContain(
+      'https://example.com/api/ai/v1/events/evt-1/setup-status',
+    );
+    expect(message).toContain('- AI編集キー: ai-key-123');
+    expect(message).toContain('- 認証ヘッダ: X-AI-Key: ai-key-123');
+    expect(message).toContain('まずセットアップ状況（GET ');
+    expect(message).toContain('ガイド付きセットアップ');
+    expect(message).toContain('質問に答えることと画像を渡すことだけ');
+  });
+
+  it('出店者・広告主の接続メッセージにもガイドURL・ID・ベースURL・キーが入る', () => {
+    const message = buildExhibitorAiConnectionMessage({
+      origin: 'https://example.com/',
+      kind: 'advertiser',
+      key: 'shop-key-456',
+      eventId: 'evt-1',
+      exhibitorId: 'exh-9',
+    });
+    expect(message).toContain('https://example.com/ai-edit-guide');
+    expect(message).toContain('- イベントID: evt-1');
+    expect(message).toContain('- 広告主ID: exh-9');
+    expect(message).toContain(
+      '- APIのベースURL（最初のアクセス先）: https://example.com/api/ai/v1/me',
+    );
+    expect(message).toContain('- 自分専用キー: shop-key-456');
+    expect(message).toContain('- 認証ヘッダ: X-AI-Key: shop-key-456');
+    expect(message).toContain('まず最初のアクセス先（GET ');
+    expect(message).toContain('ページ作りの進め方（基本形）');
   });
 
   it('キーが無い場合はプレースホルダになり、平文は入らない', () => {
@@ -324,12 +353,13 @@ describe('buildAiConnectUrl（一つのURL接続形の接続URL）', () => {
 });
 
 describe('buildAiConnectDocument（主催者キーの接続ドキュメント）', () => {
-  it('ベースURL・setup-status・キー・明示文・ガイド全文が1つに入る', () => {
+  it('ID・ベースURL・setup-status・キー・ガイドURLが軽い本文に入り、ガイド全文は載せない', () => {
     const doc = buildAiConnectDocument({
       origin: 'https://example.com/',
       eventId: 'evt-1',
       key: 'ai-key-123',
     });
+    expect(doc).toContain('- イベントID: evt-1');
     expect(doc).toContain(
       'APIのベースURL: https://example.com/api/ai/v1/events/evt-1',
     );
@@ -337,23 +367,31 @@ describe('buildAiConnectDocument（主催者キーの接続ドキュメント）
       'https://example.com/api/ai/v1/events/evt-1/setup-status',
     );
     expect(doc).toContain('X-AI-Key: ai-key-123');
+    expect(doc).toContain('https://example.com/ai-edit-guide');
     expect(doc).toContain('ベースURLには私のイベントIDが入っています');
-    expect(doc).toContain('ガイド中の {eventId} はこのベースURLのイベントID部分です');
+    expect(doc).toContain('ガイド中の {eventId} には上のイベントIDを入れてください');
     expect(doc).toContain('イベントIDやURLを推測したり組み立て直したりせず');
-    expect(doc).toContain('はじめの進め方（ガイド付きセットアップ）');
-    expect(doc).not.toContain('/api/ai/v1/events/{eventId}');
+    expect(doc).toContain('ガイド付きセットアップ');
+    // 軽量化: ガイド全文（エンドポイント表など）は載せない
+    expect(doc).not.toContain('できること（エンドポイント）');
+    expect(doc.length).toBeLessThan(3000);
   });
 });
 
 describe('buildExhibitorAiConnectDocument（自分専用キーの接続ドキュメント）', () => {
-  it('ベースURL（/me）・キー・自分専用キーの章だけが入る', () => {
+  it('イベントID・ベースURL（/me）・キー・ガイドURLが軽い本文に入る', () => {
     const doc = buildExhibitorAiConnectDocument({
       origin: 'https://example.com',
       key: 'shop-key-456',
+      eventId: 'evt-1',
     });
+    expect(doc).toContain('- イベントID: evt-1');
     expect(doc).toContain('https://example.com/api/ai/v1/me');
     expect(doc).toContain('X-AI-Key: shop-key-456');
+    expect(doc).toContain('https://example.com/ai-edit-guide');
     expect(doc).toContain('出店者・広告主の自分専用キーで接続した AI へ');
     expect(doc).not.toContain('ガイド付きセットアップ');
+    expect(doc).not.toContain('できること（エンドポイント）');
+    expect(doc.length).toBeLessThan(3000);
   });
 });
