@@ -204,6 +204,59 @@ describe('GET /ai-connect/[key]（連携URL）', () => {
     expect(body).toContain('私の広告（Push-taro 初詣）');
   });
 
+  it('出店者の本文の頭にイベント名・お店名・ページの形が入る', async () => {
+    mocks.openAiConnectToken.mockResolvedValue({
+      kind: 'exhibitor',
+      eventId: 'evt-1',
+      keyId: 'aikey_0123456789abcdef02',
+      key: 'shop-key-plaintext',
+      exhibitorKind: 'shop',
+      exhibitorId: 'shop-1',
+      openedAt: new Date(),
+      bodyVisible: true,
+    });
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          event: { id: 'evt-1', name: '森里神社' },
+          exhibitor: {
+            id: 'shop-1',
+            kind: 'shop',
+            name: 'たこ焼き森里',
+            pageStyle: 'lp',
+            lpMissing: ['営業時間', '出店場所'],
+          },
+          scope: ['profile', 'coupons'],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const res = await GET(requestFor(exhibitorToken), paramsFor(exhibitorToken));
+    const body = await res.text();
+
+    expect(res.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [
+      string,
+      RequestInit,
+    ];
+    expect(url).toBe('https://example.com/api/ai/v1/me');
+    expect((init.headers as Record<string, string>)['x-ai-key']).toBe(
+      'shop-key-plaintext',
+    );
+    expect(body).toContain(
+      'イベント「森里神社」の出店者「たこ焼き森里」として接続しています',
+    );
+    expect(body).toContain(
+      'ページの形: LP風（必須項目の不足: 営業時間、出店場所）',
+    );
+    expect(body.indexOf('現在の状態:')).toBeLessThan(
+      body.indexOf('ページ編集をお願いします'),
+    );
+  });
+
   it('Accept: text/html では同じ本文がHTMLで返る', async () => {
     mocks.openAiConnectToken.mockResolvedValue({
       kind: 'organizer',
