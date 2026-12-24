@@ -20,7 +20,7 @@ vi.mock('@/lib/ai-connect-token', async (importOriginal) => {
   };
 });
 
-import { GET, HEAD, POST, aiConnectInternalPath } from './route';
+import { GET, HEAD, PATCH, POST, aiConnectInternalPath } from './route';
 import { createAiConnectToken } from '@/lib/ai-connect-token';
 
 const organizerToken = createAiConnectToken({
@@ -28,6 +28,13 @@ const organizerToken = createAiConnectToken({
   eventId: 'evt-1',
   keyId: 'aikey_0123456789abcdef01',
   key: 'organizer-key-plaintext',
+}).token;
+
+const exhibitorToken = createAiConnectToken({
+  kind: 'exhibitor',
+  eventId: 'evt-1',
+  keyId: 'aikey_0123456789abcdef02',
+  key: 'shop-key-plaintext',
 }).token;
 
 function opened(bodyVisible = true) {
@@ -107,6 +114,38 @@ describe('aiConnectInternalPath', () => {
         path: ['profile'],
       }),
     ).toBe('/api/ai/v1/me/profile');
+    // 主催者向けの最初の一手でも404にせず所属情報を返す
+    for (const path of [
+      ['setup-status'],
+      ['summary'],
+      ['me', 'setup-status'],
+      ['me', 'summary'],
+    ]) {
+      expect(
+        aiConnectInternalPath({ kind: 'exhibitor', eventId: 'p', path }),
+      ).toBe('/api/ai/v1/me');
+    }
+    expect(
+      aiConnectInternalPath({
+        kind: 'exhibitor',
+        eventId: 'p',
+        path: ['me', 'ad'],
+      }),
+    ).toBe('/api/ai/v1/me/ad');
+    expect(
+      aiConnectInternalPath({
+        kind: 'exhibitor',
+        eventId: 'p',
+        path: ['me', 'coupons', 'c1'],
+      }),
+    ).toBe('/api/ai/v1/me/coupons/c1');
+    expect(
+      aiConnectInternalPath({
+        kind: 'exhibitor',
+        eventId: 'p',
+        path: ['me', 'images'],
+      }),
+    ).toBe('/api/ai/v1/me/images');
   });
 
   it('遡行・空セグメントは弾く', () => {
@@ -192,6 +231,62 @@ describe('/ai-connect/[key]/[...path]（中継）', () => {
     expect(new TextDecoder().decode(init.body as ArrayBuffer)).toBe(
       JSON.stringify({ themeColor: '#123456' }),
     );
+  });
+
+  it('出店者の /me/profile PATCH はヘッダー無しで中継される', async () => {
+    mocks.openAiConnectToken.mockResolvedValue({
+      kind: 'exhibitor',
+      eventId: 'evt-1',
+      keyId: 'aikey_0123456789abcdef02',
+      key: 'shop-key-plaintext',
+      exhibitorKind: 'shop',
+      exhibitorId: 'shop-1',
+      openedAt: new Date(),
+      bodyVisible: true,
+    });
+    const res = await PATCH(
+      new Request(
+        `https://example.com/ai-connect/${exhibitorToken}/me/profile`,
+        {
+          method: 'PATCH',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ description: '焼きたてです' }),
+        },
+      ),
+      paramsFor(['me', 'profile'], exhibitorToken),
+    );
+    expect(res.status).toBe(200);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('https://example.com/api/ai/v1/me/profile');
+    expect(init.method).toBe('PATCH');
+    expect((init.headers as Headers).get('x-ai-key')).toBe(
+      'shop-key-plaintext',
+    );
+    expect(new TextDecoder().decode(init.body as ArrayBuffer)).toBe(
+      JSON.stringify({ description: '焼きたてです' }),
+    );
+  });
+
+  it('出店者の /setup-status は所属情報へ中継される', async () => {
+    mocks.openAiConnectToken.mockResolvedValue({
+      kind: 'exhibitor',
+      eventId: 'evt-1',
+      keyId: 'aikey_0123456789abcdef02',
+      key: 'shop-key-plaintext',
+      exhibitorKind: 'advertiser',
+      exhibitorId: 'ad-1',
+      openedAt: new Date(),
+      bodyVisible: false,
+    });
+    const res = await GET(
+      new Request(
+        `https://example.com/ai-connect/${exhibitorToken}/setup-status`,
+      ),
+      paramsFor(['setup-status'], exhibitorToken),
+    );
+    expect(res.status).toBe(200);
+    const [url] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('https://example.com/api/ai/v1/me');
   });
 
   it('無効・失効は同じ404で中継しない', async () => {

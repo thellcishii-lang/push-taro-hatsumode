@@ -119,6 +119,70 @@ async function fetchCurrentState(input: {
   }
 }
 
+/**
+ * 出店者・広告主の現在の状態（所属とページの形）を本文の頭に入れる
+ * ための取得。主催者の setup-status と同じ理由で、続きのパスを
+ * 叩けない AI でも開くだけで「どのイベントの、どのお店・会社か」
+ * が分かる形にする。取得に失敗したら空を返し、呼び出し側の
+ * 立場だけの行に倒す。
+ */
+async function fetchExhibitorCurrentState(input: {
+  origin: string;
+  key: string;
+  exhibitorKind: 'shop' | 'advertiser';
+}): Promise<string[]> {
+  try {
+    const res = await fetch(
+      `${input.origin.replace(/\/+$/, '')}/api/ai/v1/me`,
+      {
+        headers: { 'x-ai-key': input.key, accept: 'application/json' },
+        signal: AbortSignal.timeout(5000),
+      },
+    );
+    if (!res.ok) return [];
+    const data = (await res.json()) as {
+      event?: { name?: unknown };
+      exhibitor?: {
+        kind?: unknown;
+        name?: unknown;
+        pageStyle?: unknown;
+        lpMissing?: unknown;
+      };
+    };
+    const eventName =
+      typeof data.event?.name === 'string' ? data.event.name.trim() : '';
+    const exhibitorName =
+      typeof data.exhibitor?.name === 'string'
+        ? data.exhibitor.name.trim()
+        : '';
+    if (!exhibitorName) return [];
+    const role = input.exhibitorKind === 'advertiser' ? '広告主' : '出店者';
+    const lines: string[] = [
+      eventName
+        ? `イベント「${eventName.slice(0, 120)}」の${role}「${exhibitorName.slice(0, 120)}」として接続しています`
+        : `${role}「${exhibitorName.slice(0, 120)}」として接続しています`,
+    ];
+    if (data.exhibitor?.pageStyle === 'lp') {
+      const missing = Array.isArray(data.exhibitor.lpMissing)
+        ? data.exhibitor.lpMissing.filter(
+            (item): item is string =>
+              typeof item === 'string' && item.trim() !== '',
+          )
+        : [];
+      lines.push(
+        missing.length > 0
+          ? `ページの形: LP風（必須項目の不足: ${missing.join('、')}）`
+          : 'ページの形: LP風（必須項目はそろっています）',
+      );
+    } else if (data.exhibitor?.pageStyle === 'basic') {
+      lines.push('ページの形: ベーシック');
+    }
+    return lines;
+  } catch {
+    return [];
+  }
+}
+
 function isPrefetch(request: Request): boolean {
   const purpose = [
     request.headers.get('sec-purpose') ?? '',
@@ -169,6 +233,14 @@ export async function GET(
     if (!opened) {
       return plain(NOT_FOUND_BODY, 404);
     }
+    const exhibitorState =
+      opened.kind === 'exhibitor'
+        ? await fetchExhibitorCurrentState({
+            origin: internalOrigin,
+            key: opened.key,
+            exhibitorKind: opened.exhibitorKind ?? 'shop',
+          })
+        : [];
     const currentState =
       opened.kind === 'organizer'
         ? await fetchCurrentState({
@@ -176,9 +248,11 @@ export async function GET(
             eventId: opened.eventId,
             key: opened.key,
           })
-        : [
-            `${opened.exhibitorKind === 'advertiser' ? '広告主' : '出店者'}として接続しています（イベントID: ${opened.eventId}${opened.exhibitorId ? `、${opened.exhibitorKind === 'advertiser' ? '広告主' : '出店者'}ID: ${opened.exhibitorId}` : ''}）`,
-          ];
+        : exhibitorState.length > 0
+          ? exhibitorState
+          : [
+              `${opened.exhibitorKind === 'advertiser' ? '広告主' : '出店者'}として接続しています（イベントID: ${opened.eventId}${opened.exhibitorId ? `、${opened.exhibitorKind === 'advertiser' ? '広告主' : '出店者'}ID: ${opened.exhibitorId}` : ''}）`,
+            ];
     if (!opened.bodyVisible) {
       // 本文表示猶予（最初に開いてから30分）を過ぎた後は、キー入りの
       // 本文は出さない。ベースURLでの接続は失効まで使えることと、
