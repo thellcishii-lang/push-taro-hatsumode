@@ -24,11 +24,7 @@ import {
   verifyQueueKeyHash,
 } from './event-social';
 import type { SiteSettings } from './event-site';
-import {
-  aiConnectTokenDoc,
-  createAiConnectTokenMaterial,
-  type AiConnectTokenMaterial,
-} from './ai-connect-token';
+import { createAiConnectToken } from './ai-connect-token';
 
 export const EVENT_AI_EDIT_KEYS_COLLECTION = 'aiEditKeys';
 export const EVENT_AI_EDIT_LOGS_COLLECTION = 'aiEditLogs';
@@ -57,8 +53,16 @@ export interface AiEditKeySummary {
 export interface AiEditKeyMaterial {
   keyId: string;
   key: string;
-  /** 1回限り・24時間期限のAI連携URL用トークン（画面に出すのはこちら）。 */
-  connectToken: AiConnectTokenMaterial;
+  /** 連携URL（本文は最初に開いてから30分表示、発行から24時間以内に開く）トークン（発行直後に一度だけ出す）。 */
+  connectToken: string;
+  /** 連携URLの期限（ISO文字列）。 */
+  connectExpiresAt: string;
+}
+
+/** キー素材（IDと平文だけ）。連携トークンは発行時に付け足す。 */
+export interface AiEditKeySeed {
+  keyId: string;
+  key: string;
 }
 
 export interface AiEditLogEntry {
@@ -74,12 +78,10 @@ export interface AiEditLogEntry {
 // ─── 純粋関数: キー素材・ラベル検証 ───
 
 /** 新しい AI編集キーの素材を生成する（純粋関数）。平文は一度だけ返す。 */
-export function generateAiEditKeyMaterial(): AiEditKeyMaterial {
-  const key = randomBytes(32).toString('base64url');
+export function generateAiEditKeyMaterial(): AiEditKeySeed {
   return {
     keyId: `aikey_${randomBytes(9).toString('hex')}`,
-    key,
-    connectToken: createAiConnectTokenMaterial(key),
+    key: randomBytes(32).toString('base64url'),
   };
 }
 
@@ -320,34 +322,43 @@ function toIsoString(value: unknown): string | null {
 }
 
 /**
- * AI編集キーを発行する。戻り値の key（平文）はこの一度だけ表示する前提。
- * ドキュメントにはハッシュだけを保存する。
+ * AI編集キーを発行する。画面へ出すのは連携URLトークン
+ * （connectToken）だけ（キー平文は連携URL本文の表示猶予内でのみ
+ * 見え、発行APIの応答には含めない）。
+ * ドキュメントにはキーのハッシュと、
+ * トークンのハッシュ・暗号化されたキーだけを保存する。
  */
 export async function issueAiEditKey(
   db: Firestore,
   eventId: string,
   label: string,
+  now: Date = new Date(),
 ): Promise<AiEditKeyMaterial> {
-  const material = generateAiEditKeyMaterial();
-  const keyHash = await hashQueueKey(material.key);
-  const tokenDoc = aiConnectTokenDoc(db, material.connectToken, {
+  const seed = generateAiEditKeyMaterial();
+  const keyHash = await hashQueueKey(seed.key);
+  const connect = createAiConnectToken({
     kind: 'organizer',
     eventId,
-    keyId: material.keyId,
+    keyId: seed.keyId,
+    key: seed.key,
+    now,
   });
-  await keysRef(db, eventId).doc(material.keyId).set({
+  await keysRef(db, eventId).doc(seed.keyId).set({
     keyHash,
     // キー単体からイベントを引くための検索用ハッシュ（発見用）。
     // これが無い旧キーは発見エンドポイントでは引けない（再発行が必要）。
-    keyLookupHash: aiEditKeyLookupHash(material.key),
+    keyLookupHash: aiEditKeyLookupHash(seed.key),
+    ...connect.fields,
     label,
     createdAt: FieldValue.serverTimestamp(),
     lastUsedAt: null,
     revokedAt: null,
   });
-  // 1回限り・24時間期限のAI連携URL用トークン（ハッシュ保存）。
-  await tokenDoc.ref.set(tokenDoc.data);
-  return material;
+  return {
+    ...seed,
+    connectToken: connect.token,
+    connectExpiresAt: connect.expiresAt,
+  };
 }
 
 function mapAiEditKeySummary(
@@ -386,7 +397,11 @@ export async function revokeAiEditKey(
   const snap = await ref.get();
   if (!snap.exists) return false;
   if (snap.data()?.revokedAt) return true;
-  await ref.update({ revokedAt: FieldValue.serverTimestamp() });
+  await ref.update({
+    revokedAt: FieldValue.serverTimestamp(),
+    // 連携URLが残っていても使えないよう、暗号化キーも消す。
+    connectKeyCipher: null,
+  });
   return true;
 }
 

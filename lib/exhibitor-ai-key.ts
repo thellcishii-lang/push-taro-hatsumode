@@ -18,7 +18,7 @@
 // - AI が行った変更は主催者の aiEditLogs にも記録する（主催者が
 //   管理画面で見られるようにするため。記録先は主催者キーと同じ台帳）。
 import { FieldValue, type Firestore } from 'firebase-admin/firestore';
-import { aiConnectTokenDoc } from './ai-connect-token';
+import { createAiConnectToken } from './ai-connect-token';
 import { hashQueueKey, verifyQueueKeyHash } from './event-social';
 import {
   aiEditKeyLookupHash,
@@ -55,35 +55,45 @@ function toIsoString(value: unknown): string | null {
 }
 
 /**
- * 出店者・広告主の自分専用キーを発行する。戻り値の key（平文）は
- * この一度だけ表示する前提。ドキュメントにはハッシュだけを保存する。
+ * 出店者・広告主の自分専用キーを発行する。画面へ出すのは連携URL
+ * トークン（connectToken）だけ（キー平文は連携URL本文の表示猶予内
+ * でのみ見え、発行APIの応答には含めない）。
+ * ドキュメントにはキーのハッシュと、
+ * トークンのハッシュ・暗号化されたキーだけを保存する。
+ * お店／広告の区別は連携URLを開く時に出店者レコードから読む。
  */
 export async function issueExhibitorAiKey(
   db: Firestore,
   eventId: string,
   exhibitorId: string,
   label: string,
+  now: Date = new Date(),
 ): Promise<AiEditKeyMaterial> {
-  const material = generateAiEditKeyMaterial();
-  const keyHash = await hashQueueKey(material.key);
-  const tokenDoc = aiConnectTokenDoc(db, material.connectToken, {
+  const seed = generateAiEditKeyMaterial();
+  const keyHash = await hashQueueKey(seed.key);
+  const connect = createAiConnectToken({
     kind: 'exhibitor',
     eventId,
-    keyId: material.keyId,
+    keyId: seed.keyId,
+    key: seed.key,
+    now,
   });
-  await keysRef(db, eventId).doc(material.keyId).set({
+  await keysRef(db, eventId).doc(seed.keyId).set({
     exhibitorId,
     keyHash,
     // キー単体から所属（イベント・出店者）を引くための検索用ハッシュ。
-    keyLookupHash: aiEditKeyLookupHash(material.key),
+    keyLookupHash: aiEditKeyLookupHash(seed.key),
+    ...connect.fields,
     label,
     createdAt: FieldValue.serverTimestamp(),
     lastUsedAt: null,
     revokedAt: null,
   });
-  // 1回限り・24時間期限のAI連携URL用トークン（ハッシュ保存）。
-  await tokenDoc.ref.set(tokenDoc.data);
-  return material;
+  return {
+    ...seed,
+    connectToken: connect.token,
+    connectExpiresAt: connect.expiresAt,
+  };
 }
 
 function mapKeySummary(
@@ -130,7 +140,11 @@ export async function revokeExhibitorAiKey(
   if (!snap.exists) return false;
   if (snap.data()?.exhibitorId !== exhibitorId) return false;
   if (snap.data()?.revokedAt) return true;
-  await ref.update({ revokedAt: FieldValue.serverTimestamp() });
+  await ref.update({
+    revokedAt: FieldValue.serverTimestamp(),
+    // 連携URLが残っていても使えないよう、暗号化キーも消す。
+    connectKeyCipher: null,
+  });
   return true;
 }
 

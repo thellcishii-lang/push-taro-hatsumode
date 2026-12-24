@@ -10,6 +10,7 @@ import { listScheduleEntries } from '@/lib/event-schedule';
 import { listSitePages } from '@/lib/event-site-pages';
 import { listCampaigns } from '@/lib/event-push';
 import { deriveSetupStatus } from '@/lib/event-setup-status';
+import { resolvePublicOrigin } from '@/lib/app-origin';
 
 export const dynamic = 'force-dynamic';
 
@@ -31,7 +32,10 @@ export async function GET(
       listCampaigns(eventId),
     ]);
 
-  const origin = new URL(request.url).origin;
+  // 応答内のURL（管理画面・参拝者画面へのリンク）は公開 origin で
+  // 組み立てる。request.url の origin は内部ホスト（0.0.0.0:8080）に
+  // なることがあり、そのまま出すと開けない（2026-12-24 町おこし報告）。
+  const origin = resolvePublicOrigin(request);
   const status = deriveSetupStatus(
     event,
     {

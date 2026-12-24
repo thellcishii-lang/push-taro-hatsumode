@@ -1,7 +1,8 @@
 // app/api/events/[eventId]/exhibitor-ai-keys/route.ts
 // 出店者・広告主の自分専用AIキー: 自分の画面（消込画面）からの
 // 発行・一覧。実行できるのは出店者セッションだけ（自分の分のみ）。
-// キーの平文は発行直後のレスポンスで一度だけ返す（再表示できない）。
+// 画面へ返すのは連携URL（本文は最初に開いてから30分表示）用トークンだけ
+// （キー平文は画面へ返さない）。
 // 権限は自分のレコードだけに限定される（lib/exhibitor-ai-key.ts）。
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/firebase-admin';
@@ -81,18 +82,15 @@ export async function POST(
     session.exhibitor.id,
     parsed.label,
   );
-  // 画面へ返すのは、1回限り・24時間期限の連携URL用トークンと、
-  // 接続メッセージ用のキー平文（＋メッセージに明示する自分のID）。
-  // どちらも発行直後のこの応答でだけ返し、保存はハッシュ／暗号文
-  // のみ（再表示はできない）。連携URLを開けないAIには、接続
-  // メッセージを貼って渡せる。
+  // 画面へ返すのは連携URLトークンだけ（2026-12-24 石井さん決定:
+  // 画面はURLだけ）。キー平文は画面へ返さず、連携URL本文の表示猶予
+  // （最初に開いてから30分）内でのみ見える。保存はハッシュ／
+  // 暗号文のみ（再表示はできない）。
   return NextResponse.json(
     {
       keyId: material.keyId,
-      key: material.key,
-      connectToken: material.connectToken.token,
-      eventId,
-      exhibitorId: session.exhibitor.id,
+      connectToken: material.connectToken,
+      connectExpiresAt: material.connectExpiresAt,
     },
     { status: 201 },
   );
