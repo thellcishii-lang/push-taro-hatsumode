@@ -18,7 +18,10 @@
 // - AI が行った変更は主催者の aiEditLogs にも記録する（主催者が
 //   管理画面で見られるようにするため。記録先は主催者キーと同じ台帳）。
 import { FieldValue, type Firestore } from 'firebase-admin/firestore';
-import { aiConnectTokenDoc } from './ai-connect-token';
+import {
+  aiConnectTokenDoc,
+  type AiConnectExhibitorKind,
+} from './ai-connect-token';
 import { hashQueueKey, verifyQueueKeyHash } from './event-social';
 import {
   aiEditKeyLookupHash,
@@ -63,6 +66,7 @@ export async function issueExhibitorAiKey(
   eventId: string,
   exhibitorId: string,
   label: string,
+  exhibitorKind: AiConnectExhibitorKind = 'shop',
 ): Promise<AiEditKeyMaterial> {
   const material = generateAiEditKeyMaterial();
   const keyHash = await hashQueueKey(material.key);
@@ -70,6 +74,8 @@ export async function issueExhibitorAiKey(
     kind: 'exhibitor',
     eventId,
     keyId: material.keyId,
+    exhibitorId,
+    exhibitorKind,
   });
   await keysRef(db, eventId).doc(material.keyId).set({
     exhibitorId,

@@ -37,14 +37,13 @@ export async function POST(
   }
 
   const material = await issueAiEditKey(db, eventId, parsed.label);
-  // 画面へ返すのは、1回限り・24時間期限の連携URL用トークンと、
-  // 接続メッセージ用のキー平文。どちらも発行直後のこの応答でだけ
-  // 返し、保存はハッシュ／暗号文のみ（再表示はできない）。
-  // 連携URLを開けないAIには、接続メッセージを貼って渡せる。
+  // 画面へ返すのは、1回限り・24時間期限の連携URL用トークンだけ
+  // （2026-12-24 石井さん決定: 管理画面はURLだけ）。キー平文は
+  // 画面へ返さず、連携URLを開いたAIにだけ接続メッセージの中で
+  // 渡る。保存はハッシュ／暗号文のみ（再表示はできない）。
   return NextResponse.json({
     ok: true,
     keyId: material.keyId,
-    key: material.key,
     connectToken: material.connectToken.token,
   });
 }

@@ -273,10 +273,13 @@ LPスロットのルール:
 }
 
 /**
- * 出店者・広告主が自分の AI に一度だけ渡す「接続メッセージ」を
- * 組み立てる（純粋関数）。主催者向け（buildAiConnectionMessage）と同じ
- * 作法で、ベースURLではなく発見入口（/api/ai/v1/me）とガイドURLと
- * キーを1つの文にまとめる。キーは発行直後だけ差し込める。
+ * 出店者・広告主向けの「接続メッセージ」を組み立てる（純粋関数）。
+ * 連携URL（/ai-connect/{token}）を開いた AI へ返す本文は、この文
+ * そのものだけにする（2026-12-24 石井さん決定: URLだけの形で、
+ * URLの先は元の接続メッセージそのまま。見出しや説明を足さない）。
+ * 主催者向け（buildAiConnectionMessage）と同じ作法で、ベースURL
+ * ではなく発見入口（/api/ai/v1/me）とガイドURLとキーを1つの文に
+ * まとめる。実キーは連携URLを開いた時に差し込まれる。
  */
 export function buildExhibitorAiConnectionMessage(input: {
   origin: string;
@@ -312,12 +315,13 @@ export function buildExhibitorAiConnectionMessage(input: {
 }
 
 /**
- * 主催者が自分の AI に一度だけ渡す「接続メッセージ」を組み立てる（純粋関数）。
- * アプリのベースURL・接続ガイドのURL・発行直後のキーを1つの文にまとめ、
- * 主催者はこれをそのまま AI に貼るだけでよい（別途プロンプトを書いたり、
- * ガイドを別に渡したりする必要はない）。AI はガイドを自分で読みに行く。
- * キー（平文）は発行直後だけ差し込める。key が null の場合は
- * プレースホルダで示し、画面に恒常表示はしない（SNS連携の案内文と同じ作法）。
+ * 主催者向けの「接続メッセージ」を組み立てる（純粋関数）。
+ * 連携URL（/ai-connect/{token}）を開いた AI へ返す本文は、この文
+ * そのものだけにする（2026-12-24 石井さん決定: 管理画面はURLだけを
+ * 出し、URLの先は元の接続メッセージそのまま。見出しや説明を
+ * 足さない）。アプリのベースURL・接続ガイドのURL・キーを1つの文に
+ * まとめ、AI はガイドを自分で読みに行く。実キーは連携URLを開いた
+ * 時に差し込まれる。key が null の場合はプレースホルダで示す。
  */
 export function buildAiConnectionMessage(input: {
   origin: string;
@@ -351,9 +355,10 @@ export function buildAiConnectionMessage(input: {
 /**
  * 「一つのURL」接続形（2026-12-24 石井さん決定）の接続URLを組み立てる
  * （純粋関数）。キー発行時にこのURLを1つ出すだけにし、主催者・出店者は
- * これをコピーして自分の AI に渡す。AI がこのURLを開くと、説明・
- * ベースURL・キー・ガイドURLが1つの軽いテキストで返る
- * （app/ai-connect/[key]/route.ts）。
+ * これをコピーして自分の AI に渡す。AI がこのURLを開くと、元の
+ * 接続メッセージ（ガイドURL・実ID入りベースURL・実キー・
+ * setup-status／ガイド付きセットアップの進め方・明示ID）が
+ * そのまま返る（app/ai-connect/[key]/route.ts）。
  * URL自体がキーそのものなので、扱いはキーと同じ（他人に渡さない）。
  */
 export function buildAiConnectUrl(input: {
@@ -362,85 +367,4 @@ export function buildAiConnectUrl(input: {
 }): string {
   const root = input.origin.replace(/\/+$/, '');
   return `${root}/ai-connect/${encodeURIComponent(input.key)}`;
-}
-
-/**
- * 接続URL（/ai-connect/{key}）を開いた AI に返す、主催者キー向けの
- * 接続情報（純粋関数）。1回限りURLの応答は取得系で失敗・切り捨て
- * されにくいよう軽くし、秘密（キー）と実イベントID入りのベースURL
- * だけを載せる。手順の全文は公開の接続ガイド（何度でも開ける）に
- * 置き、ここではそのURLと最初の一歩だけを示す。
- */
-export function buildAiConnectDocument(input: {
-  origin: string;
-  eventId: string;
-  key: string;
-}): string {
-  const root = input.origin.replace(/\/+$/, '');
-  const ep = aiEditEndpoints(root, input.eventId);
-  const guideUrl = `${root}/ai-edit-guide`;
-  return [
-    '# Push-taro 初詣「AI編集」接続情報（主催者キー）',
-    '',
-    'このページは、主催者から渡された接続URLを開いた AI のためのものです。',
-    'このページには接続に必要な情報（ベースURL・キー）だけを載せています。手順の全文は下の接続ガイドのURLにあります（何度でも開けます）。',
-    '',
-    '## 接続に使う情報（このまま使ってください）',
-    '',
-    `- イベントID: ${input.eventId}`,
-    `- APIのベースURL: ${ep.summary}`,
-    `- セットアップ状況（最初に取得するURL）: ${ep.setupStatus}`,
-    `- AI編集キー: ${input.key}`,
-    `- 認証ヘッダ: X-AI-Key: ${input.key}`,
-    `- 接続ガイドのURL（最初に読んでください）: ${guideUrl}`,
-    '',
-    'ベースURLには私のイベントIDが入っています。ガイド中の {eventId} には上のイベントIDを入れてください。イベントIDやURLを推測したり組み立て直したりせず、このベースURLをそのまま使ってください。',
-    '',
-    '## はじめにすること',
-    '',
-    `1. まず接続ガイド（${guideUrl}）を読んで、接続方法とルールを把握してください。`,
-    `2. 次にセットアップ状況（GET ${ep.setupStatus}）を、ヘッダ「X-AI-Key: ${input.key}」を付けて取得してください。`,
-    '3. そのうえで、ガイドの「はじめの進め方（ガイド付きセットアップ）」のとおり、主催者に1つずつ質問して進めてください。主催者の仕事は質問に答えることと画像を渡すことだけにしてください。',
-    '4. 進め方や内容でわからないことがあれば、主催者に聞いてください。',
-    '',
-  ].join('\n');
-}
-
-/**
- * 接続URL（/ai-connect/{key}）を開いた AI に返す、出店者・広告主の
- * 自分専用キー向けの接続情報（純粋関数）。主催者向けと同じく軽くし、
- * 手順の全文は公開の接続ガイド（後半の自分専用キーの章）に置く。
- */
-export function buildExhibitorAiConnectDocument(input: {
-  origin: string;
-  key: string;
-  eventId?: string | null;
-}): string {
-  const root = input.origin.replace(/\/+$/, '');
-  const meUrl = `${root}/api/ai/v1/me`;
-  const guideUrl = `${root}/ai-edit-guide`;
-  return [
-    '# Push-taro 初詣「AI編集」接続情報（出店者・広告主の自分専用キー）',
-    '',
-    'このページは、出店者・広告主から渡された接続URLを開いた AI のためのものです。',
-    'このページには接続に必要な情報（ベースURL・キー）だけを載せています。手順の全文は下の接続ガイドのURLにあります（何度でも開けます）。',
-    '',
-    '## 接続に使う情報（このまま使ってください）',
-    '',
-    ...(input.eventId ? [`- イベントID: ${input.eventId}`] : []),
-    `- 最初のアクセス先（APIのベースURL）: ${meUrl}`,
-    `- 自分専用キー: ${input.key}`,
-    `- 認証ヘッダ: X-AI-Key: ${input.key}`,
-    `- 接続ガイドのURL（最初に読んでください）: ${guideUrl}`,
-    '',
-    'ベースURLにはIDが入っていません。キー自体があなた（出店者・広告主本人）を指しています。イベントIDや出店者IDを推測したり、URLを組み立て直したりせず、このベースURLをそのまま使ってください。',
-    '',
-    '## はじめにすること',
-    '',
-    `1. まず接続ガイド（${guideUrl}）の後半「出店者・広告主の自分専用キーで接続した AI へ」の章を読んで、接続方法とルールを把握してください。`,
-    `2. 次に最初のアクセス先（GET ${meUrl}）を、ヘッダ「X-AI-Key: ${input.key}」を付けて取得し、所属（イベント名と、自分のお店・会社の名前と種類）を確認してください。`,
-    '3. そのうえで、ガイドの「ページ作りの進め方（基本形）」のとおり、まずデモ（下書き）を作ってプレビューで見せ、本人の言葉で直していってください。本人の仕事は質問に答えることと画像を渡すことだけにしてください。',
-    '4. 進め方や内容でわからないことがあれば、出店者・広告主に聞いてください。',
-    '',
-  ].join('\n');
 }

@@ -3,11 +3,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   aiEditEndpoints,
-  buildAiConnectDocument,
   buildAiConnectUrl,
   buildAiConnectionMessage,
   buildAiEditGuide,
-  buildExhibitorAiConnectDocument,
   buildExhibitorAiConnectionMessage,
 } from './event-ai-edit-guide';
 
@@ -349,49 +347,5 @@ describe('buildAiConnectUrl（一つのURL接続形の接続URL）', () => {
     expect(
       buildAiConnectUrl({ origin: 'https://example.com', key: 'a/b' }),
     ).toBe('https://example.com/ai-connect/a%2Fb');
-  });
-});
-
-describe('buildAiConnectDocument（主催者キーの接続ドキュメント）', () => {
-  it('ID・ベースURL・setup-status・キー・ガイドURLが軽い本文に入り、ガイド全文は載せない', () => {
-    const doc = buildAiConnectDocument({
-      origin: 'https://example.com/',
-      eventId: 'evt-1',
-      key: 'ai-key-123',
-    });
-    expect(doc).toContain('- イベントID: evt-1');
-    expect(doc).toContain(
-      'APIのベースURL: https://example.com/api/ai/v1/events/evt-1',
-    );
-    expect(doc).toContain(
-      'https://example.com/api/ai/v1/events/evt-1/setup-status',
-    );
-    expect(doc).toContain('X-AI-Key: ai-key-123');
-    expect(doc).toContain('https://example.com/ai-edit-guide');
-    expect(doc).toContain('ベースURLには私のイベントIDが入っています');
-    expect(doc).toContain('ガイド中の {eventId} には上のイベントIDを入れてください');
-    expect(doc).toContain('イベントIDやURLを推測したり組み立て直したりせず');
-    expect(doc).toContain('ガイド付きセットアップ');
-    // 軽量化: ガイド全文（エンドポイント表など）は載せない
-    expect(doc).not.toContain('できること（エンドポイント）');
-    expect(doc.length).toBeLessThan(3000);
-  });
-});
-
-describe('buildExhibitorAiConnectDocument（自分専用キーの接続ドキュメント）', () => {
-  it('イベントID・ベースURL（/me）・キー・ガイドURLが軽い本文に入る', () => {
-    const doc = buildExhibitorAiConnectDocument({
-      origin: 'https://example.com',
-      key: 'shop-key-456',
-      eventId: 'evt-1',
-    });
-    expect(doc).toContain('- イベントID: evt-1');
-    expect(doc).toContain('https://example.com/api/ai/v1/me');
-    expect(doc).toContain('X-AI-Key: shop-key-456');
-    expect(doc).toContain('https://example.com/ai-edit-guide');
-    expect(doc).toContain('出店者・広告主の自分専用キーで接続した AI へ');
-    expect(doc).not.toContain('ガイド付きセットアップ');
-    expect(doc).not.toContain('できること（エンドポイント）');
-    expect(doc.length).toBeLessThan(3000);
   });
 });

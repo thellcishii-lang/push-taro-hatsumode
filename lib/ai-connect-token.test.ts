@@ -50,7 +50,13 @@ function fakeDb() {
 
 function seed(
   store: Map<string, Record<string, unknown>>,
-  opts: { kind?: 'organizer' | 'exhibitor'; revoked?: boolean; now?: Date } = {},
+  opts: {
+    kind?: 'organizer' | 'exhibitor';
+    revoked?: boolean;
+    now?: Date;
+    /** 旧発行分（トークンに出店者ID・区別が無い形）を再現する */
+    legacyExhibitor?: boolean;
+  } = {},
 ) {
   const material = createAiConnectTokenMaterial(TEST_KEY, opts.now ?? NOW);
   const kind = opts.kind ?? 'organizer';
@@ -58,12 +64,20 @@ function seed(
     kind,
     eventId: 'evt-1',
     keyId: 'aikey_1',
+    exhibitorId:
+      kind === 'exhibitor' && !opts.legacyExhibitor ? 'exh-9' : null,
+    exhibitorKind:
+      kind === 'exhibitor' && !opts.legacyExhibitor ? 'advertiser' : null,
   });
   store.set((ref as unknown as { path: string }).path, data);
   const keyCollection = kind === 'organizer' ? 'aiEditKeys' : 'exhibitorAiKeys';
   store.set(`events/evt-1/${keyCollection}/aikey_1`, {
     revokedAt: opts.revoked ? Timestamp.fromDate(NOW) : null,
+    ...(kind === 'exhibitor' ? { exhibitorId: 'exh-9' } : {}),
   });
+  if (kind === 'exhibitor') {
+    store.set('events/evt-1/exhibitors/exh-9', { kind: 'advertiser' });
+  }
   return material;
 }
 
@@ -123,7 +137,13 @@ describe('consumeAiConnectToken（1回限り消費）', () => {
     const { db, store } = fakeDb();
     const material = seed(store);
     const first = await consumeAiConnectToken(db, material.token, NOW);
-    expect(first).toEqual({ kind: 'organizer', eventId: 'evt-1', key: TEST_KEY });
+    expect(first).toEqual({
+      kind: 'organizer',
+      eventId: 'evt-1',
+      key: TEST_KEY,
+      exhibitorId: null,
+      exhibitorKind: null,
+    });
     const second = await consumeAiConnectToken(db, material.token, NOW);
     expect(second).toBeNull();
     // 消費後は暗号文が消えている
@@ -132,13 +152,26 @@ describe('consumeAiConnectToken（1回限り消費）', () => {
     expect(doc?.consumedAt).toBeTruthy();
   });
 
-  it('出店者: 最初の1回だけキーが返る', async () => {
+  it('出店者・広告主: キーと一緒にIDと区別が返る（接続メッセージ用）', async () => {
     const { db, store } = fakeDb();
     const material = seed(store, { kind: 'exhibitor' });
     const first = await consumeAiConnectToken(db, material.token, NOW);
-    expect(first?.kind).toBe('exhibitor');
-    expect(first?.key).toBe(TEST_KEY);
+    expect(first).toEqual({
+      kind: 'exhibitor',
+      eventId: 'evt-1',
+      key: TEST_KEY,
+      exhibitorId: 'exh-9',
+      exhibitorKind: 'advertiser',
+    });
     expect(await consumeAiConnectToken(db, material.token, NOW)).toBeNull();
+  });
+
+  it('旧発行分（トークンにID・区別なし）でもキーと出店者レコードから揃う', async () => {
+    const { db, store } = fakeDb();
+    const material = seed(store, { kind: 'exhibitor', legacyExhibitor: true });
+    const first = await consumeAiConnectToken(db, material.token, NOW);
+    expect(first?.exhibitorId).toBe('exh-9');
+    expect(first?.exhibitorKind).toBe('advertiser');
   });
 
   it('24時間経過後は開けない', async () => {

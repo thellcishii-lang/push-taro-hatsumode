@@ -1,13 +1,14 @@
 // app/ai-connect/[key]/route.ts
 // 「一つのURL」接続形（2026-12-24 石井さん決定）:
-// キー発行時に出るAI連携URL（{origin}/ai-connect/{token}）を AI が開くと、
-// 説明・実イベントID入りのベースURL・キー・ガイドURLが1つの軽い
-// テキストで返る。主催者・出店者はURLを1つコピーして自分の AI に
-// 渡すだけでよい。手順の全文は公開の接続ガイド（/ai-edit-guide、
-// 何度でも開ける）に置き、1回限りURLの応答は取得系で失敗・
-// 切り捨てされにくいよう軽くする。HTML を受け付ける取得系
-// （ブラウザやHTML抽出型のAI）には、同じ本文を <pre> に入れた
-// 最小のHTMLでも返す。
+// キー発行時に出るAI連携URL（{origin}/ai-connect/{token}）を AI が
+// 開くと、元の接続メッセージそのものだけが返る（ガイドURL、
+// 実イベントID入りのベースURL、実キー入りの X-AI-Key 行、
+// setup-status とガイド付きセットアップの進め方、明示IDの行）。
+// 見出し・説明・ガイド全文など、接続メッセージ以外のものは
+// 一切足さない（書き方で伝わり方が壊れたため）。主催者・出店者は
+// URLを1つコピーして自分の AI に渡すだけでよい。HTML を受け付ける
+// 取得系（ブラウザやHTML抽出型のAI）には、同じ本文を <pre> に
+// 入れた最小のHTMLでも返す（見える文はプレーンテキストと同一）。
 //
 // 1回限り・24時間期限（2026-12-24 石井さん決定）:
 // - URLの中身はキーそのものではなく、キーとは別の1回限りトークン
@@ -27,8 +28,8 @@ import { db } from '@/lib/firebase-admin';
 import { resolveAppOrigin } from '@/lib/app-origin';
 import { consumeAiConnectToken } from '@/lib/ai-connect-token';
 import {
-  buildAiConnectDocument,
-  buildExhibitorAiConnectDocument,
+  buildAiConnectionMessage,
+  buildExhibitorAiConnectionMessage,
 } from '@/lib/event-ai-edit-guide';
 
 export const dynamic = 'force-dynamic';
@@ -116,7 +117,6 @@ function toHtmlDocument(body: string): string {
     '<meta charset="utf-8">',
     '<meta name="robots" content="noindex, nofollow">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
-    '<title>Push-taro 初詣 AI編集 接続情報</title>',
     '</head>',
     '<body>',
     `<pre>${escapeHtml(body)}</pre>`,
@@ -142,17 +142,20 @@ export async function GET(
     const consumed = await consumeAiConnectToken(db, token);
     if (!consumed) return notFound();
     const origin = resolveAppOrigin();
+    // 本文は元の接続メッセージそのものだけ（実キー差し込み済み）。
     const body =
       consumed.kind === 'organizer'
-        ? buildAiConnectDocument({
+        ? buildAiConnectionMessage({
             origin,
             eventId: consumed.eventId,
             key: consumed.key,
           })
-        : buildExhibitorAiConnectDocument({
+        : buildExhibitorAiConnectionMessage({
             origin,
-            eventId: consumed.eventId,
+            kind: consumed.exhibitorKind ?? 'shop',
             key: consumed.key,
+            eventId: consumed.eventId,
+            exhibitorId: consumed.exhibitorId,
           });
     if (wantsHtml(request)) {
       return new Response(toHtmlDocument(body), { headers: HTML_HEADERS });

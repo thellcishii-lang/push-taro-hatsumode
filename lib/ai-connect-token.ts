@@ -4,8 +4,9 @@
 //
 // 仕様:
 // - 発行画面に出るのはキーそのものではなく、キーとは別の1回限り
-//   トークン入りのURL。最初に開いた1回だけ、説明・ベースURL・キー・
-//   ガイドURLが返り、その時点で消費される（2回目以降は何も返らない）。
+//   トークン入りのURLだけ。最初に開いた1回だけ、元の接続メッセージ
+//   そのもの（ガイドURL・実ID入りベースURL・実キー・進め方）が返り、
+//   その時点で消費される（2回目以降は何も返らない）。
 // - 発行から24時間で期限切れ。消費済み・期限切れ・失効・不存在は
 //   区別せず、呼び出し側は一律 404 を返す。
 // - トークンはハッシュ（SHA-256）だけをドキュメントIDとして保存する。
@@ -28,6 +29,9 @@ export const AI_CONNECT_TOKENS_COLLECTION = 'aiConnectTokens';
 export const AI_CONNECT_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
 
 export type AiConnectTokenKind = 'organizer' | 'exhibitor';
+
+/** 出店者・広告主の区別（接続メッセージの文面を元の形で出すため）。 */
+export type AiConnectExhibitorKind = 'shop' | 'advertiser';
 
 export interface AiConnectTokenMaterial {
   /** URLに入る平文トークン（発行直後の画面にだけ出す）。 */
@@ -96,7 +100,15 @@ export function createAiConnectTokenMaterial(
 }
 
 export type AiConnectTokenState =
-  | { ok: true; kind: AiConnectTokenKind; eventId: string; keyId: string; cipher: string }
+  | {
+      ok: true;
+      kind: AiConnectTokenKind;
+      eventId: string;
+      keyId: string;
+      cipher: string;
+      exhibitorId: string | null;
+      exhibitorKind: AiConnectExhibitorKind | null;
+    }
   | { ok: false };
 
 /**
@@ -131,6 +143,14 @@ export function evaluateAiConnectToken(
     eventId: data.eventId,
     keyId: data.keyId,
     cipher: data.cipher,
+    exhibitorId:
+      typeof data.exhibitorId === 'string' && data.exhibitorId
+        ? data.exhibitorId
+        : null,
+    exhibitorKind:
+      data.exhibitorKind === 'shop' || data.exhibitorKind === 'advertiser'
+        ? data.exhibitorKind
+        : null,
   };
 }
 
@@ -138,7 +158,13 @@ export function evaluateAiConnectToken(
 export function aiConnectTokenDoc(
   db: Firestore,
   material: AiConnectTokenMaterial,
-  tie: { kind: AiConnectTokenKind; eventId: string; keyId: string },
+  tie: {
+    kind: AiConnectTokenKind;
+    eventId: string;
+    keyId: string;
+    exhibitorId?: string | null;
+    exhibitorKind?: AiConnectExhibitorKind | null;
+  },
 ) {
   return {
     ref: db.collection(AI_CONNECT_TOKENS_COLLECTION).doc(material.docId),
@@ -146,6 +172,8 @@ export function aiConnectTokenDoc(
       kind: tie.kind,
       eventId: tie.eventId,
       keyId: tie.keyId,
+      exhibitorId: tie.exhibitorId ?? null,
+      exhibitorKind: tie.exhibitorKind ?? null,
       cipher: material.cipher,
       expiresAt: Timestamp.fromDate(material.expiresAt),
       consumedAt: null,
@@ -158,6 +186,9 @@ export interface ConsumedAiConnectToken {
   kind: AiConnectTokenKind;
   eventId: string;
   key: string;
+  /** 出店者・広告主トークンのみ（接続メッセージに明示するID・区別）。 */
+  exhibitorId: string | null;
+  exhibitorKind: AiConnectExhibitorKind | null;
 }
 
 /**
@@ -191,14 +222,44 @@ export async function consumeAiConnectToken(
         .doc(state.keyId),
     );
     if (!keySnap.exists || keySnap.data()?.revokedAt) return null;
+    // 出店者・広告主の接続メッセージを元の文面で出すため、IDと区別
+    // （お店／広告）を揃える。トークンに無い旧発行分は、キーと
+    // 出店者レコードから引く。
+    let exhibitorId = state.exhibitorId;
+    let exhibitorKind = state.exhibitorKind;
+    if (state.kind === 'exhibitor' && (!exhibitorId || !exhibitorKind)) {
+      const keyExhibitorId = keySnap.data()?.exhibitorId;
+      if (!exhibitorId && typeof keyExhibitorId === 'string' && keyExhibitorId) {
+        exhibitorId = keyExhibitorId;
+      }
+      if (!exhibitorKind && exhibitorId) {
+        const exhibitorSnap = await transaction.get(
+          db
+            .collection('events')
+            .doc(state.eventId)
+            .collection('exhibitors')
+            .doc(exhibitorId),
+        );
+        exhibitorKind =
+          exhibitorSnap.data()?.kind === 'advertiser'
+            ? 'advertiser'
+            : 'shop';
+      }
+    }
     transaction.update(ref, {
       consumedAt: Timestamp.fromDate(now),
       cipher: null,
     });
-    return state;
+    return { ...state, exhibitorId, exhibitorKind };
   });
   if (!consumed) return null;
   const key = decryptAiConnectKey(token, consumed.cipher);
   if (!key) return null;
-  return { kind: consumed.kind, eventId: consumed.eventId, key };
+  return {
+    kind: consumed.kind,
+    eventId: consumed.eventId,
+    key,
+    exhibitorId: consumed.exhibitorId,
+    exhibitorKind: consumed.exhibitorKind,
+  };
 }
