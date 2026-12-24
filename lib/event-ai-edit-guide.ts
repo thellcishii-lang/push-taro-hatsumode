@@ -282,12 +282,15 @@ export function buildExhibitorAiConnectionMessage(input: {
   origin: string;
   kind: 'shop' | 'advertiser';
   key: string | null;
+  eventId?: string | null;
+  exhibitorId?: string | null;
 }): string {
   const root = input.origin.replace(/\/+$/, '');
   const guideUrl = `${root}/ai-edit-guide`;
   const meUrl = `${root}/api/ai/v1/me`;
   const keyPart = input.key ?? '＜自分の画面で発行したキー＞';
   const role = input.kind === 'advertiser' ? '広告' : 'お店';
+  const idLabel = input.kind === 'advertiser' ? '広告主ID' : '出店者ID';
   return [
     `私の${role}（Push-taro 初詣）のページ編集をお願いします。`,
     '',
@@ -295,10 +298,15 @@ export function buildExhibitorAiConnectionMessage(input: {
     guideUrl,
     '',
     '接続に使う情報は次のとおりです。',
-    `- 最初のアクセス先: ${meUrl}`,
-    `- 自分専用キー（すべてのリクエストに、ヘッダ「X-AI-Key: ${keyPart}」を付けてください）`,
+    ...(input.eventId ? [`- イベントID: ${input.eventId}`] : []),
+    ...(input.exhibitorId ? [`- ${idLabel}: ${input.exhibitorId}`] : []),
+    `- APIのベースURL（最初のアクセス先）: ${meUrl}`,
+    `- 自分専用キー: ${keyPart}`,
+    `- 認証ヘッダ: X-AI-Key: ${keyPart}`,
     '',
-    'ガイドを読んだら、まず最初のアクセス先（GET）で私のお店・会社の情報を確認してください。',
+    'IDは確認用です。URLにIDを入れたり、URLを推測・組み立て直したりしないでください（キー自体が私を指しています）。ベースURLはそのまま使ってください。',
+    `ガイドを読んだら、まず最初のアクセス先（GET ${meUrl}）に、ヘッダ「X-AI-Key: ${keyPart}」を付けてアクセスし、私のお店・会社の情報を確認してください。`,
+    'そのうえで、ガイドの「ページ作りの進め方（基本形）」のとおり、まずデモ（下書き）を作ってプレビューで見せ、私の言葉で直していってください。私の仕事は質問に答えることと画像を渡すことだけにしてください。',
     'このキーでできるのは、私のお店・会社の情報の編集だけです。進め方や内容でわからないことがあれば、私に聞いてください。',
   ].join('\n');
 }
@@ -318,7 +326,7 @@ export function buildAiConnectionMessage(input: {
 }): string {
   const root = input.origin.replace(/\/+$/, '');
   const guideUrl = `${root}/ai-edit-guide`;
-  const base = aiEditEndpoints(root, input.eventId).summary;
+  const ep = aiEditEndpoints(root, input.eventId);
   const keyPart = input.key ?? '＜管理画面で発行したAI編集キー＞';
   return [
     '私のイベント（Push-taro 初詣）の特設サイトづくりと編集をお願いします。',
@@ -327,10 +335,14 @@ export function buildAiConnectionMessage(input: {
     guideUrl,
     '',
     '接続に使う情報は次のとおりです。',
-    `- APIのベースURL: ${base}`,
-    `- AI編集キー（すべてのリクエストに、ヘッダ「X-AI-Key: ${keyPart}」を付けてください）`,
+    `- イベントID: ${input.eventId}`,
+    `- APIのベースURL: ${ep.summary}`,
+    `- セットアップ状況（最初に取得するURL）: ${ep.setupStatus}`,
+    `- AI編集キー: ${keyPart}`,
+    `- 認証ヘッダ: X-AI-Key: ${keyPart}`,
     '',
-    'ガイドを読んだら、まずセットアップ状況（ベースURLの /setup-status への GET）を取得して、どこまで出来ていて何が残っているかを把握してください。',
+    'ベースURLには私のイベントIDが入っています。イベントIDやURLを推測したり組み立て直したりせず、このベースURLをそのまま使ってください。',
+    `ガイドを読んだら、まずセットアップ状況（GET ${ep.setupStatus}）を、ヘッダ「X-AI-Key: ${keyPart}」を付けて取得して、どこまで出来ていて何が残っているかを把握してください。`,
     'そのうえで、ガイドの「はじめの進め方（ガイド付きセットアップ）」のとおり、私に1つずつ質問して進めてください。私の仕事は質問に答えることと画像を渡すことだけにしてください。',
     '進め方や内容でわからないことがあれば、私に聞いてください。',
   ].join('\n');
@@ -340,7 +352,7 @@ export function buildAiConnectionMessage(input: {
  * 「一つのURL」接続形（2026-12-24 石井さん決定）の接続URLを組み立てる
  * （純粋関数）。キー発行時にこのURLを1つ出すだけにし、主催者・出店者は
  * これをコピーして自分の AI に渡す。AI がこのURLを開くと、説明・
- * ベースURL・キー・ガイド全文が1つのテキストで返る
+ * ベースURL・キー・ガイドURLが1つの軽いテキストで返る
  * （app/ai-connect/[key]/route.ts）。
  * URL自体がキーそのものなので、扱いはキーと同じ（他人に渡さない）。
  */
@@ -354,9 +366,10 @@ export function buildAiConnectUrl(input: {
 
 /**
  * 接続URL（/ai-connect/{key}）を開いた AI に返す、主催者キー向けの
- * 接続ドキュメント全文（純粋関数）。冒頭に実イベントID入りの
- * ベースURLとキーを明示し、その後にガイド全文を続ける。ガイド中の
- * {eventId} は実IDに置き換え済みで返す（URLを組み立て直させない）。
+ * 接続情報（純粋関数）。1回限りURLの応答は取得系で失敗・切り捨て
+ * されにくいよう軽くし、秘密（キー）と実イベントID入りのベースURL
+ * だけを載せる。手順の全文は公開の接続ガイド（何度でも開ける）に
+ * 置き、ここではそのURLと最初の一歩だけを示す。
  */
 export function buildAiConnectDocument(input: {
   origin: string;
@@ -365,70 +378,69 @@ export function buildAiConnectDocument(input: {
 }): string {
   const root = input.origin.replace(/\/+$/, '');
   const ep = aiEditEndpoints(root, input.eventId);
-  const guide = buildAiEditGuide(root).replaceAll(
-    '{eventId}',
-    encodeURIComponent(input.eventId),
-  );
-  const header = [
+  const guideUrl = `${root}/ai-edit-guide`;
+  return [
     '# Push-taro 初詣「AI編集」接続情報（主催者キー）',
     '',
     'このページは、主催者から渡された接続URLを開いた AI のためのものです。',
-    '接続に必要な情報は、すべてこのページに入っています。',
+    'このページには接続に必要な情報（ベースURL・キー）だけを載せています。手順の全文は下の接続ガイドのURLにあります（何度でも開けます）。',
     '',
     '## 接続に使う情報（このまま使ってください）',
     '',
+    `- イベントID: ${input.eventId}`,
     `- APIのベースURL: ${ep.summary}`,
     `- セットアップ状況（最初に取得するURL）: ${ep.setupStatus}`,
     `- AI編集キー: ${input.key}`,
     `- 認証ヘッダ: X-AI-Key: ${input.key}`,
-    `- 接続ガイドのURL（下に全文も載せています）: ${root}/ai-edit-guide`,
+    `- 接続ガイドのURL（最初に読んでください）: ${guideUrl}`,
     '',
-    'ベースURLには私のイベントIDが入っています。ガイド中の {eventId} はこのベースURLのイベントID部分です（下のガイドでは既に実IDに置き換え済みです）。イベントIDやURLを推測したり組み立て直したりせず、このベースURLをそのまま使ってください。',
+    'ベースURLには私のイベントIDが入っています。ガイド中の {eventId} には上のイベントIDを入れてください。イベントIDやURLを推測したり組み立て直したりせず、このベースURLをそのまま使ってください。',
     '',
     '## はじめにすること',
     '',
-    `1. まずセットアップ状況（GET ${ep.setupStatus}）を、ヘッダ「X-AI-Key: ${input.key}」を付けて取得してください。`,
-    '2. そのうえで、下のガイドの「はじめの進め方（ガイド付きセットアップ）」のとおり、主催者に1つずつ質問して進めてください。主催者の仕事は質問に答えることと画像を渡すことだけにしてください。',
-    '3. 進め方や内容でわからないことがあれば、主催者に聞いてください。',
-    '',
-    '---',
+    `1. まず接続ガイド（${guideUrl}）を読んで、接続方法とルールを把握してください。`,
+    `2. 次にセットアップ状況（GET ${ep.setupStatus}）を、ヘッダ「X-AI-Key: ${input.key}」を付けて取得してください。`,
+    '3. そのうえで、ガイドの「はじめの進め方（ガイド付きセットアップ）」のとおり、主催者に1つずつ質問して進めてください。主催者の仕事は質問に答えることと画像を渡すことだけにしてください。',
+    '4. 進め方や内容でわからないことがあれば、主催者に聞いてください。',
     '',
   ].join('\n');
-  return header + guide;
 }
 
 /**
  * 接続URL（/ai-connect/{key}）を開いた AI に返す、出店者・広告主の
- * 自分専用キー向けの接続ドキュメント全文（純粋関数）。主催者向けの章は
- * 混ぜず、自分専用キーの章だけを載せる。
+ * 自分専用キー向けの接続情報（純粋関数）。主催者向けと同じく軽くし、
+ * 手順の全文は公開の接続ガイド（後半の自分専用キーの章）に置く。
  */
 export function buildExhibitorAiConnectDocument(input: {
   origin: string;
   key: string;
+  eventId?: string | null;
 }): string {
   const root = input.origin.replace(/\/+$/, '');
   const meUrl = `${root}/api/ai/v1/me`;
-  const header = [
+  const guideUrl = `${root}/ai-edit-guide`;
+  return [
     '# Push-taro 初詣「AI編集」接続情報（出店者・広告主の自分専用キー）',
     '',
     'このページは、出店者・広告主から渡された接続URLを開いた AI のためのものです。',
-    '接続に必要な情報は、すべてこのページに入っています。',
+    'このページには接続に必要な情報（ベースURL・キー）だけを載せています。手順の全文は下の接続ガイドのURLにあります（何度でも開けます）。',
     '',
     '## 接続に使う情報（このまま使ってください）',
     '',
+    ...(input.eventId ? [`- イベントID: ${input.eventId}`] : []),
     `- 最初のアクセス先（APIのベースURL）: ${meUrl}`,
     `- 自分専用キー: ${input.key}`,
     `- 認証ヘッダ: X-AI-Key: ${input.key}`,
-    `- 接続ガイドのURL（下に自分専用キーの章の全文も載せています）: ${root}/ai-edit-guide`,
+    `- 接続ガイドのURL（最初に読んでください）: ${guideUrl}`,
     '',
     'ベースURLにはIDが入っていません。キー自体があなた（出店者・広告主本人）を指しています。イベントIDや出店者IDを推測したり、URLを組み立て直したりせず、このベースURLをそのまま使ってください。',
     '',
     '## はじめにすること',
     '',
-    `1. まず最初のアクセス先（GET ${meUrl}）を、ヘッダ「X-AI-Key: ${input.key}」を付けて取得し、所属（イベント名と、自分のお店・会社の名前と種類）を確認してください。`,
-    '2. そのうえで、下のガイドの「ページ作りの進め方（基本形）」のとおり、まずデモ（下書き）を作ってプレビューで見せ、本人の言葉で直していってください。',
-    '3. 進め方や内容でわからないことがあれば、出店者・広告主に聞いてください。',
+    `1. まず接続ガイド（${guideUrl}）の後半「出店者・広告主の自分専用キーで接続した AI へ」の章を読んで、接続方法とルールを把握してください。`,
+    `2. 次に最初のアクセス先（GET ${meUrl}）を、ヘッダ「X-AI-Key: ${input.key}」を付けて取得し、所属（イベント名と、自分のお店・会社の名前と種類）を確認してください。`,
+    '3. そのうえで、ガイドの「ページ作りの進め方（基本形）」のとおり、まずデモ（下書き）を作ってプレビューで見せ、本人の言葉で直していってください。本人の仕事は質問に答えることと画像を渡すことだけにしてください。',
+    '4. 進め方や内容でわからないことがあれば、出店者・広告主に聞いてください。',
     '',
   ].join('\n');
-  return header + buildExhibitorAiGuideSection(root);
 }

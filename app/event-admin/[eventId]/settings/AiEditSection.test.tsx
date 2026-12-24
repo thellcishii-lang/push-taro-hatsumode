@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 // app/event-admin/[eventId]/settings/AiEditSection.test.tsx
-// 主催者のAI編集連携: キー発行後は接続URLだけを表示・コピーする
-// （2026-12-24 石井さん判断で接続メッセージのフォールバックは廃止）。
+// 主催者のAI編集連携: キー発行後は1回限り・24時間期限の連携URLと、
+// キー入りの接続メッセージ（URLを開けないAI向け）の両方を表示・
+// コピーできる。URLをコピーしたらURL表示だけ消え、メッセージは残る。
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -9,15 +10,16 @@ import { AiEditSection } from './AiEditSection';
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
-const TEST_KEY = 'test-token-456';
+const TEST_TOKEN = 'test-token-456';
+const TEST_KEY = 'test-key-789';
 
 afterEach(() => {
   document.body.innerHTML = '';
   vi.restoreAllMocks();
 });
 
-describe('AiEditSection（接続URLのみ）', () => {
-  it('発行後は接続URLとコピーボタンだけが出て、接続メッセージ・生キーは出ない', async () => {
+describe('AiEditSection（連携URL＋接続メッセージ）', () => {
+  it('発行後は連携URLと接続メッセージの両方が出て、別々にコピーできる', async () => {
     const writeText = vi.fn(async (_text: string) => {});
     Object.defineProperty(navigator, 'clipboard', {
       value: { writeText },
@@ -27,7 +29,9 @@ describe('AiEditSection（接続URLのみ）', () => {
     document.body.appendChild(container);
     const root = createRoot(container);
     const callApi = vi.fn(async (path: string, init?: RequestInit) => {
-      if (init?.method === 'POST') return { connectToken: TEST_KEY };
+      if (init?.method === 'POST') {
+        return { connectToken: TEST_TOKEN, key: TEST_KEY };
+      }
       if (path.includes('ai-edit-logs')) return { logs: [] };
       return { keys: [] };
     });
@@ -48,26 +52,55 @@ describe('AiEditSection（接続URLのみ）', () => {
       issueButton?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
 
+    const origin = window.location.origin;
+    const connectUrl = `${origin}/ai-connect/${TEST_TOKEN}`;
     const text = container.textContent ?? '';
-    const connectUrl = `${window.location.origin}/ai-connect/${TEST_KEY}`;
+    // 連携URL（石井さん指定の文言そのまま）
     expect(text).toContain(connectUrl);
     expect(text).toContain('連携URLをコピー');
-    // フォールバックの接続メッセージ表示・コピーは無い
-    expect(text).not.toContain('接続メッセージ');
-    expect(container.querySelector('pre')).toBeNull();
-    // 生キーは接続URLの中の1回だけ（単体のキー表示・コピーは無い）
-    expect(text.split(TEST_KEY).length - 1).toBe(1);
-    expect(text).not.toContain('キーをコピー');
     expect(text).toContain('連携するAIにこのURLをコピーして渡して下さい。連携用URLは1度だけ開けるリンクで、発行から24時間で期限切れになります。コピーしたら表示されなくなります。くれぐれも、他の人には渡さないで下さい。');
+    // 接続メッセージ（実キー・実ID入りベースURL・ガイド・setup-status）
+    expect(text).toContain('接続メッセージをコピー');
+    const pre = container.querySelector('pre');
+    expect(pre).toBeTruthy();
+    const message = pre?.textContent ?? '';
+    expect(message).toContain(`${origin}/ai-edit-guide`);
+    expect(message).toContain('- イベントID: event-1');
+    expect(message).toContain(
+      `- APIのベースURL: ${origin}/api/ai/v1/events/event-1`,
+    );
+    expect(message).toContain(
+      `${origin}/api/ai/v1/events/event-1/setup-status`,
+    );
+    expect(message).toContain(`- AI編集キー: ${TEST_KEY}`);
+    expect(message).toContain(`- 認証ヘッダ: X-AI-Key: ${TEST_KEY}`);
+    expect(message).toContain('まずセットアップ状況（GET ');
+    expect(message).toContain('ガイド付きセットアップ');
 
-    const copyButton = Array.from(container.querySelectorAll('button')).find(
+    // 接続メッセージをコピーできる
+    const copyMessageButton = Array.from(
+      container.querySelectorAll('button'),
+    ).find((b) => b.textContent?.includes('接続メッセージをコピー'));
+    await act(async () => {
+      copyMessageButton?.dispatchEvent(
+        new MouseEvent('click', { bubbles: true }),
+      );
+    });
+    expect(writeText).toHaveBeenCalledWith(message);
+
+    // URLをコピーしたらURL表示だけ消え、メッセージは残る
+    const copyUrlButton = Array.from(container.querySelectorAll('button')).find(
       (b) => b.textContent?.includes('連携URLをコピー'),
     );
     await act(async () => {
-      copyButton?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      copyUrlButton?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
     expect(writeText).toHaveBeenCalledWith(connectUrl);
-      // コピーしたらURL表示は消える
-      expect(container.textContent ?? '').not.toContain(connectUrl);
+    const after = container.textContent ?? '';
+    expect(after).not.toContain(connectUrl);
+    expect(after).toContain('コピーしました');
+    expect(container.querySelector('pre')?.textContent ?? '').toContain(
+      TEST_KEY,
+    );
   });
 });
