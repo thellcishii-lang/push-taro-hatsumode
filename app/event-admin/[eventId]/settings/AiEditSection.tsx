@@ -4,12 +4,13 @@
 // イベント設定ページ内の「AI編集連携」セクション。
 // 主催者が AI編集キーを発行・失効し、
 // AI が行った編集の履歴を見るための画面部品。
-// 発行直後だけ、1回限り・24時間期限の連携URLを表示する
+// 発行直後だけ、連携URL（本文は最初に開いてから30分表示、発行から24時間以内に開く）を表示する
 // （2026-12-24 石井さん決定: 画面はURLだけ。再表示はできない）。
 import { useCallback, useEffect, useState } from 'react';
 import type { Locale } from '@/lib/i18n';
 import { adminText } from '@/lib/ui-text';
 import { buildAiConnectUrl } from '@/lib/event-ai-edit-guide';
+import { resolveAppOrigin } from '@/lib/app-origin';
 import {
   ADMIN_CARD_BORDER,
   ADMIN_CARD_SHADOW,
@@ -186,12 +187,14 @@ export function AiEditSection({
     }
   };
 
-  // AI連携URL（2026-12-24）: 発行直後に1回限り・24時間期限のURLを
-  // 1つ出し、主催者はこれをコピーして自分の AI に渡すだけ。
-  const connectUrl =
-    connectToken && typeof window !== 'undefined'
-      ? buildAiConnectUrl({ origin: window.location.origin, key: connectToken })
-      : null;
+  // AI連携URL（2026-12-24）: 発行直後にURLを1つ出し、主催者は
+  // これをコピーして自分の AI に渡すだけ（URL自体がAPIベースURLで、
+  // 続きにパスを付けて叩く形。本文は最初に開いてから30分表示）。
+  // 表示URLは window.location.origin ではなく公開 origin で組み立てる
+  // （内部ホストで開いていると AI が接続できないURLになるため）。
+  const connectUrl = connectToken
+    ? buildAiConnectUrl(resolveAppOrigin(), connectToken)
+    : null;
 
   const handleCopyConnectUrl = async () => {
     if (!connectUrl) return;

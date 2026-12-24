@@ -1,9 +1,19 @@
 // lib/event-ai-edit-guide.ts
 // AI編集の「AI向け接続ガイド」の本文を組み立てる純粋関数。
 //
-// 主催者は自分の AI に「このURLを読んで接続して」と渡すだけ。
+// 主催者は、「AI連携URLを発行する」で画面へ出る「連携URL」
+// （buildAiConnectUrl、/ai-connect/{token}）をコピーして自分の AI に
+// 渡すだけでよい（2026-12-24 石井さん: 「一つのURL渡すと、これらが
+// 全て入ってる感じがいいよね」）。
+// 入口は DX-taro と同じ形（町おこしで Dola 接続確認済み、2026-12-24
+// 石井さん「他のにも同じように入れよう」）: 連携URL自体が API
+// ベースURLで、続きにパスを付けて叩く（認証ヘッダー不要）。ページ
+// 本文は最初に開いてから30分以内なら何度でも開け、30分を過ぎると
+// 本文は表示されなくなるがベースURLでの接続はキーが失効するまで
+// 使える。ヘッダーを付けられる環境向けに、従来のベースURL＋キーの
+// 形も本文に併記する。
 // ガイドは公開ページ（/ai-edit-guide）で text/plain の Markdown として
-// 配る。キー自体は載せない（キーは主催者が別途 AI に渡す）。
+// 配る。キー自体は載せない。
 // AI取説（機種別マニュアル）と同じ渡し方。
 
 /** AI側 API のエンドポイント一覧を origin とイベントIDから組み立てる。 */
@@ -67,8 +77,10 @@ API で行えます。即時送信と削除、お金の動く操作（広告の�
 
 ## 接続方法
 
-- すべてのリクエストに、ヘッダ \`X-AI-Key: ＜主催者から受け取ったAI編集キー＞\` を付けてください。
-- イベントIDは主催者に聞く必要はありません。まず発見エンドポイント（GET ${ep.events}）にキーのヘッダだけでアクセスすると、あなたのキーが使えるイベント（id・名前・状態・期間）が返ります。以後の URL の \`{eventId}\` には、そこで得た id を入れてください。
+- 接続は2つの形があります。どちらも同じAPIです。
+  - **連携URL形式（基本）**: 主催者から受け取った連携URL自体が API のベースURLです。その続きにパスを付けて叩いてください（例: 連携URL + \`/setup-status\`）。認証ヘッダーは不要です（URL自体が鍵です）。このガイド中の URL の \`/api/ai/v1/events/{eventId}/\` より後ろ（\`setup-status\`、\`site-settings\` など）を、連携URLの続きに付けてください。現状まとめ（ガイドのベースURLそのもの）は連携URL + \`/summary\` です。
+  - **ヘッダー形式**: ヘッダーを付けられる環境では、連携URLのページに書かれた API のベースURL（実イベントID入り）に、すべてのリクエストでヘッダ \`X-AI-Key: ＜AI編集キー＞\` を付けて叩いても同じです。このガイド中の URL の \`{eventId}\` は、そのベースURLのイベントID部分にあたります（ガイドのURLは全イベント共通の汎用版です）。イベントIDが分からない場合は、発見エンドポイント（GET ${ep.events}）にキーのヘッダだけでアクセスすると、あなたのキーが使えるイベント（id・名前・状態・期間）が返ります。
+- イベントIDやベースURLを推測・組み立て直さないでください。IDが違うと 404（イベントが見つかりません）になります。連携URLが手元に無い、またはベースURLが分からない場合は、主催者に管理画面で「AI連携URLを発行する」から新しい連携URLを発行して、コピーして渡してもらってください。連携URLのページ本文は最初に開いてから30分以内なら何度でも開けます。30分を過ぎると本文は表示されなくなりますが、ベースURLでの接続はキーが失効するまで使えます。ベースURLはこの会話の中で保持してください。
 - リクエスト・レスポンスは JSON です（このガイドだけはテキストです）。ただし画像のアップロードだけは multipart/form-data です（下の「画像のアップロード」を見てください）。
 - イベントが分かったら、現状まとめ（GET ${ep.summary}）を取得して、イベントの状態と各コンテンツの件数、出店者の一覧を把握してから編集してください。
 - 接続できたら、まず主催者に挨拶してください。設定や運営のほとんどは、このガイドの範囲でAI側から代わりに行えます。主催者には「必要なことを答えてくださいね」という形で、やりたいことを言葉で伝えてもらうだけでよいと案内してください。
@@ -193,8 +205,10 @@ export function buildExhibitorAiGuideSection(origin: string): string {
 
 ## 接続方法
 
-- すべてのリクエストに、ヘッダ \`X-AI-Key: ＜出店者・広告主から受け取ったキー＞\` を付けてください。
-- まず GET ${me} にアクセスすると、あなたの所属（イベント名と、自分のお店・会社の名前と種類）が返ります。以後の編集はすべてこの \`/me\` 配下で行い、IDを指定する必要はありません（キー自体があなたを指しています）。
+- 接続は2つの形があります。どちらも同じAPIです。
+  - **連携URL形式（基本）**: 出店者・広告主から受け取った連携URL自体が API のベースURLです。その続きにパスを付けて叩いてください（まず GET 連携URL + \`/me\`）。認証ヘッダーは不要です（URL自体が鍵です）。このガイド中の \`/api/ai/v1/me\` より後ろ（\`profile\`、\`coupons\` など）を、連携URL + \`/me/\` の続きに付けてください。
+  - **ヘッダー形式**: ヘッダーを付けられる環境では、すべてのリクエストにヘッダ \`X-AI-Key: ＜出店者・広告主から受け取ったキー＞\` を付けて、GET ${me} から始めても同じです。
+- まず自分の所属（イベント名と、自分のお店・会社の名前と種類）を確認してください。以後の編集はすべて \`/me\` 配下で行い、IDを指定する必要はありません（キー自体があなたを指しています）。連携URLのページ本文は最初に開いてから30分以内なら何度でも開けます。30分を過ぎると本文は表示されなくなりますが、ベースURLでの接続はキーが失効するまで使えます。ベースURLはこの会話の中で保持してください。
 - 接続できたら、まず出店者・広告主に挨拶し、プロフィール・クーポン・広告の下書きはAI側で代わりに編集できると案内してください。
 
 ## できること（エンドポイント）
@@ -273,13 +287,13 @@ LPスロットのルール:
 }
 
 /**
- * 出店者・広告主向けの「接続メッセージ」を組み立てる（純粋関数）。
- * 連携URL（/ai-connect/{token}）を開いた AI へ返す本文は、この文
- * そのものだけにする（2026-12-24 石井さん決定: URLだけの形で、
- * URLの先は元の接続メッセージそのまま。見出しや説明を足さない）。
- * 主催者向け（buildAiConnectionMessage）と同じ作法で、ベースURL
- * ではなく発見入口（/api/ai/v1/me）とガイドURLとキーを1つの文に
- * まとめる。実キーは連携URLを開いた時に差し込まれる。
+ * 出店者・広告主の連携URL（/ai-connect/{token}）を開いたときに返す
+ * 本文（純粋関数）。DX-taro と同じ入口の文面: 接続できていること、
+ * 現在の状態、ガイドURL、APIベースURL＝連携URL自体（続きにパス、
+ * ヘッダー不要）、最初の一手（GET {連携URL}/me）、ヘッダー形式の
+ * 代替（従来の発見入口＋実キー）、ページ作りの進め方、30分の
+ * 本文表示猶予の注意。connectUrl が無い場合は従来の接続メッセージ
+ * （ヘッダー形式のみ）。
  */
 export function buildExhibitorAiConnectionMessage(input: {
   origin: string;
@@ -287,6 +301,9 @@ export function buildExhibitorAiConnectionMessage(input: {
   key: string | null;
   eventId?: string | null;
   exhibitorId?: string | null;
+  connectUrl?: string;
+  /** 現在の状態（本文の頭に入れる。主催者側と同じ理由）。 */
+  currentState?: string[];
 }): string {
   const root = input.origin.replace(/\/+$/, '');
   const guideUrl = `${root}/ai-edit-guide`;
@@ -294,6 +311,35 @@ export function buildExhibitorAiConnectionMessage(input: {
   const keyPart = input.key ?? '＜自分の画面で発行したキー＞';
   const role = input.kind === 'advertiser' ? '広告' : 'お店';
   const idLabel = input.kind === 'advertiser' ? '広告主ID' : '出店者ID';
+  if (input.connectUrl) {
+    const connectUrl = input.connectUrl.replace(/\/+$/, '');
+    return [
+      '接続できています。Push-taro 初詣 AI窓口につながりました。',
+      ...(input.currentState && input.currentState.length > 0
+        ? ['', '現在の状態:', ...input.currentState.map((line) => `- ${line}`)]
+        : []),
+      '',
+      `私の${role}（Push-taro 初詣）のページ編集をお願いします。`,
+      '',
+      'まず、次の「AI編集 接続ガイド」を読んでください。ガイドの後半に「出店者・広告主の自分専用キーで接続した AI へ」という章があるので、その章の接続方法とルールを把握してください。',
+      guideUrl,
+      '',
+      '接続に使う情報は次のとおりです。',
+      ...(input.eventId ? [`- イベントID: ${input.eventId}`] : []),
+      ...(input.exhibitorId ? [`- ${idLabel}: ${input.exhibitorId}`] : []),
+      `- APIベースURL: ${connectUrl}`,
+      '',
+      'このベースURLの続きにパスを付けて叩いてください。認証ヘッダーは不要です（URL自体が鍵です）。',
+      `まず GET ${connectUrl}/me を叩いて、私のお店・会社の情報を確認してください。以後のAPIも同じく、ベースURLの続きにパスを付けてください（ガイド中の /api/ai/v1/me より後ろを、ベースURL + /me/ の続きに付けます）。`,
+      '',
+      `ヘッダーを付けられる環境では、代わりに ${meUrl} に認証ヘッダー X-AI-Key: ${keyPart} を付けて叩いても同じです。`,
+      '',
+      'そのうえで、ガイドの「ページ作りの進め方（基本形）」のとおり、まずデモ（下書き）を作ってプレビューで見せ、私の言葉で直していってください。私の仕事は質問に答えることと画像を渡すことだけにしてください。',
+      'このキーでできるのは、私のお店・会社の情報の編集だけです。進め方や内容でわからないことがあれば、私に聞いてください。',
+      '',
+      '※このAI連携URLは、最初に開いてから30分以内なら何度でも開けます。上のAPIベースURLを控えてください。30分を過ぎるとこの本文は表示されなくなりますが、ベースURLでの接続はキーが失効するまで使えます。',
+    ].join('\n');
+  }
   return [
     `私の${role}（Push-taro 初詣）のページ編集をお願いします。`,
     '',
@@ -315,24 +361,57 @@ export function buildExhibitorAiConnectionMessage(input: {
 }
 
 /**
- * 主催者向けの「接続メッセージ」を組み立てる（純粋関数）。
- * 連携URL（/ai-connect/{token}）を開いた AI へ返す本文は、この文
- * そのものだけにする（2026-12-24 石井さん決定: 管理画面はURLだけを
- * 出し、URLの先は元の接続メッセージそのまま。見出しや説明を
- * 足さない）。アプリのベースURL・接続ガイドのURL・キーを1つの文に
- * まとめ、AI はガイドを自分で読みに行く。実キーは連携URLを開いた
- * 時に差し込まれる。key が null の場合はプレースホルダで示す。
+ * 連携URL（/ai-connect/{token}）を開いたときに返す本文（純粋関数）。
+ * DX-taro と同じ入口の文面: 接続できていること、現在の状態、
+ * ガイドURL、APIベースURL＝連携URL自体（続きにパス、ヘッダー不要）、
+ * 最初の一手（GET {連携URL}/setup-status）、ヘッダー形式の代替
+ * （従来ベースURL＋実キー）、ガイド付きセットアップの指示、30分の
+ * 本文表示猶予の注意。
+ * connectUrl が無い場合は従来の接続メッセージ（ヘッダー形式のみ）。
  */
 export function buildAiConnectionMessage(input: {
   origin: string;
   eventId: string;
   key: string | null;
+  connectUrl?: string;
+  /**
+   * 現在の状態（セットアップ状況の要約など）。本文の頭に入れる:
+   * 続きのパスを叩けない AI でも、開くだけで現状が分かる形
+   * （DX-taro の教訓、2026-12-24）。
+   */
+  currentState?: string[];
 }): string {
   const root = input.origin.replace(/\/+$/, '');
   const guideUrl = `${root}/ai-edit-guide`;
   const ep = aiEditEndpoints(root, input.eventId);
   const keyPart = input.key ?? '＜管理画面で発行したAI編集キー＞';
+  if (!input.connectUrl) {
+    return [
+      '私のイベント（Push-taro 初詣）の特設サイトづくりと編集をお願いします。',
+      '',
+      'まず、次の「AI編集 接続ガイド」を読んで、接続方法とルールを把握してください。',
+      guideUrl,
+      '',
+      '接続に使う情報は次のとおりです。',
+      `- イベントID: ${input.eventId}`,
+      `- APIのベースURL: ${ep.summary}`,
+      `- セットアップ状況（最初に取得するURL）: ${ep.setupStatus}`,
+      `- AI編集キー: ${keyPart}`,
+      `- 認証ヘッダ: X-AI-Key: ${keyPart}`,
+      '',
+      'ベースURLには私のイベントIDが入っています。イベントIDやURLを推測したり組み立て直したりせず、このベースURLをそのまま使ってください。',
+      `ガイドを読んだら、まずセットアップ状況（GET ${ep.setupStatus}）を、ヘッダ「X-AI-Key: ${keyPart}」を付けて取得して、どこまで出来ていて何が残っているかを把握してください。`,
+      'そのうえで、ガイドの「はじめの進め方（ガイド付きセットアップ）」のとおり、私に1つずつ質問して進めてください。私の仕事は質問に答えることと画像を渡すことだけにしてください。',
+      '進め方や内容でわからないことがあれば、私に聞いてください。',
+    ].join('\n');
+  }
+  const connectUrl = input.connectUrl.replace(/\/+$/, '');
   return [
+    '接続できています。Push-taro 初詣 AI窓口につながりました。',
+    ...(input.currentState && input.currentState.length > 0
+      ? ['', '現在の状態:', ...input.currentState.map((line) => `- ${line}`)]
+      : []),
+    '',
     '私のイベント（Push-taro 初詣）の特設サイトづくりと編集をお願いします。',
     '',
     'まず、次の「AI編集 接続ガイド」を読んで、接続方法とルールを把握してください。',
@@ -340,31 +419,55 @@ export function buildAiConnectionMessage(input: {
     '',
     '接続に使う情報は次のとおりです。',
     `- イベントID: ${input.eventId}`,
-    `- APIのベースURL: ${ep.summary}`,
-    `- セットアップ状況（最初に取得するURL）: ${ep.setupStatus}`,
-    `- AI編集キー: ${keyPart}`,
-    `- 認証ヘッダ: X-AI-Key: ${keyPart}`,
+    `- APIベースURL: ${connectUrl}`,
     '',
-    'ベースURLには私のイベントIDが入っています。イベントIDやURLを推測したり組み立て直したりせず、このベースURLをそのまま使ってください。',
-    `ガイドを読んだら、まずセットアップ状況（GET ${ep.setupStatus}）を、ヘッダ「X-AI-Key: ${keyPart}」を付けて取得して、どこまで出来ていて何が残っているかを把握してください。`,
+    'このベースURLの続きにパスを付けて叩いてください。認証ヘッダーは不要です（URL自体が鍵です）。',
+    `まず GET ${connectUrl}/setup-status を叩いて、セットアップ状況（どこまで出来ていて何が残っているか）を確認してください。`,
+    'ガイド中のURLの /api/ai/v1/events/{eventId}/ より後ろ（setup-status、site-settings など）を、このベースURLの続きに付けてください。現状まとめは ' + `${connectUrl}/summary` + ' です。イベントIDやURLを推測したり組み立て直したりせず、このベースURLをそのまま使ってください。',
+    '',
+    `ヘッダーを付けられる環境では、代わりに APIベースURL ${ep.summary} に認証ヘッダー X-AI-Key: ${keyPart} を付けて叩いても同じです。`,
+    '',
     'そのうえで、ガイドの「はじめの進め方（ガイド付きセットアップ）」のとおり、私に1つずつ質問して進めてください。私の仕事は質問に答えることと画像を渡すことだけにしてください。',
     '進め方や内容でわからないことがあれば、私に聞いてください。',
+    '',
+    '※このAI連携URLは、最初に開いてから30分以内なら何度でも開けます。上のAPIベースURLを控えてください。30分を過ぎるとこの本文は表示されなくなりますが、ベースURLでの接続はキーが失効するまで使えます。',
   ].join('\n');
 }
 
 /**
- * 「一つのURL」接続形（2026-12-24 石井さん決定）の接続URLを組み立てる
- * （純粋関数）。キー発行時にこのURLを1つ出すだけにし、主催者・出店者は
- * これをコピーして自分の AI に渡す。AI がこのURLを開くと、元の
- * 接続メッセージ（ガイドURL・実ID入りベースURL・実キー・
- * setup-status／ガイド付きセットアップの進め方・明示ID）が
- * そのまま返る（app/ai-connect/[key]/route.ts）。
- * URL自体がキーそのものなので、扱いはキーと同じ（他人に渡さない）。
+ * 発行時に画面へ出す「連携URL」を組み立てる（純粋関数）。
+ * {origin}/ai-connect/{token} の形で、トークン
+ * （lib/ai-connect-token.ts）がパスに入る。生キーは入らない。
+ * 主催者・出店者はこれをコピーして自分の AI に渡すだけでよく、
+ * このURL自体が API ベースURLになる。キーと同じ扱いにする。
  */
-export function buildAiConnectUrl(input: {
-  origin: string;
-  key: string;
-}): string {
-  const root = input.origin.replace(/\/+$/, '');
-  return `${root}/ai-connect/${encodeURIComponent(input.key)}`;
+export function buildAiConnectUrl(origin: string, token: string): string {
+  const root = origin.replace(/\/+$/, '');
+  return `${root}/ai-connect/${encodeURIComponent(token)}`;
+}
+
+/**
+ * 連携URLページ本文を、HTML しか読めない取得系（text/plain を落とす
+ * AI のブラウズ機能など）向けに最小の HTML で包む（純粋関数）。
+ * 本文は <pre> にそのまま入れるだけなので、接続情報の文面は
+ * 平文版と完全に同じ。スクリプト・外部参照は無い。
+ */
+export function wrapAiConnectPageHtml(pageText: string): string {
+  const escaped = pageText
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+  return [
+    '<!doctype html>',
+    '<html lang="ja">',
+    '<head>',
+    '<meta charset="utf-8">',
+    '<meta name="robots" content="noindex, nofollow">',
+    '</head>',
+    '<body>',
+    `<pre>${escaped}</pre>`,
+    '</body>',
+    '</html>',
+    '',
+  ].join('\n');
 }

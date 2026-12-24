@@ -340,12 +340,74 @@ describe('buildAiEditGuide（接続ガイド本文）', () => {
 });
 
 describe('buildAiConnectUrl（一つのURL接続形の接続URL）', () => {
-  it('origin とキーから接続URLを組み立て、キーはエンコードされる', () => {
-    expect(
-      buildAiConnectUrl({ origin: 'https://example.com/', key: 'abc-123' }),
-    ).toBe('https://example.com/ai-connect/abc-123');
-    expect(
-      buildAiConnectUrl({ origin: 'https://example.com', key: 'a/b' }),
-    ).toBe('https://example.com/ai-connect/a%2Fb');
+  it('origin とトークンから接続URLを組み立て、トークンはエンコードされる', () => {
+    expect(buildAiConnectUrl('https://example.com/', 'abc-123')).toBe(
+      'https://example.com/ai-connect/abc-123',
+    );
+    expect(buildAiConnectUrl('https://example.com', 'a/b')).toBe(
+      'https://example.com/ai-connect/a%2Fb',
+    );
+  });
+});
+
+describe('連携URL形式の本文（DX-taro と同じ入口）', () => {
+  it('主催者: 接続できています＋現在の状態が頭に来て、ベースURL＝連携URL・ヘッダー代替・30分注意が入る', () => {
+    const message = buildAiConnectionMessage({
+      origin: 'https://example.com',
+      eventId: 'evt-1',
+      key: 'ai-key-123',
+      connectUrl: 'https://example.com/ai-connect/token-abc',
+      currentState: ['イベント「森里神社」', '次に進める項目: トップ画像'],
+    });
+    expect(message.startsWith('接続できています。Push-taro 初詣')).toBe(true);
+    expect(message.indexOf('現在の状態:')).toBeLessThan(
+      message.indexOf('特設サイトづくりと編集をお願いします'),
+    );
+    expect(message).toContain('イベント「森里神社」');
+    expect(message).toContain(
+      '- APIベースURL: https://example.com/ai-connect/token-abc',
+    );
+    expect(message).toContain('認証ヘッダーは不要です');
+    expect(message).toContain(
+      'GET https://example.com/ai-connect/token-abc/setup-status',
+    );
+    expect(message).toContain('https://example.com/ai-connect/token-abc/summary');
+    expect(message).toContain(
+      'APIベースURL https://example.com/api/ai/v1/events/evt-1 に認証ヘッダー X-AI-Key: ai-key-123',
+    );
+    expect(message).toContain('最初に開いてから30分以内なら何度でも開けます');
+    expect(message).toContain('https://example.com/ai-edit-guide');
+  });
+
+  it('出店者・広告主: /me が最初の一手で、ヘッダー代替と30分注意が入る', () => {
+    const message = buildExhibitorAiConnectionMessage({
+      origin: 'https://example.com',
+      kind: 'advertiser',
+      key: 'shop-key-456',
+      eventId: 'evt-1',
+      exhibitorId: 'exh-9',
+      connectUrl: 'https://example.com/ai-connect/token-xyz',
+      currentState: ['広告主として接続しています（イベントID: evt-1）'],
+    });
+    expect(message.startsWith('接続できています。Push-taro 初詣')).toBe(true);
+    expect(message).toContain('- 広告主ID: exh-9');
+    expect(message).toContain(
+      '- APIベースURL: https://example.com/ai-connect/token-xyz',
+    );
+    expect(message).toContain(
+      'GET https://example.com/ai-connect/token-xyz/me',
+    );
+    expect(message).toContain(
+      'https://example.com/api/ai/v1/me に認証ヘッダー X-AI-Key: shop-key-456',
+    );
+    expect(message).toContain('最初に開いてから30分以内なら何度でも開けます');
+  });
+
+  it('ガイドの接続方法が2形式（連携URL形式が基本）になっている', () => {
+    const guide = buildAiEditGuide('https://example.com');
+    expect(guide).toContain('連携URL形式（基本）');
+    expect(guide).toContain('認証ヘッダーは不要です（URL自体が鍵です）');
+    expect(guide).toContain('最初に開いてから30分以内なら何度でも開けます');
+    expect(guide).toContain('AI連携URLを発行する');
   });
 });

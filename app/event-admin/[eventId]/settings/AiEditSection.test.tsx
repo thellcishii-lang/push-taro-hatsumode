@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 // app/event-admin/[eventId]/settings/AiEditSection.test.tsx
-// 主催者のAI編集連携: キー発行後は1回限り・24時間期限の連携URL
+// 主催者のAI編集連携: キー発行後は連携URL（本文は最初に開いてから30分表示）
 // だけを表示・コピーできる（接続メッセージやキーは画面に出さない）。
 // URLをコピーしたらURL表示は消える。
+import { resolveAppOrigin } from '@/lib/app-origin';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -51,13 +52,13 @@ describe('AiEditSection（連携URLだけ）', () => {
       issueButton?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
 
-    const origin = window.location.origin;
+    const origin = resolveAppOrigin();
     const connectUrl = `${origin}/ai-connect/${TEST_TOKEN}`;
     const text = container.textContent ?? '';
     // 連携URL（石井さん指定の文言そのまま）
     expect(text).toContain(connectUrl);
     expect(text).toContain('連携URLをコピー');
-    expect(text).toContain('連携するAIにこのURLをコピーして渡して下さい。連携用URLは1度だけ開けるリンクで、発行から24時間で期限切れになります。コピーしたら表示されなくなります。くれぐれも、他の人には渡さないで下さい。');
+    expect(text).toContain('連携するAIにこのURLをコピーして渡して下さい。連携用URLは、最初に開いてから30分以内なら何度でも開けます。発行から24時間以内に開いて下さい。コピーしたら表示されなくなります。くれぐれも、他の人には渡さないで下さい。');
     // 接続メッセージ・キーは画面に出ない（URLだけ）
     expect(text).not.toContain('接続メッセージ');
     expect(text).not.toContain('X-AI-Key');

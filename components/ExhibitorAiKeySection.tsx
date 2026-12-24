@@ -3,7 +3,7 @@
 // components/ExhibitorAiKeySection.tsx
 // 出店者・広告主の「自分専用AIキー」の発行・失効エリア。
 // 主催者のAI設定（AiEditSection）と同じ作法: 発行した時だけ、
-// 1回限り・24時間期限の連携URLを一度だけ表示する
+// 連携URL（本文は最初に開いてから30分表示、発行から24時間以内に開く）を一度だけ表示する
 // （2026-12-24 石井さん決定: 画面はURLだけ）。
 // キーの権限は自分のレコードだけ（lib/exhibitor-ai-key.ts）。
 // 固定文は lib/ui-text.ts の REDEEM_TEXT（本人の言語で出す）。
@@ -11,6 +11,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { Locale } from '@/lib/i18n';
 import { redeemText } from '@/lib/ui-text';
 import { buildAiConnectUrl } from '@/lib/event-ai-edit-guide';
+import { resolveAppOrigin } from '@/lib/app-origin';
 import { redeemPrimaryButtonShadow } from '@/components/redeem-button-styles';
 
 type CallApi = (path: string, init?: RequestInit) => Promise<unknown>;
@@ -69,10 +70,13 @@ export default function ExhibitorAiKeySection({
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  // AI連携URL（2026-12-24）: 発行直後に1回限り・24時間期限のURLを
-  // 1つ出し、本人はこれをコピーして自分の AI に渡すだけ。
+  // AI連携URL（2026-12-24）: 発行直後にURLを1つ出し、本人は
+  // これをコピーして自分の AI に渡すだけ（URL自体がAPIベースURLで、
+  // 続きにパスを付けて叩く形。本文は最初に開いてから30分表示）。
+  // 表示URLは window.location.origin ではなく公開 origin で組み立てる
+  // （内部ホストで開いていると AI が接続できないURLになるため）。
   const connectUrl = connectToken
-    ? buildAiConnectUrl({ origin: window.location.origin, key: connectToken })
+    ? buildAiConnectUrl(resolveAppOrigin(), connectToken)
     : '';
 
   const handleCopyConnectUrl = async () => {
