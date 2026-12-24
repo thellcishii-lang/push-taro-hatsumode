@@ -2863,6 +2863,24 @@ export const REDEEM_TEXT = {
     zh: '复制全部内容',
     ko: '전체 내용 복사',
   },
+  aiKeyConnectUrlLabel: {
+    ja: 'AI接続URL（このURLをAIに渡すだけ）',
+    en: 'AI connection URL (just give this URL to your AI)',
+    zh: 'AI连接URL（只需把此URL交给AI）',
+    ko: 'AI 연결 URL(이 URL을 AI에게 건네기만 하면 됩니다)',
+  },
+  aiKeyConnectUrlNote: {
+    ja: 'このURL1つをAIに渡すだけで接続できます。説明・接続先・キーはすべてURLの中に入っています。URL自体がキーそのものなので、キーと同じ扱いで他人に渡さないでください。',
+    en: 'Just give this one URL to your AI to connect. The instructions, endpoint, and key are all inside it. The URL itself is the key, so treat it like the key and do not share it with anyone else.',
+    zh: '只需把这一个URL交给AI即可连接。说明、连接地址和密钥都在URL中。URL本身就是密钥，请像密钥一样保管，不要交给他人。',
+    ko: '이 URL 하나를 AI에게 건네기만 하면 연결할 수 있습니다. 설명·접속처·키가 모두 URL 안에 들어 있습니다. URL 자체가 키이므로, 키와 같은 취급으로 다른 사람에게 건네지 마세요.',
+  },
+  aiKeyCopyConnectUrlButton: {
+    ja: '接続URLをコピー',
+    en: 'Copy the connection URL',
+    zh: '复制连接URL',
+    ko: '연결 URL 복사',
+  },
   aiKeyCopiedLabel: {
     ja: 'コピーしました',
     en: 'Copied',
@@ -6666,6 +6684,24 @@ export const ADMIN_TEXT = {
     en: 'Copy the message',
     zh: '复制连接消息',
     ko: '연결 메시지 복사',
+  },
+  aiEditConnectUrlLabel: {
+    ja: 'AI接続URL（このURLをAIに渡すだけ）',
+    en: 'AI connection URL (just give this URL to your AI)',
+    zh: 'AI连接URL（只需把此URL交给AI）',
+    ko: 'AI 연결 URL(이 URL을 AI에게 건네기만 하면 됩니다)',
+  },
+  aiEditConnectUrlNote: {
+    ja: 'このURL1つをAIに渡すだけで接続できます。説明・ベースURL・キーはすべてURLの中に入っています。URL自体がキーそのものなので、キーと同じ扱いで他人に渡さないでください。',
+    en: 'Just give this one URL to your AI to connect. The instructions, base URL, and key are all inside it. The URL itself is the key, so treat it like the key and do not share it with anyone else.',
+    zh: '只需把这一个URL交给AI即可连接。说明、基础URL和密钥都在URL中。URL本身就是密钥，请像密钥一样保管，不要交给他人。',
+    ko: '이 URL 하나를 AI에게 건네기만 하면 연결할 수 있습니다. 설명·베이스 URL·키가 모두 URL 안에 들어 있습니다. URL 자체가 키이므로, 키와 같은 취급으로 다른 사람에게 건네지 마세요.',
+  },
+  aiEditCopyConnectUrlButton: {
+    ja: '接続URLをコピー',
+    en: 'Copy the connection URL',
+    zh: '复制连接URL',
+    ko: '연결 URL 복사',
   },
   aiEditKeysEmpty: {
     ja: '発行済みのキーはありません',

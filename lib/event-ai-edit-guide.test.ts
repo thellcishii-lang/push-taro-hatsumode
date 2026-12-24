@@ -3,8 +3,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   aiEditEndpoints,
+  buildAiConnectDocument,
+  buildAiConnectUrl,
   buildAiConnectionMessage,
   buildAiEditGuide,
+  buildExhibitorAiConnectDocument,
 } from './event-ai-edit-guide';
 
 describe('buildAiConnectionMessage（AIへの接続メッセージ）', () => {
@@ -306,5 +309,51 @@ describe('buildAiEditGuide（接続ガイド本文）', () => {
     expect(guide).toContain('接続できたら、まず主催者に挨拶してください');
     expect(guide).toContain('ほとんどは、このガイドの範囲でAI側から代わりに行えます');
     expect(guide).toContain('必要なことを答えてくださいね');
+  });
+});
+
+describe('buildAiConnectUrl（一つのURL接続形の接続URL）', () => {
+  it('origin とキーから接続URLを組み立て、キーはエンコードされる', () => {
+    expect(
+      buildAiConnectUrl({ origin: 'https://example.com/', key: 'abc-123' }),
+    ).toBe('https://example.com/ai-connect/abc-123');
+    expect(
+      buildAiConnectUrl({ origin: 'https://example.com', key: 'a/b' }),
+    ).toBe('https://example.com/ai-connect/a%2Fb');
+  });
+});
+
+describe('buildAiConnectDocument（主催者キーの接続ドキュメント）', () => {
+  it('ベースURL・setup-status・キー・明示文・ガイド全文が1つに入る', () => {
+    const doc = buildAiConnectDocument({
+      origin: 'https://example.com/',
+      eventId: 'evt-1',
+      key: 'ai-key-123',
+    });
+    expect(doc).toContain(
+      'APIのベースURL: https://example.com/api/ai/v1/events/evt-1',
+    );
+    expect(doc).toContain(
+      'https://example.com/api/ai/v1/events/evt-1/setup-status',
+    );
+    expect(doc).toContain('X-AI-Key: ai-key-123');
+    expect(doc).toContain('ベースURLには私のイベントIDが入っています');
+    expect(doc).toContain('ガイド中の {eventId} はこのベースURLのイベントID部分です');
+    expect(doc).toContain('イベントIDやURLを推測したり組み立て直したりせず');
+    expect(doc).toContain('はじめの進め方（ガイド付きセットアップ）');
+    expect(doc).not.toContain('/api/ai/v1/events/{eventId}');
+  });
+});
+
+describe('buildExhibitorAiConnectDocument（自分専用キーの接続ドキュメント）', () => {
+  it('ベースURL（/me）・キー・自分専用キーの章だけが入る', () => {
+    const doc = buildExhibitorAiConnectDocument({
+      origin: 'https://example.com',
+      key: 'shop-key-456',
+    });
+    expect(doc).toContain('https://example.com/api/ai/v1/me');
+    expect(doc).toContain('X-AI-Key: shop-key-456');
+    expect(doc).toContain('出店者・広告主の自分専用キーで接続した AI へ');
+    expect(doc).not.toContain('ガイド付きセットアップ');
   });
 });
