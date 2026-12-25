@@ -1,6 +1,7 @@
 // AI連携URLの中継（/ai-connect/{token}/...、DX-taro と同じ入口）:
 // - 続きにパスを付けると、サーバー側でキー復号して内部APIへ
-//   X-AI-Key 付きで中継する（AI側にヘッダー不要）
+//   X-AI-Key（SNS AI連携は X-Queue-Key）付きで中継する
+//   （AI側にヘッダー不要）
 // - 本文表示猶予（30分）を過ぎても中継は使える
 // - 無効・失効は理由を区別しない404、HEAD・プリフェッチは404にしない
 // - パス遡行は受け付けない
@@ -28,6 +29,13 @@ const organizerToken = createAiConnectToken({
   eventId: 'evt-1',
   keyId: 'aikey_0123456789abcdef01',
   key: 'organizer-key-plaintext',
+}).token;
+
+const socialToken = createAiConnectToken({
+  kind: 'social',
+  eventId: 'evt-1',
+  keyId: 'qkey_0123456789abcdef03',
+  key: 'queue-key-plaintext',
 }).token;
 
 const exhibitorToken = createAiConnectToken({
@@ -146,6 +154,31 @@ describe('aiConnectInternalPath', () => {
         path: ['me', 'images'],
       }),
     ).toBe('/api/ai/v1/me/images');
+  });
+
+  it('SNS AI連携はキュー確認と完了報告へ組み立てる', () => {
+    for (const path of [['queue'], ['setup-status'], ['summary']]) {
+      expect(
+        aiConnectInternalPath({ kind: 'social', eventId: 'evt-1', path }),
+      ).toBe('/api/events/evt-1/social-queue');
+    }
+    expect(
+      aiConnectInternalPath({
+        kind: 'social',
+        eventId: 'evt-1',
+        path: ['queue', 'post-1', 'posted'],
+      }),
+    ).toBe('/api/events/evt-1/social-queue/post-1/posted');
+    expect(
+      aiConnectInternalPath({ kind: 'social', eventId: 'evt-1', path: ['coupons'] }),
+    ).toBeNull();
+    expect(
+      aiConnectInternalPath({
+        kind: 'social',
+        eventId: 'evt-1',
+        path: ['queue', '..', 'posted'],
+      }),
+    ).toBeNull();
   });
 
   it('遡行・空セグメントは弾く', () => {
@@ -287,6 +320,59 @@ describe('/ai-connect/[key]/[...path]（中継）', () => {
     expect(res.status).toBe(200);
     const [url] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toBe('https://example.com/api/ai/v1/me');
+  });
+
+  it('SNS AI連携の /queue は X-Queue-Key 付きでキュー確認へ中継される', async () => {
+    mocks.openAiConnectToken.mockResolvedValue({
+      kind: 'social',
+      eventId: 'evt-1',
+      keyId: 'qkey_0123456789abcdef03',
+      key: 'queue-key-plaintext',
+      openedAt: new Date(),
+      bodyVisible: false,
+    });
+    const res = await GET(
+      new Request(`https://example.com/ai-connect/${socialToken}/queue`),
+      paramsFor(['queue'], socialToken),
+    );
+    expect(res.status).toBe(200);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('https://example.com/api/events/evt-1/social-queue');
+    expect((init.headers as Headers).get('x-queue-key')).toBe(
+      'queue-key-plaintext',
+    );
+    expect((init.headers as Headers).get('x-ai-key')).toBeNull();
+  });
+
+  it('SNS AI連携の完了報告 POST も中継される', async () => {
+    mocks.openAiConnectToken.mockResolvedValue({
+      kind: 'social',
+      eventId: 'evt-1',
+      keyId: 'qkey_0123456789abcdef03',
+      key: 'queue-key-plaintext',
+      openedAt: new Date(),
+      bodyVisible: true,
+    });
+    const res = await POST(
+      new Request(
+        `https://example.com/ai-connect/${socialToken}/queue/post-1/posted`,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ postedUrl: 'https://example.com/p/1' }),
+        },
+      ),
+      paramsFor(['queue', 'post-1', 'posted'], socialToken),
+    );
+    expect(res.status).toBe(200);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(
+      'https://example.com/api/events/evt-1/social-queue/post-1/posted',
+    );
+    expect(init.method).toBe('POST');
+    expect((init.headers as Headers).get('x-queue-key')).toBe(
+      'queue-key-plaintext',
+    );
   });
 
   it('無効・失効は同じ404で中継しない', async () => {

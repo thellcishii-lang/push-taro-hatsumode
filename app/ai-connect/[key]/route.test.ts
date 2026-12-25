@@ -4,6 +4,7 @@
 //   いること・ガイドURL・APIベースURL＝連携URL自体（ヘッダー不要）・
 //   最初の一手・ヘッダー形式の代替・30分猶予の注意が返る。
 //   出店者・広告主も同じ形（お店用／広告用の文面）。
+//   SNS AI連携も同じ形（投稿待ち件数・振り分け・フィルター入り）。
 // - 猶予を過ぎるとキー入りの本文は出ず、ベースURLでの接続案内だけ返る
 // - 未開封のまま24時間経過・失効済み・無効は理由を区別しない 404
 // - HEAD とプリフェッチ目的の GET では404にせず、開いた時刻も記録しない
@@ -36,6 +37,12 @@ const organizerToken = createAiConnectToken({
   eventId: 'evt-1',
   keyId: 'aikey_0123456789abcdef01',
   key: 'organizer-key-plaintext',
+}).token;
+const socialToken = createAiConnectToken({
+  kind: 'social',
+  eventId: 'evt-1',
+  keyId: 'qkey_0123456789abcdef03',
+  key: 'queue-key-plaintext',
 }).token;
 const exhibitorToken = createAiConnectToken({
   kind: 'exhibitor',
@@ -361,6 +368,72 @@ describe('GET /ai-connect/[key]（連携URL）', () => {
     expect(body).toContain(`/ai-connect/${organizerToken}/setup-status`);
     expect(body).not.toContain('organizer-key-plaintext');
     expect(body).not.toContain('X-AI-Key');
+  });
+
+  it('本文表示猶予内のSNS AI連携では投稿待ち件数入りの本文が返る', async () => {
+    mocks.openAiConnectToken.mockResolvedValue({
+      kind: 'social',
+      eventId: 'evt-1',
+      keyId: 'qkey_0123456789abcdef03',
+      key: 'queue-key-plaintext',
+      openedAt: new Date(),
+      bodyVisible: true,
+    });
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      expect(String(url)).toContain('/api/events/evt-1/social-queue');
+      expect(
+        (init?.headers as Record<string, string>)['x-queue-key'],
+      ).toBe('queue-key-plaintext');
+      return new Response(
+        JSON.stringify({
+          posts: [{ id: 'post-1' }, { id: 'post-2' }],
+          filters: ['悪口・批判的な内容が含まれているもの'],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const res = await GET(requestFor(socialToken), paramsFor(socialToken));
+    const body = await res.text();
+    expect(res.status).toBe(200);
+    expect(body.startsWith('接続できています。')).toBe(true);
+    expect(body).toContain('現在の状態:');
+    expect(body).toContain('SNS投稿待ち: 2件');
+    expect(body).toContain(`/ai-connect/${socialToken}/queue`);
+    expect(body).toContain(`/ai-connect/${socialToken}/queue/{postId}/posted`);
+    expect(body).toContain('Instagramへの実際の投稿ができるのは Muse だけです');
+    expect(body).toContain('- 悪口・批判的な内容が含まれているもの');
+    expect(body).toContain('X-Queue-Key: queue-key-plaintext');
+    expect(body).toContain('X-AI-Key');
+  });
+
+  it('SNS AI連携で本文表示猶予を過ぎたらキー入り本文は出ず、/queue 案内だけ返る', async () => {
+    mocks.openAiConnectToken.mockResolvedValue({
+      kind: 'social',
+      eventId: 'evt-1',
+      keyId: 'qkey_0123456789abcdef03',
+      key: 'queue-key-plaintext',
+      openedAt: new Date(Date.now() - 31 * 60 * 1000),
+      bodyVisible: false,
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(JSON.stringify({ posts: [], filters: [] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+      ),
+    );
+    const res = await GET(requestFor(socialToken), paramsFor(socialToken));
+    const body = await res.text();
+    expect(res.status).toBe(200);
+    expect(body).toContain('接続できています');
+    expect(body).toContain('SNS投稿待ち: 0件');
+    expect(body).toContain(`/ai-connect/${socialToken}/queue`);
+    expect(body).toContain('Instagramへの実際の投稿ができるのは Muse だけです');
+    expect(body).not.toContain('queue-key-plaintext');
+    expect(body).not.toContain('X-Queue-Key');
   });
 
   it('障害が起きても詳細やトークンを漏らさない', async () => {

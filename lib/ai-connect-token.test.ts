@@ -6,6 +6,7 @@
 // - 発行から24時間以内に一度も開かなければ開けない
 // - 失効済み・秘密部分が違うトークンは開けない
 // - 主催者（aiEditKeys）と出店者・広告主（exhibitorAiKeys）の両方で効く
+// - SNS AI連携（social・qkey_・socialQueueKeys）でも効き、失効で止まる
 import { describe, expect, it } from 'vitest';
 import type { Firestore } from 'firebase-admin/firestore';
 import {
@@ -244,6 +245,42 @@ describe('openAiConnectToken（30分猶予・失効まで使える）', () => {
     expect(
       (await openAiConnectToken(db, material.token, NOW))?.key,
     ).toBe(KEY);
+  });
+
+  it('SNS AI連携（social・qkey_）でも発行・読み取り・失効停止ができる', async () => {
+    const material = createAiConnectToken({
+      kind: 'social',
+      eventId: 'evt-1',
+      keyId: 'qkey_0123456789abcdef01',
+      key: KEY,
+      now: NOW,
+    });
+    expect(material.token).not.toContain('.');
+    const parsed = parseAiConnectToken(material.token);
+    expect(parsed?.kind).toBe('social');
+    expect(parsed?.keyId).toBe('qkey_0123456789abcdef01');
+    // 種別とキーIDの組み合わせが合わないものは弾く
+    const mismatched = Buffer.from(
+      JSON.stringify(['q', 'evt-1', KEY_ID, 'a'.repeat(43)]),
+      'utf8',
+    ).toString('base64url');
+    expect(parseAiConnectToken(mismatched)).toBeNull();
+
+    const { db, store } = createFakeDb();
+    store.set('events/evt-1/socialQueueKeys/qkey_0123456789abcdef01', {
+      revokedAt: null,
+      ...material.fields,
+    });
+    const opened = await openAiConnectToken(db, material.token, NOW);
+    expect(opened?.kind).toBe('social');
+    expect(opened?.key).toBe(KEY);
+
+    // 失効（revokedAt）で連携URLも止まる
+    const entry = store.get(
+      'events/evt-1/socialQueueKeys/qkey_0123456789abcdef01',
+    );
+    if (entry) entry.revokedAt = { toDate: () => NOW };
+    expect(await openAiConnectToken(db, material.token, NOW)).toBeNull();
   });
 
   it('広告主では exhibitorKind が advertiser になる', async () => {
