@@ -1,9 +1,9 @@
 // app/api/events/[eventId]/social-queue-keys/route.ts
-// SNS 投稿キューの「連携キー」発行と一覧（主催者）。
-// このキーは、主催者自身の Muse がキュー確認／完了 API を叩くための
-// 認証情報。平文は発行時（POST）のレスポンスで一度だけ返し、
-// GET ではメタ情報（発行日時・失効状態）だけを返す（平文・ハッシュは
-// 絶対に返さない）。保存はハッシュのみ（lib/event-social.ts）。
+// SNS 投稿キューの連携URL発行と一覧（主催者）。
+// 発行時（POST）に返すのは連携URLトークンだけ（キー平文は連携URL
+// 本文の表示猶予内でのみ見える）。GET ではメタ情報（発行日時・
+// 失効状態）だけを返す（平文・ハッシュは絶対に返さない）。
+// 保存はハッシュ＋暗号化キー（lib/event-social.ts）。
 // DELETE は { keyId } を受けてキーを失効させる。
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/firebase-admin';
@@ -28,7 +28,8 @@ export async function POST(
   return NextResponse.json({
     ok: true,
     keyId: material.keyId,
-    key: material.key,
+    connectToken: material.connectToken,
+    connectExpiresAt: material.connectExpiresAt,
   });
 }
 

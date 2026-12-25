@@ -39,7 +39,7 @@ export const AI_CONNECT_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
 /** ページ本文を表示する猶予（最初に開いてから30分）。 */
 export const AI_CONNECT_PAGE_WINDOW_MS = 30 * 60 * 1000;
 
-export type AiConnectKind = 'organizer' | 'exhibitor';
+export type AiConnectKind = 'organizer' | 'exhibitor' | 'social';
 
 /** キーのドキュメントに保存する連携URLまわりの項目。 */
 export interface AiConnectTokenFields {
@@ -158,7 +158,7 @@ export function createAiConnectToken(input: {
   // ドットの無い1文字列にする（リンク解析で切れない形。DX-taro と同じ）。
   const token = Buffer.from(
     JSON.stringify([
-      input.kind === 'organizer' ? 'o' : 's',
+      input.kind === 'organizer' ? 'o' : input.kind === 'exhibitor' ? 's' : 'q',
       input.eventId,
       input.keyId,
       secret,
@@ -195,9 +195,10 @@ export function parseAiConnectToken(
     }
     if (!Array.isArray(decoded) || decoded.length !== 4) return null;
     const [kindPart, eventId, keyId, secret] = decoded as unknown[];
-    if (kindPart !== 'o' && kindPart !== 's') return null;
+    if (kindPart !== 'o' && kindPart !== 's' && kindPart !== 'q') return null;
     if (typeof eventId !== 'string' || typeof keyId !== 'string' || typeof secret !== 'string') return null;
-    if (!/^aikey_[0-9a-f]{18}$/.test(keyId)) return null;
+    if (!/^(aikey|qkey)_[0-9a-f]{18}$/.test(keyId)) return null;
+    if ((kindPart === 'q') !== keyId.startsWith('qkey_')) return null;
     if (!/^[A-Za-z0-9_-]{43}$/.test(secret)) return null;
     if (!eventId || eventId.length > 200 || eventId.includes('/')) return null;
     // 正規形だけ受ける（同じ内容の別表記を弾く）。
@@ -207,7 +208,7 @@ export function parseAiConnectToken(
     ).toString('base64url');
     if (canonical !== token) return null;
     return {
-      kind: kindPart === 'o' ? 'organizer' : 'exhibitor',
+      kind: kindPart === 'o' ? 'organizer' : kindPart === 's' ? 'exhibitor' : 'social',
       eventId,
       keyId,
       secret,
@@ -295,6 +296,10 @@ export function evaluateAiConnectAccess(
 const COLLECTION_BY_KIND: Record<AiConnectKind, string> = {
   organizer: 'aiEditKeys',
   exhibitor: 'exhibitorAiKeys',
+  // SNS AI連携（投稿キュー）の連携キー。案内は連携URL本文へ移した
+  // （2026-12-25 石井さん: 「初詣の SNSAI連携のとこも、今はキーしか
+  // 出ないから、URL型に変えよう」）。失効（revokedAt）でURLも止まる。
+  social: 'socialQueueKeys',
 };
 
 /**

@@ -31,6 +31,10 @@ import {
   wrapAiConnectPageHtml,
 } from '@/lib/event-ai-edit-guide';
 import { resolveInternalOrigin, resolvePublicOrigin } from '@/lib/app-origin';
+import {
+  buildSocialQueueInstructions,
+  socialQueueEndpoints,
+} from '@/lib/event-social-instructions';
 
 export const dynamic = 'force-dynamic';
 
@@ -183,6 +187,45 @@ async function fetchExhibitorCurrentState(input: {
   }
 }
 
+/**
+ * SNS AI連携の現在の状態（投稿待ち件数）と確認フィルターを本文の頭に
+ * 入れるための取得。キュー確認 API を内部 origin へ X-Queue-Key 付きで
+ * 叩く。取得に失敗しても本文は返す（状態・フィルターは空）。
+ */
+async function fetchSocialState(input: {
+  origin: string;
+  eventId: string;
+  key: string;
+}): Promise<{ currentState: string[]; filters: string[] }> {
+  try {
+    const res = await fetch(
+      `${input.origin.replace(/\/+$/, '')}/api/events/${encodeURIComponent(input.eventId)}/social-queue`,
+      {
+        headers: { 'x-queue-key': input.key, accept: 'application/json' },
+        signal: AbortSignal.timeout(5000),
+      },
+    );
+    if (!res.ok) return { currentState: [], filters: [] };
+    const data = (await res.json()) as {
+      posts?: unknown[];
+      filters?: unknown[];
+    };
+    const count = Array.isArray(data.posts) ? data.posts.length : 0;
+    const filters = Array.isArray(data.filters)
+      ? data.filters.filter(
+          (item): item is string =>
+            typeof item === 'string' && item.trim() !== '',
+        )
+      : [];
+    return {
+      currentState: [`SNS投稿待ち: ${count}件`],
+      filters,
+    };
+  } catch {
+    return { currentState: [], filters: [] };
+  }
+}
+
 function isPrefetch(request: Request): boolean {
   const purpose = [
     request.headers.get('sec-purpose') ?? '',
@@ -241,6 +284,14 @@ export async function GET(
             exhibitorKind: opened.exhibitorKind ?? 'shop',
           })
         : [];
+    const socialState =
+      opened.kind === 'social'
+        ? await fetchSocialState({
+            origin: internalOrigin,
+            eventId: opened.eventId,
+            key: opened.key,
+          })
+        : { currentState: [] as string[], filters: [] as string[] };
     const currentState =
       opened.kind === 'organizer'
         ? await fetchCurrentState({
@@ -248,17 +299,23 @@ export async function GET(
             eventId: opened.eventId,
             key: opened.key,
           })
-        : exhibitorState.length > 0
-          ? exhibitorState
-          : [
-              `${opened.exhibitorKind === 'advertiser' ? '広告主' : '出店者'}として接続しています（イベントID: ${opened.eventId}${opened.exhibitorId ? `、${opened.exhibitorKind === 'advertiser' ? '広告主' : '出店者'}ID: ${opened.exhibitorId}` : ''}）`,
-            ];
+        : opened.kind === 'social'
+          ? socialState.currentState
+          : exhibitorState.length > 0
+            ? exhibitorState
+            : [
+                `${opened.exhibitorKind === 'advertiser' ? '広告主' : '出店者'}として接続しています（イベントID: ${opened.eventId}${opened.exhibitorId ? `、${opened.exhibitorKind === 'advertiser' ? '広告主' : '出店者'}ID: ${opened.exhibitorId}` : ''}）`,
+              ];
     if (!opened.bodyVisible) {
       // 本文表示猶予（最初に開いてから30分）を過ぎた後は、キー入りの
       // 本文は出さない。ベースURLでの接続は失効まで使えることと、
       // 最初の一手・ガイドURLだけを伝える。
       const firstPath =
-        opened.kind === 'organizer' ? '/setup-status' : '/me';
+        opened.kind === 'organizer'
+          ? '/setup-status'
+          : opened.kind === 'social'
+            ? '/queue'
+            : '/me';
       return page(
         request,
         [
@@ -271,9 +328,23 @@ export async function GET(
           `APIベースURLはこのURLそのものです: ${connectUrl}`,
           'このベースURLの続きにパスを付けて叩いてください。認証ヘッダーは不要です（URL自体が鍵です）。',
           `まず GET ${connectUrl}${firstPath} を叩いて接続を確認してください。`,
-          `接続ガイド: ${origin.replace(/\/+$/, '')}/ai-edit-guide`,
+          opened.kind === 'social'
+            ? 'Instagramへの実際の投稿ができるのは Muse だけです。この連携は Muse で行ってください。'
+            : `接続ガイド: ${origin.replace(/\/+$/, '')}/ai-edit-guide`,
           '',
         ].join('\n'),
+      );
+    }
+    if (opened.kind === 'social') {
+      return page(
+        request,
+        buildSocialQueueInstructions({
+          endpoints: socialQueueEndpoints(origin, opened.eventId),
+          connectUrl,
+          key: opened.key,
+          filters: socialState.filters,
+          currentState,
+        }),
       );
     }
     if (opened.kind === 'organizer') {

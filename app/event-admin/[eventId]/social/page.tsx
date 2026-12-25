@@ -10,11 +10,12 @@
 // Muse がキュー確認 API を叩いて朝・昼・夜に半自動で行う。
 // 接続は AI設定（AI編集キー）に一本化（2026-12-05）: AI編集キーでも
 // キュー確認ができるため、AI設定で接続済みの場合はこの画面での接続は
-// 不要。この画面の連携キーは、SNS 用にだけ Muse を繋ぐ場合の
-// 予備の経路として残す。
-// AI への指示文はこの画面には表示しない（プロンプトは表に出さない）。
-// 指示文と確認フィルターは、キュー確認 API のレスポンスでサーバー側
-// から AI に渡る。
+// 不要。この画面の連携URLは、SNS 用にだけ Muse を繋ぐ場合の
+// 予備の経路として残す（2026-12-25 石井さん: キー表示ではなく
+// AI連携と同じURL発行の形に変更）。
+// 案内は連携URLの本文に入っているため、画面には連携URLだけを
+// 発行直後に表示し、コピーしたら消す。AI への指示文はこの画面には
+// 表示しない（プロンプトは表に出さない）。
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { User, onAuthStateChanged, signOut } from 'firebase/auth';
@@ -38,7 +39,8 @@ import {
   useSiteCallApi,
 } from '../site/site-admin-common';
 import type { SocialDestination, SocialPostStatus } from '@/lib/event-social';
-import { socialQueueEndpoints } from '@/lib/event-social-instructions';
+import { resolveAppOrigin } from '@/lib/app-origin';
+import { buildAiConnectUrl } from '@/lib/event-ai-edit-guide';
 
 interface SocialPostItem {
   id: string;
@@ -123,7 +125,7 @@ export default function EventSocialAdminPage() {
   const [snsFilters, setSnsFilters] = useState<string[]>([]);
   const [keys, setKeys] = useState<QueueKeyItem[]>([]);
   const [hasAiConnection, setHasAiConnection] = useState(false);
-  const [issuedKey, setIssuedKey] = useState<string | null>(null);
+  const [issuedToken, setIssuedToken] = useState<string | null>(null);
   const [loadMessage, setLoadMessage] = useState('');
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
@@ -306,7 +308,9 @@ export default function EventSocialAdminPage() {
         `/api/events/${eventId}/social-queue-keys`,
         { method: 'POST', body: JSON.stringify({}) },
       );
-      setIssuedKey(typeof data.key === 'string' ? data.key : null);
+      setIssuedToken(
+        typeof data.connectToken === 'string' ? data.connectToken : null,
+      );
       setFeedback(adminText(locale, 'socialKeyIssued'));
       void loadAll();
     } catch {
@@ -333,19 +337,20 @@ export default function EventSocialAdminPage() {
     }
   };
 
-  const queueUrl =
-    typeof window !== 'undefined'
-      ? socialQueueEndpoints(window.location.origin, eventId).queueUrl
-      : '';
+  const connectionUrl =
+    issuedToken && typeof window !== 'undefined'
+      ? buildAiConnectUrl(resolveAppOrigin(), issuedToken)
+      : null;
 
-  const handleCopyKey = async () => {
-    if (!issuedKey) return;
+  const handleCopyUrl = async () => {
+    if (!connectionUrl) return;
     try {
-      await navigator.clipboard.writeText(issuedKey);
+      await navigator.clipboard.writeText(connectionUrl);
+      setIssuedToken(null);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
-      // コピーできない環境では表示されたキーを手動でコピーしてもらう
+      // クリップボードが使えない環境では表示を残し、手でコピーしてもらう
     }
   };
 
@@ -656,7 +661,7 @@ export default function EventSocialAdminPage() {
           >
             {adminText(locale, 'socialIssueKeyButton')}
           </button>
-          {issuedKey && (
+          {issuedToken && connectionUrl && (
             <div
               style={{
                 marginTop: 14,
@@ -666,35 +671,40 @@ export default function EventSocialAdminPage() {
                 border: '1px solid #fde68a',
               }}
             >
-              <p style={{ fontSize: 12.5, color: '#92400e', marginTop: 0, lineHeight: 1.7 }}>
-                {adminText(locale, 'socialIssuedKeyNote')}
-              </p>
-              <code
+              <span style={{ display: 'block', fontSize: 13, fontWeight: 700 }}>
+                {adminText(locale, 'socialConnectUrlLabel')}
+              </span>
+              <p
                 style={{
-                  display: 'block',
                   fontSize: 13,
+                  lineHeight: 1.6,
                   wordBreak: 'break-all',
                   backgroundColor: '#ffffff',
                   border: '1px solid #e2e8f0',
                   borderRadius: 8,
                   padding: '10px 12px',
+                  marginTop: 6,
+                  marginBottom: 0,
                 }}
               >
-                {issuedKey}
-              </code>
-              <p style={{ fontSize: 12.5, color: '#475569', margin: '10px 0 0', lineHeight: 1.7 }}>
-                {adminText(locale, 'socialQueueUrlLabel')}: {queueUrl}
+                {connectionUrl}
               </p>
               <button
                 type="button"
-                style={{ ...smallButtonStyle, marginTop: 10 }}
-                onClick={() => void handleCopyKey()}
+                style={{ ...sitePrimaryButtonStyle, marginTop: 10, width: '100%' }}
+                onClick={() => void handleCopyUrl()}
               >
-                {copied
-                  ? adminText(locale, 'socialCopied')
-                  : adminText(locale, 'socialCopyKeyButton')}
+                {adminText(locale, 'socialCopyButton')}
               </button>
+              <p style={{ fontSize: 12.5, color: '#92400e', marginTop: 10, lineHeight: 1.7 }}>
+                {adminText(locale, 'socialConnectUrlNote')}
+              </p>
             </div>
+          )}
+          {copied && (
+            <p style={{ fontSize: 13.5, color: '#334155', marginTop: 10 }}>
+              {adminText(locale, 'socialCopied')}
+            </p>
           )}
           {keys.length === 0 ? (
             <p style={{ fontSize: 13.5, color: '#64748b', marginTop: 12 }}>

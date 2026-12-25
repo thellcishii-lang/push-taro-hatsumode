@@ -1,9 +1,11 @@
 // app/ai-connect/[key]/[...path]/route.ts
 // AI連携URLを API ベースURLとして使う中継（DX-taro と同じ入口）。
 // /ai-connect/{token}/setup-status のように続きにパスを付けて叩くと、
-// サーバー側でトークンを照合・キー復号し、内部の AI編集API
-// （/api/ai/v1/events/{eventId}/...、出店者・広告主は /api/ai/v1/me/...）
-// へ X-AI-Key 付きで中継する。AI 側に認証ヘッダーは不要
+// サーバー側でトークンを照合・キー復号し、内部API
+// （/api/ai/v1/events/{eventId}/...、出店者・広告主は /api/ai/v1/me/...、
+// SNS AI連携は /api/events/{eventId}/social-queue...）
+// へ X-AI-Key（SNS AI連携は X-Queue-Key）付きで中継する。
+// AI 側に認証ヘッダーは不要
 // （URL自体が鍵）。ヘッダーを付けられない取得系（Dola 等）でも
 // setup-status がそのまま200になる形（2026-12-24 石井さん指定）。
 //
@@ -71,10 +73,13 @@ function isPrefetch(request: Request): boolean {
  *         主催者向けの最初の一手（/setup-status・/summary）を出店者・
  *         広告主のAIが叩いても404にせず、所属情報（/api/ai/v1/me）を
  *         返す（ガイドの主催者章を先に読んだAIでも接続確認が通る形）。
+ * SNS AI連携: /queue・/setup-status・/summary → キュー確認
+ *         （/api/events/{eventId}/social-queue）、
+ *         /queue/{postId}/posted → 完了報告。
  * 遡行・空・不正なセグメントは null。
  */
 export function aiConnectInternalPath(input: {
-  kind: 'organizer' | 'exhibitor';
+  kind: 'organizer' | 'exhibitor' | 'social';
   eventId: string;
   path: string[];
 }): string | null {
@@ -100,6 +105,27 @@ export function aiConnectInternalPath(input: {
   }
   if (segments.length === 0) return null;
   const encoded = segments.map((segment) => encodeURIComponent(segment));
+  if (input.kind === 'social') {
+    // SNS投稿キュー: /queue・/setup-status・/summary はキュー確認、
+    // /queue/{postId}/posted は完了報告へ中継する。
+    const base = `/api/events/${encodeURIComponent(input.eventId)}/social-queue`;
+    if (
+      segments.length === 1 &&
+      (segments[0] === 'queue' ||
+        segments[0] === 'setup-status' ||
+        segments[0] === 'summary')
+    ) {
+      return base;
+    }
+    if (
+      segments.length === 3 &&
+      segments[0] === 'queue' &&
+      segments[2] === 'posted'
+    ) {
+      return `${base}/${encoded[1]}/posted`;
+    }
+    return null;
+  }
   if (input.kind === 'organizer') {
     const base = `/api/ai/v1/events/${encodeURIComponent(input.eventId)}`;
     if (segments.length === 1 && segments[0] === 'summary') return base;
@@ -148,7 +174,11 @@ async function handle(
     }
     const query = new URL(request.url).search;
     const headers = new Headers();
-    headers.set('x-ai-key', opened.key);
+    if (opened.kind === 'social') {
+      headers.set('x-queue-key', opened.key);
+    } else {
+      headers.set('x-ai-key', opened.key);
+    }
     const contentType = request.headers.get('content-type');
     if (contentType) headers.set('content-type', contentType);
     const accept = request.headers.get('accept');
