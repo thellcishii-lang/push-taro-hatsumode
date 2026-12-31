@@ -19,6 +19,9 @@ vi.mock('./firebase-admin', () => {
         data: () => store.get(path),
       }),
       collection: (name: string) => collectionRef(`${path}/${name}`),
+      set: async (data: Record<string, unknown>) => {
+        store.set(path, { ...(store.get(path) ?? {}), ...data });
+      },
     };
   }
   function collectionRef(path: string): Record<string, unknown> {
@@ -119,6 +122,32 @@ describe('drawOmikuji', () => {
     expect(second.ok).toBe(false);
     if (second.ok) return;
     expect(second.status).toBe(403);
+  });
+
+  it('日次リセットで members が消えても購読が残っていれば引ける', async () => {
+    // 2027-01-01 元日の不具合: 前倒しリセットで members だけ消え、
+    // 購読（subscribers）が残った登録済み参拝者が 403 になっていた
+    mocks.store.set(`events/${EVENT_ID}/subscribers/${MEMBER_ID}`, {
+      fcmTokens: ['token-1'],
+      pushOptOut: false,
+    });
+    const result = await drawOmikuji(EVENT_ID, MEMBER_ID);
+    expect(result.ok).toBe(true);
+    // members が復元されている
+    expect(mocks.store.has(`events/${EVENT_ID}/members/${MEMBER_ID}`)).toBe(true);
+  });
+
+  it('通知オフの購読だけでは未登録として 403', async () => {
+    mocks.store.set(`events/${EVENT_ID}/subscribers/${MEMBER_ID}`, {
+      fcmTokens: [],
+      pushOptOut: true,
+    });
+    const result = await drawOmikuji(EVENT_ID, MEMBER_ID);
+    expect(result).toEqual({
+      ok: false,
+      status: 403,
+      error: '先にイベントへ登録してください',
+    });
   });
 
   it('未登録の端末は 403', async () => {

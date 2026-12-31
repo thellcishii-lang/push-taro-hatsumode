@@ -22,6 +22,7 @@ import {
   type CouponSettings,
 } from './event';
 import { getEvent } from './event-store';
+import { ensureMemberRecord } from './event-member-record';
 import { normalizeLocale, parseLocalizedTexts, pickLocalizedText, resolveLocale, type Locale } from './i18n';
 import { translateText } from './translate';
 import { uiText } from './ui-text';
@@ -1268,11 +1269,7 @@ export async function claimCoupon(
   const event = await getEvent(eventId);
   if (!event) return { ok: false, status: 404, error: 'イベントが見つかりません' };
 
-  const memberRef = eventRef(eventId)
-    .collection(EVENT_SUBCOLLECTIONS.members)
-    .doc(memberId);
-  const memberSnap = await memberRef.get();
-  if (!memberSnap.exists) {
+  if (!(await ensureMemberRecord(eventId, memberId))) {
     return { ok: false, status: 403, error: '先にイベントへ登録してください' };
   }
 

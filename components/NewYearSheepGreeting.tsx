@@ -2,9 +2,11 @@
 
 // components/NewYearSheepGreeting.tsx
 // 元日の羊の挨拶（1月1日の初回起動時のみ・表示判定は
-// lib/new-year-greeting.ts）。表示された瞬間に羊が鳴く（WebAudio
-// 合成の鳴き声。lib/sheep-bleat.ts）。自動再生がブロックされる
-// 環境では、タップのときに同じ合成の鳴き声を鳴らす。タップすると
+// lib/new-year-greeting.ts）。表示された瞬間に羊が鳴く（実録の
+// 鳴き声。lib/sheep-baa.ts。おみくじと同じ音源）。自動再生が
+// ブロックされる環境では、タップのときに同じ鳴き声を鳴らす。
+// 2027-01-01: 合成の鳴き声（lib/sheep-bleat.ts）は実機で鳴らず、
+// 実録音源へ戻した。タップすると
 // 鳴いて「あけましておめでとうございます」を出してから通常画面に戻る。
 // 表示済みフラグは表示した瞬間に端末へ保存する（サーバーには持たない。
 // タップせず閉じても、その年はもう出ない）。
@@ -15,7 +17,7 @@ import { useEffect, useRef, useState } from 'react';
 import { uiText } from '@/lib/ui-text';
 import type { Locale } from '@/lib/i18n';
 import { markNewYearGreetingShown } from '@/lib/new-year-greeting';
-import { playSheepBleat } from '@/lib/sheep-bleat';
+import { playSheepBaa, primeSheepBaa } from '@/lib/sheep-baa';
 import { SheepCharacter } from './SheepCharacter';
 
 const ACCENT = '#B3352B';
@@ -33,9 +35,7 @@ export function NewYearSheepGreeting({
 }) {
   const [greeted, setGreeted] = useState(false);
   const timerRef = useRef<number | null>(null);
-  // 表示時の鳴き声が自動再生ポリシーで止められたら、最初のタップで鳴らす
-  const bleatPendingRef = useRef(false);
-  const bleatTriedRef = useRef(false);
+  const baaTriedRef = useRef(false);
 
   useEffect(
     () => () => {
@@ -55,29 +55,22 @@ export function NewYearSheepGreeting({
     }
   }, []);
 
-  // 表示された瞬間に羊を鳴かせる（両形共通）。鳴らせなくても挨拶は出す。
+  // 表示された瞬間に羊を鳴かせる（両形共通）。自動再生がブロック
+  // されても挨拶は出し、タップで鳴らし直す。
   useEffect(() => {
-    if (bleatTriedRef.current) return;
-    bleatTriedRef.current = true;
-    let cancelled = false;
-    void (async () => {
-      const result = await playSheepBleat();
-      if (!cancelled && result === 'blocked') bleatPendingRef.current = true;
-    })();
-    return () => {
-      cancelled = true;
-    };
+    if (baaTriedRef.current) return;
+    baaTriedRef.current = true;
+    primeSheepBaa();
+    playSheepBaa();
   }, []);
 
   const handleTap = () => {
     if (greeted) return;
     // 表示済みフラグは表示した瞬間に立て済み（上の useEffect）。
-    // タップでは常に合成の鳴き声を鳴らす。ユーザー操作の中である
-    // 今ここで呼ぶことで、共有 AudioContext の生成と resume() が
-    // 操作の同期処理の中で行われ、iOS でも鳴らせる（表示時に
+    // タップでは常に実録の鳴き声を鳴らす。ユーザー操作の同期処理の
+    // 中で play() を呼ぶことで、iOS でも鳴らせる（表示時に自動再生が
     // ブロックされていたかどうかには依らない）。
-    bleatPendingRef.current = false;
-    void playSheepBleat();
+    playSheepBaa();
     try {
       navigator.vibrate?.(120);
     } catch {

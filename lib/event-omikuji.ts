@@ -12,8 +12,8 @@
 //   （同時リクエストでも二重に引けない）。
 import { FieldValue } from 'firebase-admin/firestore';
 import { db } from './firebase-admin';
-import { EVENT_SUBCOLLECTIONS } from './event';
 import { getEvent } from './event-store';
+import { ensureMemberRecord } from './event-member-record';
 import {
   drawOmikujiGrade,
   isOmikujiGrade,
@@ -93,13 +93,9 @@ export async function drawOmikuji(
     return { ok: false, status: 403, error: 'このイベントではおみくじを実施していません' };
   }
 
-  const memberSnap = await db
-    .collection('events')
-    .doc(eventId)
-    .collection(EVENT_SUBCOLLECTIONS.members)
-    .doc(memberId)
-    .get();
-  if (!memberSnap.exists) {
+  // 日次リセットで members が消えても購読が残っていれば登録済み
+  // （ensureMemberRecord が members を復元する。元日のおみくじ不具合対策）
+  if (!(await ensureMemberRecord(eventId, memberId))) {
     return { ok: false, status: 403, error: '先にイベントへ登録してください' };
   }
 
