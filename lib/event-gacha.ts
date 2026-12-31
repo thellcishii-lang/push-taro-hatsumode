@@ -20,8 +20,9 @@
 // ため、クーポン上限（couponCap）は消費しない。
 import { FieldValue } from 'firebase-admin/firestore';
 import { db } from './firebase-admin';
-import { EVENT_SUBCOLLECTIONS, type GachaPrize } from './event';
+import type { GachaPrize } from './event';
 import { getEvent } from './event-store';
+import { ensureMemberRecord } from './event-member-record';
 import type { RedeemResult, RedemptionActor } from './event-coupon';
 
 /** 抽選記録のコレクション名（トップレベル）。 */
@@ -190,13 +191,7 @@ export async function drawGacha(
     return { ok: false, status: 403, error: 'このイベントではガチャを実施していません' };
   }
 
-  const memberSnap = await db
-    .collection('events')
-    .doc(eventId)
-    .collection(EVENT_SUBCOLLECTIONS.members)
-    .doc(memberId)
-    .get();
-  if (!memberSnap.exists) {
+  if (!(await ensureMemberRecord(eventId, memberId))) {
     return { ok: false, status: 403, error: '先にイベントへ登録してください' };
   }
 

@@ -14,7 +14,10 @@
 
 /** 表示済みフラグの保存キー（年ごとに分ける）。 */
 export function newYearGreetingStorageKey(year: number): string {
-  return `hatsumode-new-year-greeting:${year}`;
+  // v2: 2027-01-01、合成の鳴き声が実機で鳴らなかったため実録音源へ
+  // 直した。その日のうちに直しが届いた端末では、鳴らなかった挨拶を
+  // もう一度だけ出して鳴らせるよう、表示済みフラグのキーを分けた。
+  return `hatsumode-new-year-greeting:${year}:v2`;
 }
 
 /** 端末の現地時間で1月1日かどうか。 */

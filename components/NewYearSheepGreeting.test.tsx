@@ -1,18 +1,15 @@
 // @vitest-environment jsdom
 // components/NewYearSheepGreeting.test.tsx
 // 羊の挨拶の音まわり:
-// - 表示時に合成の鳴き声（lib/sheep-bleat.ts）を試すこと
-// - タップでは常に合成の鳴き声を鳴らし直すこと（表示時に
+// - 表示時に実録の鳴き声（lib/sheep-baa.ts。おみくじと同じ音源）を試すこと
+// - タップでは常に実録の鳴き声を鳴らし直すこと（表示時に自動再生が
 //   ブロックされていたかどうかに依らない）
-// - 実録音源（lib/sheep-baa.ts）は挨拶では使わないこと
-//   （おみくじ側だけが使う）
+// - 合成の鳴き声（lib/sheep-bleat.ts）は使わないこと
+//   （2027-01-01 実機で鳴らなかった）
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 
-vi.mock('@/lib/sheep-bleat', () => ({
-  playSheepBleat: vi.fn(async () => 'blocked' as const),
-}));
 vi.mock('@/lib/sheep-baa', () => ({
   playSheepBaa: vi.fn(),
   primeSheepBaa: vi.fn(),
@@ -20,13 +17,11 @@ vi.mock('@/lib/sheep-baa', () => ({
 }));
 
 import { NewYearSheepGreeting } from './NewYearSheepGreeting';
-import { playSheepBleat } from '@/lib/sheep-bleat';
 import { playSheepBaa } from '@/lib/sheep-baa';
 import { newYearGreetingStorageKey } from '@/lib/new-year-greeting';
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
-const playBleatMock = vi.mocked(playSheepBleat);
 const playBaaMock = vi.mocked(playSheepBaa);
 
 async function renderGreeting() {
@@ -52,8 +47,6 @@ async function tapSheep(container: HTMLElement) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  // 表示時の試行は自動再生ポリシーでブロックされた状況にする
-  playBleatMock.mockResolvedValue('blocked');
   document.body.innerHTML = '';
   window.localStorage.clear();
 });
@@ -63,22 +56,20 @@ afterEach(() => {
 });
 
 describe('NewYearSheepGreeting', () => {
-  it('表示時に合成の鳴き声を試し、実録音源は使わない', async () => {
+  it('表示時に実録の鳴き声を試す', async () => {
     const { root } = await renderGreeting();
-    expect(playBleatMock).toHaveBeenCalledTimes(1);
-    expect(playBaaMock).not.toHaveBeenCalled();
+    expect(playBaaMock).toHaveBeenCalledTimes(1);
     await act(async () => {
       root.unmount();
     });
   });
 
-  it('タップでは常に合成の鳴き声を鳴らし、実録音源は使わない', async () => {
+  it('タップでは常に実録の鳴き声を鳴らし直す', async () => {
     const { container, root } = await renderGreeting();
-    expect(playBleatMock).toHaveBeenCalledTimes(1);
+    expect(playBaaMock).toHaveBeenCalledTimes(1);
     await tapSheep(container);
     // 表示時の1回 + タップの1回
-    expect(playBleatMock).toHaveBeenCalledTimes(2);
-    expect(playBaaMock).not.toHaveBeenCalled();
+    expect(playBaaMock).toHaveBeenCalledTimes(2);
     // 挨拶文が出る
     expect(container.textContent).toContain('メェー！');
     expect(container.textContent).toContain('あけましておめでとうございます');
@@ -96,13 +87,11 @@ describe('NewYearSheepGreeting', () => {
     });
   });
 
-  it('表示時に鳴らせた環境でも、タップでは合成の鳴き声を鳴らす', async () => {
-    playBleatMock.mockResolvedValue('played');
+  it('表示時に鳴らせた環境でも、タップでは実録の鳴き声を鳴らす', async () => {
     const { container, root } = await renderGreeting();
-    expect(playBleatMock).toHaveBeenCalledTimes(1);
+    expect(playBaaMock).toHaveBeenCalledTimes(1);
     await tapSheep(container);
-    expect(playBleatMock).toHaveBeenCalledTimes(2);
-    expect(playBaaMock).not.toHaveBeenCalled();
+    expect(playBaaMock).toHaveBeenCalledTimes(2);
     await act(async () => {
       root.unmount();
     });
